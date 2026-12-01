@@ -5,8 +5,6 @@ import java.awt.BorderLayout;
 import java.awt.CardLayout;
 import java.awt.Color;
 import java.awt.Component;
-import java.awt.Container;
-import java.awt.Cursor;
 import java.awt.Dimension;
 import java.awt.Font;
 import java.awt.FontMetrics;
@@ -107,6 +105,7 @@ public class JukeANatorFrame extends JFrame {
   // MOUSE POINTER
   private final boolean hideMousePointer;
   private final boolean touchIndicator;
+  private TouchIndicatorOverlay touchIndicatorOverlay; // null when touchIndicator is off
 
   // HOT HERE TAB
   private HotHerePanel hotHerePanel;
@@ -345,36 +344,36 @@ public class JukeANatorFrame extends JFrame {
    * <li>as a safety net, any mouse event on a component that still has a visible cursor resets it to
    * blank.</li>
    * </ul>
+   *
+   * <p>
+   * The pointer is shown again while the Admin screen is active; see {@link #updatePointerForTab}.
    */
   private void applyHiddenMousePointer() {
     KioskCursors.setHidden(true);
-    Cursor blank = KioskCursors.blank();
-    setCursor(blank);
-    getRootPane().setCursor(blank);
-    getLayeredPane().setCursor(blank);
-    getContentPane().setCursor(blank);
-    getGlassPane().setCursor(blank);
+    KioskCursors.applyTree(this);
 
     Toolkit.getDefaultToolkit().addAWTEventListener(event -> {
       if (event instanceof ContainerEvent ce && ce.getID() == ContainerEvent.COMPONENT_ADDED) {
-        blankCursorTree(ce.getChild(), blank);
-      } else if (event instanceof MouseEvent && event.getSource() instanceof Component component
-          && component.getCursor() != blank) {
-        component.setCursor(blank);
+        KioskCursors.applyTree(ce.getChild());
+      } else if (event instanceof MouseEvent && event.getSource() instanceof Component component) {
+        KioskCursors.apply(component);
       }
     }, AWTEvent.MOUSE_EVENT_MASK | AWTEvent.MOUSE_MOTION_EVENT_MASK
         | AWTEvent.CONTAINER_EVENT_MASK);
   }
 
-  /** Gives {@code component} and all of its descendants the blank cursor. */
-  private static void blankCursorTree(Component component, Cursor blank) {
-    if (component.getCursor() != blank) {
-      component.setCursor(blank);
+  /**
+   * Shows the mouse pointer and turns off the touch indicator while the Admin screen is active, so
+   * the operator can always see the pointer; restores the configured behavior on leaving it.
+   */
+  private void updatePointerForTab(int tabIndex) {
+    boolean admin = tabIndex == 6;
+    if (hideMousePointer && KioskCursors.isHidden() == admin) {
+      KioskCursors.setHidden(!admin);
+      KioskCursors.applyTree(this);
     }
-    if (component instanceof Container container) {
-      for (Component child : container.getComponents()) {
-        blankCursorTree(child, blank);
-      }
+    if (touchIndicatorOverlay != null) {
+      touchIndicatorOverlay.setSuppressed(admin);
     }
   }
 
@@ -421,7 +420,7 @@ public class JukeANatorFrame extends JFrame {
       applyHiddenMousePointer();
     }
     if (touchIndicator) {
-      TouchIndicatorOverlay.install(this,
+      touchIndicatorOverlay = TouchIndicatorOverlay.install(this,
           jukeANatorUserInterfaceProperties.getTouchIndicatorDiameter(),
           jukeANatorUserInterfaceProperties.getTouchIndicatorCenterOpacity());
     }
@@ -1138,6 +1137,8 @@ public class JukeANatorFrame extends JFrame {
     // of trigger.
     tabs.addChangeListener(e -> {
       int index = tabs.getSelectedIndex();
+
+      updatePointerForTab(index);
 
       // Always open the Search tab in its default state (blank query, no results), so a previous
       // search is never shown when the user comes back to it. This runs before the tab is painted,

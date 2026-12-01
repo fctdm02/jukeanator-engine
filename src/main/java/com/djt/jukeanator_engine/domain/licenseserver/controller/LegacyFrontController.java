@@ -19,7 +19,6 @@ import jakarta.servlet.http.HttpServletResponse;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
-import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Controller;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -57,13 +56,11 @@ public class LegacyFrontController {
 
   private final LicenseServerService licenseServerService;
   private final LicenseServerProperties properties;
-  private final ApplicationEventPublisher eventPublisher;
 
   public LegacyFrontController(LicenseServerService licenseServerService,
-      LicenseServerProperties properties, ApplicationEventPublisher eventPublisher) {
+      LicenseServerProperties properties) {
     this.licenseServerService = licenseServerService;
     this.properties = properties;
-    this.eventPublisher = eventPublisher;
   }
 
   @RequestMapping(path = {"/FrontController", "/servlet/FrontController"},

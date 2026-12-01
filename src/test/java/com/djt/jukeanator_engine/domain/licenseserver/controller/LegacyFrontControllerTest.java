@@ -4,7 +4,6 @@ import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
 import java.nio.charset.StandardCharsets;
-import java.util.ArrayList;
 import java.util.List;
 
 import org.junit.jupiter.api.BeforeEach;
@@ -23,20 +22,19 @@ import com.djt.jukeanator_engine.domain.licenseserver.service.LicenseServerServi
 class LegacyFrontControllerTest {
 
   private RecordingService service;
-  private List<Object> publishedEvents;
   private LegacyFrontController controller;
 
   @BeforeEach
   void setUp() {
     service = new RecordingService();
-    publishedEvents = new ArrayList<>();
     LicenseServerProperties properties = new LicenseServerProperties();
     properties.setLatestEngineVersion("1.2.0");
     properties.setEngineDownloadUrl("https://www.jukeanator.com/temp/engine.zip");
     properties.setFeedbackRecipients(List.of("support@jukeanator.com"));
-    controller = new LegacyFrontController(service, properties, publishedEvents::add);
+    controller = new LegacyFrontController(service, properties);
   }
 
+  /** The controller has no event publisher, so a feedback post cannot send any email. */
   @Test
   void feedback_isDiscardedWithoutEmail_andRedirectsToContactPage() throws Exception {
     MockHttpServletResponse response = call("feedback", "customerName", "Pat",
@@ -44,7 +42,6 @@ class LegacyFrontControllerTest {
         "Submit", "Send");
 
     assertEquals("/contact.html", response.getRedirectedUrl());
-    assertEquals(0, publishedEvents.size());
   }
 
   @Test

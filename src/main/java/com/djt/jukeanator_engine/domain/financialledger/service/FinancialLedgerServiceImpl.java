@@ -36,7 +36,6 @@ import com.djt.jukeanator_engine.domain.location.model.LocationEntity;
 import com.djt.jukeanator_engine.domain.location.service.LocationService;
 import com.djt.jukeanator_engine.domain.songlibrary.service.SongLibraryService;
 import com.djt.jukeanator_engine.domain.user.dto.UserSongCreditUsageDto;
-import com.djt.jukeanator_engine.domain.user.service.PricingService;
 import com.djt.jukeanator_engine.domain.user.service.UserService;
 
 public class FinancialLedgerServiceImpl implements FinancialLedgerService {
@@ -46,28 +45,23 @@ public class FinancialLedgerServiceImpl implements FinancialLedgerService {
   private final FinancialLedgerRepository financialLedgerRepository;
   private final FinancialLedgerProperties financialLedgerProperties;
   private final UserService userService;
-  private final PricingService pricingService;
   private final SongLibraryService songLibraryService;
   private final ApplicationEventPublisher eventPublisher;
   private final LocationService locationService;
-  private final boolean slaveMode;
 
   private FinancialLedgerRootEntity ledgerRoot;
 
   public FinancialLedgerServiceImpl(FinancialLedgerRepository financialLedgerRepository,
       FinancialLedgerProperties financialLedgerProperties, UserService userService,
-      PricingService pricingService, SongLibraryService songLibraryService,
-      ApplicationEventPublisher eventPublisher, LocationService locationService,
-      boolean slaveMode) {
+      SongLibraryService songLibraryService, ApplicationEventPublisher eventPublisher,
+      LocationService locationService) {
 
     this.financialLedgerRepository = financialLedgerRepository;
     this.financialLedgerProperties = financialLedgerProperties;
     this.userService = userService;
-    this.pricingService = pricingService;
     this.songLibraryService = songLibraryService;
     this.eventPublisher = eventPublisher;
     this.locationService = locationService;
-    this.slaveMode = slaveMode;
 
     initialize();
   }

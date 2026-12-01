@@ -47,6 +47,7 @@ public final class TouchIndicatorOverlay extends JComponent {
 
   private Point center; // overlay coordinates; null when nothing to draw
   private boolean pressed;
+  private boolean suppressed;
   private float alpha;
   private long fadeStartNanos;
 
@@ -79,6 +80,17 @@ public final class TouchIndicatorOverlay extends JComponent {
     return overlay;
   }
 
+  /** While suppressed (the Admin screen is active), touches draw nothing. */
+  public void setSuppressed(boolean suppressed) {
+    this.suppressed = suppressed;
+    if (suppressed) {
+      fadeTimer.stop();
+      pressed = false;
+      repaintCircle();
+      center = null;
+    }
+  }
+
   /** Never a hit-test target, so events and cursors go to the components underneath. */
   @Override
   public boolean contains(int x, int y) {
@@ -86,6 +98,9 @@ public final class TouchIndicatorOverlay extends JComponent {
   }
 
   private void onMouseEvent(MouseEvent e) {
+    if (suppressed) {
+      return;
+    }
     Component source = e.getComponent();
     if (source == null || source == this || !SwingUtilities.isLeftMouseButton(e)
         || !SwingUtilities.isDescendingFrom(source, frame)) {

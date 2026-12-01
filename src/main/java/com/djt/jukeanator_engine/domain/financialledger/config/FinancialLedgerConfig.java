@@ -14,7 +14,6 @@ import com.djt.jukeanator_engine.domain.financialledger.service.FinancialLedgerS
 import com.djt.jukeanator_engine.domain.financialledger.service.FinancialLedgerServiceImpl;
 import com.djt.jukeanator_engine.domain.location.service.LocationService;
 import com.djt.jukeanator_engine.domain.songlibrary.service.SongLibraryService;
-import com.djt.jukeanator_engine.domain.user.service.PricingService;
 import com.djt.jukeanator_engine.domain.user.service.UserService;
 
 /**
@@ -45,12 +44,10 @@ public class FinancialLedgerConfig {
   public FinancialLedgerService financialLedgerService(
       FinancialLedgerRepository financialLedgerRepository,
       FinancialLedgerProperties financialLedgerProperties, UserService userService,
-      PricingService pricingService, SongLibraryService songLibraryService,
-      ApplicationEventPublisher eventPublisher, LocationService locationService,
-      AppProperties appProperties) {
+      SongLibraryService songLibraryService, ApplicationEventPublisher eventPublisher,
+      LocationService locationService) {
 
     return new FinancialLedgerServiceImpl(financialLedgerRepository, financialLedgerProperties,
-        userService, pricingService, songLibraryService, eventPublisher, locationService,
-        appProperties.isSlave());
+        userService, songLibraryService, eventPublisher, locationService);
   }
 }

@@ -70,11 +70,12 @@ public class JukeANatorUserInterfaceProperties {
   //
   // MOUSE POINTER
   //
-  // If true, the mouse pointer is hidden inside the JFC/Swing kiosk window (for touch screens).
+  // If true, the mouse pointer is hidden inside the JFC/Swing kiosk window (for touch screens),
+  // except on the Admin screen.
   private boolean hideMousePointer = false;
   // If true, a small translucent circle appears where the screen is touched (pressed), like the
   // touch feedback Windows shows for USB touch screens. Meant for legacy serial touch screens
-  // whose driver only emulates a mouse.
+  // whose driver only emulates a mouse. Not shown on the Admin screen.
   private boolean touchIndicator = false;
   // Diameter of the touch indicator circle, in pixels.
   private int touchIndicatorDiameter = 60;

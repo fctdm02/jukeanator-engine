@@ -40,8 +40,6 @@ import com.djt.jukeanator_engine.domain.location.service.LocationService;
 import com.djt.jukeanator_engine.domain.songlibrary.service.SongLibraryService;
 import com.djt.jukeanator_engine.domain.user.dto.UserSongCreditUsageDto;
 import com.djt.jukeanator_engine.domain.user.model.UserSongCreditUsageType;
-import com.djt.jukeanator_engine.domain.user.service.PricingConfig;
-import com.djt.jukeanator_engine.domain.user.service.PricingService;
 import com.djt.jukeanator_engine.domain.user.service.UserService;
 
 /**
@@ -57,7 +55,6 @@ class FinancialLedgerServiceTest {
   private FinancialLedgerRepository financialLedgerRepository;
   private FinancialLedgerProperties financialLedgerProperties;
   private UserService userService;
-  private PricingService pricingService;
   private SongLibraryService songLibraryService;
   private ApplicationEventPublisher eventPublisher;
   private LocationService locationService;
@@ -70,7 +67,6 @@ class FinancialLedgerServiceTest {
     financialLedgerRepository = mock(FinancialLedgerRepository.class);
     financialLedgerProperties = new FinancialLedgerProperties();
     userService = mock(UserService.class);
-    pricingService = mock(PricingService.class);
     songLibraryService = mock(SongLibraryService.class);
     eventPublisher = mock(ApplicationEventPublisher.class);
     locationService = mock(LocationService.class);
@@ -81,24 +77,14 @@ class FinancialLedgerServiceTest {
     when(financialLedgerRepository.nextPersistentIdentity())
         .thenAnswer(invocation -> Integer.valueOf(nextId.getAndIncrement()));
 
-    // Every getAllPeriods()/addSplit() call computes a live mobile sub-total, which needs a
-    // creditsPerDollar rate even in tests that aren't specifically exercising mobile credits --
-    // individual tests below override this with their own rate where the value matters.
-    when(pricingService.resolvePricingConfig(OWN_LOCATION_ID))
-        .thenReturn(new PricingConfig(2, 3, 3, 10, 2, false));
     when(userService.getCreditLedgerForLocation(org.mockito.ArgumentMatchers.eq(OWN_LOCATION_ID),
         org.mockito.ArgumentMatchers.any(), org.mockito.ArgumentMatchers.any()))
         .thenReturn(List.of());
   }
 
   private FinancialLedgerServiceImpl newService() {
-    return newService(false);
-  }
-
-  private FinancialLedgerServiceImpl newService(boolean slaveMode) {
     return new FinancialLedgerServiceImpl(financialLedgerRepository, financialLedgerProperties,
-        userService, pricingService, songLibraryService, eventPublisher, locationService,
-        slaveMode);
+        userService, songLibraryService, eventPublisher, locationService);
   }
 
   // ── bootstrap ────────────────────────────────────────────────────────────
@@ -236,7 +222,7 @@ class FinancialLedgerServiceTest {
     when(financialLedgerRepository.loadAggregateRoot(anyString()))
         .thenThrow(new EntityDoesNotExistException("no ledger on disk"));
 
-    FinancialLedgerServiceImpl service = newService(true);
+    FinancialLedgerServiceImpl service = newService();
     Instant periodStart = service.getOpenPeriodStartDate();
 
     // Two purchases mirrored from master for this location, one for another location, and spends
@@ -261,7 +247,7 @@ class FinancialLedgerServiceTest {
         .thenThrow(new EntityDoesNotExistException("no ledger on disk"));
     financialLedgerProperties.setJukeboxSplitPercentage(50);
 
-    FinancialLedgerServiceImpl service = newService(true);
+    FinancialLedgerServiceImpl service = newService();
     service.receiveMobileTransaction(
         purchase(101, OWN_LOCATION_ID, "7.00", service.getOpenPeriodStartDate()));
     service.recordLocalCashCredit(1);
@@ -308,7 +294,7 @@ class FinancialLedgerServiceTest {
     when(financialLedgerRepository.loadAggregateRoot(anyString()))
         .thenThrow(new EntityDoesNotExistException("no ledger on disk"));
 
-    FinancialLedgerServiceImpl service = newService(true);
+    FinancialLedgerServiceImpl service = newService();
     Instant periodStart = service.getAllPeriods().get(0).startDate();
 
     // The open period is inclusive at its start; addSplit() is what prevents double-counting
@@ -421,7 +407,7 @@ class FinancialLedgerServiceTest {
     when(financialLedgerRepository.loadAggregateRoot(anyString()))
         .thenThrow(new EntityDoesNotExistException("no ledger on disk"));
 
-    FinancialLedgerServiceImpl service = newService(true);
+    FinancialLedgerServiceImpl service = newService();
     service.recordLocalCashCredit(1);
     service.recordLocalCreditCardCredit(1);
 
@@ -452,7 +438,7 @@ class FinancialLedgerServiceTest {
     when(financialLedgerRepository.loadAggregateRoot(anyString()))
         .thenThrow(new EntityDoesNotExistException("no ledger on disk"));
 
-    FinancialLedgerServiceImpl service = newService(true);
+    FinancialLedgerServiceImpl service = newService();
     service.recordLocalCashCredit(1);
     service.recordLocalCreditCardCredit(1);
     service.addSplit();
@@ -479,7 +465,7 @@ class FinancialLedgerServiceTest {
         new LocalCashTransactionEntity(Integer.valueOf(900), 1, Instant.now(), null));
     when(financialLedgerRepository.loadAggregateRoot(anyString())).thenReturn(existingRoot);
 
-    List<MasterSyncOutboxEntry> pending = newService(true).getPendingMasterSync();
+    List<MasterSyncOutboxEntry> pending = newService().getPendingMasterSync();
 
     assertEquals(1, pending.size());
     assertEquals(OWN_LOCATION_ID, pending.get(0).locationId());
@@ -545,7 +531,7 @@ class FinancialLedgerServiceTest {
     when(financialLedgerRepository.loadAggregateRoot(anyString()))
         .thenThrow(new EntityDoesNotExistException("no ledger on disk"));
 
-    FinancialLedgerServiceImpl service = newService(true);
+    FinancialLedgerServiceImpl service = newService();
     // Pinned at the open period's own startDate (inclusive) -- anything later would still be in the
     // future relative to the live summary's "now" upper bound.
     Instant afterPeriodStart = service.getOpenPeriodStartDate();
@@ -578,7 +564,7 @@ class FinancialLedgerServiceTest {
     when(financialLedgerRepository.loadAggregateRoot(anyString()))
         .thenThrow(new EntityDoesNotExistException("no ledger on disk"));
 
-    FinancialLedgerServiceImpl service = newService(true);
+    FinancialLedgerServiceImpl service = newService();
     // Pinned at the open period's own startDate (inclusive) -- anything later would still be in the
     // future relative to the live summary's "now" upper bound.
     Instant afterPeriodStart = service.getOpenPeriodStartDate();
@@ -686,7 +672,7 @@ class FinancialLedgerServiceTest {
 
     when(financialLedgerRepository.loadAggregateRoot(anyString()))
         .thenThrow(new EntityDoesNotExistException("no ledger on disk"));
-    FinancialLedgerServiceImpl service = newService(true);
+    FinancialLedgerServiceImpl service = newService();
     Instant periodStart = service.getOpenPeriodStartDate();
 
     service.receiveMobileTransaction(purchase(101, OWN_LOCATION_ID, "7.00", periodStart));
@@ -706,7 +692,7 @@ class FinancialLedgerServiceTest {
 
     when(financialLedgerRepository.loadAggregateRoot(anyString()))
         .thenThrow(new EntityDoesNotExistException("no ledger on disk"));
-    FinancialLedgerServiceImpl service = newService(true);
+    FinancialLedgerServiceImpl service = newService();
     service.receiveMobileTransaction(
         purchase(101, OWN_LOCATION_ID, "7.00", service.getOpenPeriodStartDate()));
 

@@ -160,7 +160,7 @@ class WebPatronPlayLifecycleTest {
         .thenReturn(CreditPackageCatalog.DEFAULT_PACKAGES);
 
     // Opened first, so the bar's open split period starts before any spend.
-    barLedger = newLedger(BAR, mock(UserService.class), true);
+    barLedger = newLedger(BAR, mock(UserService.class));
 
     masterUserRepository = mock(UserRepository.class);
     when(masterUserRepository.loadAggregateRoot(anyString()))
@@ -490,7 +490,7 @@ class WebPatronPlayLifecycleTest {
     });
     SongQueueController controller = new SongQueueController(songQueue, userService, songLibrary,
         mock(GeoFenceService.class));
-    FinancialLedgerServiceImpl ledger = newLedger(BAR, userService, false);
+    FinancialLedgerServiceImpl ledger = newLedger(BAR, userService);
 
     for (int songId = 1; songId <= 3; songId++) {
       controller.addSongToQueue(BAR, new AddSongToQueueRequest(null, ALBUM_ID, songId, 1, false),
@@ -598,8 +598,8 @@ class WebPatronPlayLifecycleTest {
     return slaveQueues.getOrDefault(locationId, List.of());
   }
 
-  private FinancialLedgerServiceImpl newLedger(Integer locationId, UserService userService,
-      boolean slaveMode) throws Exception {
+  private FinancialLedgerServiceImpl newLedger(Integer locationId, UserService userService)
+      throws Exception {
 
     FinancialLedgerRepository repository = mock(FinancialLedgerRepository.class);
     when(repository.loadAggregateRoot(anyString()))
@@ -610,8 +610,8 @@ class WebPatronPlayLifecycleTest {
 
     // Default jukebox split: 50% to the bar owner.
     return new FinancialLedgerServiceImpl(repository, new FinancialLedgerProperties(),
-        userService, pricingService, ownLocation(locationId),
-        mock(ApplicationEventPublisher.class), mock(LocationService.class), slaveMode);
+        userService, ownLocation(locationId), mock(ApplicationEventPublisher.class),
+        mock(LocationService.class));
   }
 
   /** Master's ledger: no own location, so no split period -- it records purchases only. */
@@ -628,8 +628,7 @@ class WebPatronPlayLifecycleTest {
     when(noOwnLocation.getOwnLocation()).thenReturn(null);
 
     return new FinancialLedgerServiceImpl(repository, new FinancialLedgerProperties(),
-        userService, pricingService, noOwnLocation, this::publishOnMaster,
-        mock(LocationService.class), false);
+        userService, noOwnLocation, this::publishOnMaster, mock(LocationService.class));
   }
 
   private static SongLibraryService ownLocation(Integer locationId) {
