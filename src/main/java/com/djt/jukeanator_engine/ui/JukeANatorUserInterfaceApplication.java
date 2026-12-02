@@ -22,7 +22,6 @@ import com.djt.jukeanator_engine.domain.songlibrary.dto.AlbumDto;
 import com.djt.jukeanator_engine.domain.songlibrary.service.SongLibraryService;
 import com.djt.jukeanator_engine.domain.songplayer.service.SongPlayerService;
 import com.djt.jukeanator_engine.domain.songqueue.service.SongQueueService;
-import com.djt.jukeanator_engine.domain.user.service.UserService;
 import com.djt.jukeanator_engine.domain.useractivity.service.UserActivityService;
 import com.djt.jukeanator_engine.ui.components.JukeANatorFrame;
 import com.djt.jukeanator_engine.ui.config.JukeANatorUserInterfaceProperties;
@@ -40,7 +39,6 @@ public class JukeANatorUserInterfaceApplication {
   private final SongLibraryService songLibraryService;
   private final SongQueueService songQueueService;
   private final SongPlayerService songPlayerService;
-  private final UserService userService;
   private final LocationService locationService;
   private final FinancialLedgerService financialLedgerService;
   private final UserActivityService userActivityService;
@@ -63,7 +61,6 @@ public class JukeANatorUserInterfaceApplication {
       SongLibraryService songLibraryService,
       SongQueueService songQueueService,
       SongPlayerService songPlayerService,
-      UserService userService,
       LocationService locationService,
       FinancialLedgerService financialLedgerService,
       UserActivityService userActivityService,
@@ -75,7 +72,6 @@ public class JukeANatorUserInterfaceApplication {
     this.songLibraryService = songLibraryService;
     this.songQueueService = songQueueService;
     this.songPlayerService = songPlayerService;
-    this.userService = userService;
     this.locationService = locationService;
     this.financialLedgerService = financialLedgerService;
     this.userActivityService = userActivityService;
@@ -90,7 +86,6 @@ public class JukeANatorUserInterfaceApplication {
         songLibraryService,
         songQueueService,
         songPlayerService,
-        userService,
         locationService,
         financialLedgerService,
         userActivityService,

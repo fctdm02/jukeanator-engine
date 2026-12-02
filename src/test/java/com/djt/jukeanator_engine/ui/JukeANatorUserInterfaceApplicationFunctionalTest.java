@@ -81,7 +81,6 @@ import com.djt.jukeanator_engine.domain.songlibrary.dto.SongDto;
 import com.djt.jukeanator_engine.domain.songlibrary.service.SongLibraryService;
 import com.djt.jukeanator_engine.domain.songqueue.dto.SongQueueEntryDto;
 import com.djt.jukeanator_engine.domain.songqueue.service.SongQueueService;
-import com.djt.jukeanator_engine.domain.user.service.UserService;
 import com.djt.jukeanator_engine.ui.components.GenrePanel;
 import com.djt.jukeanator_engine.ui.components.HomePanel;
 import com.djt.jukeanator_engine.ui.components.HotHerePanel;
@@ -206,9 +205,6 @@ class JukeANatorUserInterfaceApplicationFunctionalTest extends AbstractServiceIn
 
   @Autowired
   private FinancialLedgerService financialLedgerService;
-
-  @Autowired
-  private UserService userService;
 
   @Autowired
   private JukeANatorUserInterfaceProperties userInterfaceProperties;
@@ -713,26 +709,6 @@ class JukeANatorUserInterfaceApplicationFunctionalTest extends AbstractServiceIn
     assertEquals(albumCount, rescanned.size(), "a rescan of the same folder finds the same albums");
     // A rescan rebuilds the library, so re-resolve the chosen songs' ids by name
     chooseFixtureSongs(rescanned);
-
-    // Add Admin User (unique per run, since users persist in the test data dir)
-    String email = "functional.test." + System.currentTimeMillis() + "@jukeanator.test";
-    click(admin, UiComponentNames.ADMIN_ADD_ADMIN_USER_BUTTON);
-    await(() -> onEdt(() -> findShowing(admin, UiComponentNames.ADMIN_USER_EMAIL_FIELD,
-        JTextField.class).isPresent()), "the Add Admin User form");
-    runOnEdt(() -> {
-      requireShowing(admin, UiComponentNames.ADMIN_USER_FIRST_NAME_FIELD, JTextField.class)
-          .setText("Functional");
-      requireShowing(admin, UiComponentNames.ADMIN_USER_LAST_NAME_FIELD, JTextField.class)
-          .setText("Test");
-      requireShowing(admin, UiComponentNames.ADMIN_USER_EMAIL_FIELD, JTextField.class)
-          .setText(email);
-      requireShowing(admin, UiComponentNames.ADMIN_USER_PASSWORD_FIELD, JTextField.class)
-          .setText("FunctionalTest1");
-    });
-    click(admin, UiComponentNames.ADMIN_USER_CREATE_BUTTON);
-    awaitAdminOverlay("Admin User Created", SwingTestSupport.DEFAULT_TIMEOUT_MS);
-    click(admin, UiComponentNames.ADMIN_OVERLAY_PRIMARY_BUTTON);
-    assertNotNull(userService.getProfile(email), "the admin user should exist");
 
     // Location opens pre-filled; Cancel leaves it unchanged
     click(admin, UiComponentNames.ADMIN_LOCATION_BUTTON);

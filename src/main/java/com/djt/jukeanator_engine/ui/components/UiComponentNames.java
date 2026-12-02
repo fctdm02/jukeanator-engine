@@ -147,7 +147,6 @@ public final class UiComponentNames {
   public static final String ADMIN_EDIT_ALBUM_BUTTON = "AdminPanel.editAlbumButton";
   public static final String ADMIN_RESET_STATS_BUTTON = "AdminPanel.resetStatsButton";
   public static final String ADMIN_RESCAN_LIBRARY_BUTTON = "AdminPanel.rescanLibraryButton";
-  public static final String ADMIN_ADD_ADMIN_USER_BUTTON = "AdminPanel.addAdminUserButton";
   public static final String ADMIN_LOCATION_BUTTON = "AdminPanel.locationButton";
   public static final String ADMIN_LICENSE_BUTTON = "AdminPanel.licenseButton";
   public static final String ADMIN_MINIMIZE_BUTTON = "AdminPanel.minimizeButton";
@@ -179,12 +178,6 @@ public final class UiComponentNames {
 
   // ── AdminPanel: forms and dialogs ───────────────────────────────────────────
   public static final String ADMIN_FORM_CANCEL_BUTTON = "AdminPanel.formCancelButton";
-  public static final String ADMIN_USER_FIRST_NAME_FIELD = "AdminPanel.addAdminUser.firstNameField";
-  public static final String ADMIN_USER_LAST_NAME_FIELD = "AdminPanel.addAdminUser.lastNameField";
-  public static final String ADMIN_USER_EMAIL_FIELD = "AdminPanel.addAdminUser.emailField";
-  public static final String ADMIN_USER_PASSWORD_FIELD = "AdminPanel.addAdminUser.passwordField";
-  public static final String ADMIN_USER_ERROR_LABEL = "AdminPanel.addAdminUser.errorLabel";
-  public static final String ADMIN_USER_CREATE_BUTTON = "AdminPanel.addAdminUser.createButton";
   public static final String ADMIN_LOCATION_NAME_FIELD = "AdminPanel.location.nameField";
   public static final String ADMIN_LOCATION_SAVE_BUTTON = "AdminPanel.location.saveButton";
   public static final String ADMIN_LEDGER_CONTENT = "AdminPanel.financialLedger.content";

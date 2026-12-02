@@ -69,8 +69,6 @@ import com.djt.jukeanator_engine.domain.location.dto.UpdateLocationInfoRequest;
 import com.djt.jukeanator_engine.domain.location.model.LocationEntity;
 import com.djt.jukeanator_engine.domain.location.model.LocationStatus;
 import com.djt.jukeanator_engine.domain.location.service.LocationService;
-import com.djt.jukeanator_engine.domain.user.dto.RegisterRequest;
-import com.djt.jukeanator_engine.domain.user.service.UserService;
 import com.djt.jukeanator_engine.domain.useractivity.model.UserActivityRecord;
 import com.djt.jukeanator_engine.domain.useractivity.service.UserActivityService;
 import com.djt.jukeanator_engine.ui.model.CreditManager;
@@ -95,7 +93,6 @@ public class AdminPanel extends JPanel {
   private final SongLibraryService songLibraryService;
   private final SongQueueService songQueueService;
   private final SongPlayerService songPlayerService;
-  private final UserService userService;
   private final LocationService locationService;
   private final FinancialLedgerService financialLedgerService;
   private final UserActivityService userActivityService;
@@ -140,7 +137,7 @@ public class AdminPanel extends JPanel {
    * dialog in its own window would appear unfocused and force the user to Alt+Tab back to it.
    * Painting the notice inside the existing window (via {@link JLayeredPane}) avoids that entirely.
    * {@link #overlayFormCard} below reuses the same trick for the admin panel's data-entry forms
-   * (Add Admin User, Location), which used to be separate {@code JDialog}
+   * (such as Location), which used to be separate {@code JDialog}
    * windows and suffered exactly this focus loss.
    */
   private Color overlayCardAccent = Color.WHITE;
@@ -159,7 +156,7 @@ public class AdminPanel extends JPanel {
   // ─────────────────────────────────────────────────────────────────────────
   public AdminPanel(Frame ownerFrame, SongLibraryService songLibraryService,
       SongQueueService songQueueService, SongPlayerService songPlayerService,
-      UserService userService, LocationService locationService,
+      LocationService locationService,
       FinancialLedgerService financialLedgerService, UserActivityService userActivityService,
       CreditManager creditManager, ImageLoader imageLoader, List<String> splitSummaryRecipients,
       String dataDir) {
@@ -169,7 +166,6 @@ public class AdminPanel extends JPanel {
     this.songLibraryService = songLibraryService;
     this.songQueueService = songQueueService;
     this.songPlayerService = songPlayerService;
-    this.userService = userService;
     this.locationService = locationService;
     this.financialLedgerService = financialLedgerService;
     this.userActivityService = userActivityService;
@@ -465,11 +461,10 @@ public class AdminPanel extends JPanel {
     strip.add(lockQueueButton);
     strip.add(unlockQueueButton);
     strip.add(Box.createVerticalGlue());
-    strip.add(sideButton(UiComponentNames.ADMIN_EDIT_ALBUM_BUTTON, "Edit\nAlbum", ColorTheme.get().accentGold, e -> doEditAlbum()));
-    strip.add(sideButton(UiComponentNames.ADMIN_RESET_STATS_BUTTON, "Reset\nStats", ColorTheme.get().accentOrange, e -> doResetStats()));
+    strip.add(sideButton(UiComponentNames.ADMIN_EDIT_ALBUM_BUTTON, "Edit\nAlbum", ColorTheme.get().accentViolet, e -> doEditAlbum()));
+    strip.add(sideButton(UiComponentNames.ADMIN_RESET_STATS_BUTTON, "Reset\nStats", ColorTheme.get().accentViolet, e -> doResetStats()));
     strip.add(sideButton(UiComponentNames.ADMIN_RESCAN_LIBRARY_BUTTON, "Rescan\nLibrary", ColorTheme.get().accentViolet, e -> doRescan()));
     strip.add(Box.createVerticalGlue());
-    strip.add(sideButton(UiComponentNames.ADMIN_ADD_ADMIN_USER_BUTTON, "Add Admin\nUser", ColorTheme.get().accentGold, e -> doAddAdminUser()));
     strip.add(sideButton(UiComponentNames.ADMIN_LOCATION_BUTTON, "Location", ColorTheme.get().accentGold, e -> doLocation()));
     strip.add(sideButton(UiComponentNames.ADMIN_LICENSE_BUTTON, "License", ColorTheme.get().accentGold, e -> doLicense()));
     strip.add(Box.createVerticalGlue());
@@ -1006,165 +1001,6 @@ public class AdminPanel extends JPanel {
     private JComponent leftAligned(JComponent component) {
       component.setAlignmentX(Component.LEFT_ALIGNMENT);
       return component;
-    }
-  }
-
-  // ─────────────────────────────────────────────────────────────────────────
-  // ADMIN USER ACTIONS (UserService)
-  // ─────────────────────────────────────────────────────────────────────────
-  private void doAddAdminUser() {
-    new AddAdminUserForm().show();
-  }
-
-  /**
-   * Custom (non-{@code JOptionPane}) modal prompt collecting the fields for a
-   * {@link RegisterRequest}, then calling {@link UserService#addAdminUser(RegisterRequest)} with
-   * {@code ROLE_ADMIN}. Shown via {@link #showOverlayForm} rather than a separate {@code JDialog}
-   * window -- see {@link #overlayCard}.
-   */
-  private class AddAdminUserForm {
-
-    private final JTextField firstNameField = new JTextField(18);
-    private final JTextField lastNameField = new JTextField(18);
-    private final JTextField emailField = new JTextField(18);
-    /** Same footprint as the other (identically styled, 18-column) text fields, icon included. */
-    private final PeekPasswordField passwordField = new PeekPasswordField(18) {
-      private static final long serialVersionUID = 1L;
-
-      @Override
-      public java.awt.Dimension getPreferredSize() {
-        return firstNameField.getPreferredSize();
-      }
-    };
-    private final JLabel errorLabel = new JLabel(" ");
-    private final JPanel content = new JPanel(new BorderLayout(0, 16));
-
-    AddAdminUserForm() {
-
-      firstNameField.setName(UiComponentNames.ADMIN_USER_FIRST_NAME_FIELD);
-      lastNameField.setName(UiComponentNames.ADMIN_USER_LAST_NAME_FIELD);
-      emailField.setName(UiComponentNames.ADMIN_USER_EMAIL_FIELD);
-      passwordField.setName(UiComponentNames.ADMIN_USER_PASSWORD_FIELD);
-      errorLabel.setName(UiComponentNames.ADMIN_USER_ERROR_LABEL);
-      content.setOpaque(false);
-
-      JLabel title = new JLabel("Create Admin User");
-      title.setForeground(ColorTheme.get().accentGold);
-      title.setFont(new Font(Font.SANS_SERIF, Font.BOLD, LayoutTheme.get().fontSizeAdminSection));
-      content.add(title, BorderLayout.NORTH);
-
-      content.add(buildFieldsPanel(), BorderLayout.CENTER);
-      content.add(buildButtonRow(), BorderLayout.SOUTH);
-
-      content.registerKeyboardAction(e -> hideOverlay(),
-          javax.swing.KeyStroke.getKeyStroke(java.awt.event.KeyEvent.VK_ESCAPE, 0),
-          JComponent.WHEN_IN_FOCUSED_WINDOW);
-
-      // Physical keyboard: Enter in any field submits, like the Create Admin button.
-      for (JTextField field : new JTextField[] {firstNameField, lastNameField, emailField,
-          passwordField}) {
-        field.addActionListener(e -> attemptCreate());
-      }
-    }
-
-    void show() {
-      showOverlayForm(ColorTheme.get().accentGold, content);
-      SwingUtilities.invokeLater(firstNameField::requestFocusInWindow);
-    }
-
-    private JPanel buildFieldsPanel() {
-
-      JPanel fields = new JPanel(new GridBagLayout());
-      fields.setOpaque(false);
-
-      GridBagConstraints c = new GridBagConstraints();
-      c.insets = new Insets(6, 6, 6, 6);
-      c.anchor = GridBagConstraints.WEST;
-
-      addFieldRow(fields, c, 0, "First Name:", firstNameField);
-      addFieldRow(fields, c, 1, "Last Name:", lastNameField);
-      addFieldRow(fields, c, 2, "Email:", emailField);
-      addFieldRow(fields, c, 3, "Password:", passwordField);
-
-      c.gridx = 0;
-      c.gridy = 4;
-      c.gridwidth = 2;
-      c.insets = new Insets(2, 6, 0, 6);
-      errorLabel.setForeground(ColorTheme.get().accentRed);
-      errorLabel.setFont(new Font(Font.SANS_SERIF, Font.PLAIN, LayoutTheme.get().fontSizeAdminAlbum));
-      fields.add(errorLabel, c);
-
-      return fields;
-    }
-
-    /** Styles {@code field} and adds it as a labelled row. */
-    private void addFieldRow(JPanel fields, GridBagConstraints c, int row, String labelText,
-        JTextField field) {
-
-      JLabel label = new JLabel(labelText);
-      label.setForeground(ColorTheme.get().textSecondary);
-      label.setFont(new Font(Font.SANS_SERIF, Font.BOLD, LayoutTheme.get().fontSizeAdminArtist));
-
-      field.setForeground(ColorTheme.get().textPrimary);
-      field.setBackground(ColorTheme.get().bgFieldDark);
-      field.setCaretColor(ColorTheme.get().accentBlue);
-      field.setBorder(BorderFactory.createCompoundBorder(
-          BorderFactory.createLineBorder(ColorTheme.get().colorAdminSeparator, 1),
-          new EmptyBorder(4, 6, 4, 6)));
-
-      c.gridx = 0;
-      c.gridy = row;
-      c.gridwidth = 1;
-      fields.add(label, c);
-
-      c.gridx = 1;
-      fields.add(field, c);
-    }
-
-    private JPanel buildButtonRow() {
-
-      JButton createBtn = overlayButton("Create Admin");
-      createBtn.setName(UiComponentNames.ADMIN_USER_CREATE_BUTTON);
-      createBtn.addActionListener(e -> attemptCreate());
-
-      JButton cancelBtn = overlayButton("Cancel");
-      cancelBtn.setName(UiComponentNames.ADMIN_FORM_CANCEL_BUTTON);
-      cancelBtn.addActionListener(e -> hideOverlay());
-
-      JPanel row = new JPanel(new java.awt.FlowLayout(java.awt.FlowLayout.CENTER, 12, 0));
-      row.setOpaque(false);
-      row.add(createBtn);
-      row.add(cancelBtn);
-      return row;
-    }
-
-    private void attemptCreate() {
-
-      String firstName = firstNameField.getText().trim();
-      String lastName = lastNameField.getText().trim();
-      String email = emailField.getText().trim();
-      String password = new String(passwordField.getPassword());
-
-      if (firstName.isEmpty() || lastName.isEmpty() || email.isEmpty() || password.isEmpty()) {
-        errorLabel.setText("All fields are required.");
-        return;
-      }
-
-      RegisterRequest request = new RegisterRequest(firstName, lastName, email, password);
-
-      SwingSecurityUtil.runAsync(() -> {
-        try {
-          userService.addAdminUser(request);
-          SwingUtilities.invokeLater(() -> {
-            hideOverlay();
-            showOverlayMessage("Admin User Created", "Created admin user: " + email,
-                ColorTheme.get().accentGreen);
-          });
-        } catch (Exception ex) {
-          SwingUtilities.invokeLater(() -> errorLabel.setText(
-              ex.getMessage() != null ? ex.getMessage() : "Could not create admin user."));
-        }
-      });
     }
   }
 

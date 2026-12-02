@@ -68,8 +68,9 @@ public interface UserService {
   /**
    * Admin-only: registers a new user with {@code ROLE_ADMIN} instead of the default
    * {@code ROLE_USER}. Unlike {@link #register(RegisterRequest)}, this is not a
-   * {@link PublicServiceMethod} — the caller must already be authenticated (e.g. an operator who
-   * has logged into the JFC/Swing admin panel).
+   * {@link PublicServiceMethod} — the caller must already be authenticated. No UI calls it at
+   * present: mobile/web users sign up through {@link #register(RegisterRequest)} and verify by
+   * email.
    *
    * @param request
    * @return
