@@ -2,6 +2,7 @@ package com.djt.jukeanator_engine.domain.backgroundmusic.service;
 
 import java.util.function.Predicate;
 
+import com.djt.jukeanator_engine.config.settings.ApplicationSettingsChangedEvent;
 import com.djt.jukeanator_engine.domain.common.aop.PublicServiceMethod;
 import com.djt.jukeanator_engine.domain.location.event.OwnLocationIdChangedEvent;
 import com.djt.jukeanator_engine.domain.songlibrary.event.ScanFileSystemForSongsEvent;
@@ -122,4 +123,13 @@ public interface BackgroundMusicService {
    */
   @PublicServiceMethod
   void handleSongPlaybackStartedEvent(SongPlaybackStartedEvent event);
+
+  /**
+   * NOTE: System method, not to be invoked on behalf of a user. Reloads the smart-addition
+   * settings saved by the Settings screen.
+   *
+   * @param event the saved setting paths and values
+   */
+  @PublicServiceMethod
+  void handleApplicationSettingsChangedEvent(ApplicationSettingsChangedEvent event);
 }

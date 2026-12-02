@@ -7,10 +7,12 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.attribute.FileTime;
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.Collections;
 import java.util.Comparator;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -44,6 +46,7 @@ import com.djt.jukeanator_engine.domain.songlibrary.dto.ScanRequest;
 import com.djt.jukeanator_engine.domain.songlibrary.dto.SearchResultDto;
 import com.djt.jukeanator_engine.domain.songlibrary.dto.SearchTotalsDto;
 import com.djt.jukeanator_engine.domain.songlibrary.dto.SongDto;
+import com.djt.jukeanator_engine.config.settings.ApplicationSettingsChangedEvent;
 import com.djt.jukeanator_engine.domain.songlibrary.event.AlbumMetadataChangedEvent;
 import com.djt.jukeanator_engine.domain.songlibrary.event.ScanFileSystemForSongsEvent;
 import com.djt.jukeanator_engine.domain.songlibrary.event.SongStatisticsChangedEvent;
@@ -83,7 +86,8 @@ public class SongLibraryServiceImpl
   private final SongLibraryRepository songLibraryRepository;
   private final LocationService locationService;
   private final SongScanner songScanner;
-  private final Integer searchResultPageSize;
+  // Volatile: reloaded from the Settings screen, see handleApplicationSettingsChangedEvent().
+  private volatile Integer searchResultPageSize;
   private final boolean isMaster;
   private final boolean jpaRepositoryType;
 
@@ -1521,5 +1525,51 @@ public class SongLibraryServiceImpl
   @EventListener
   public void handleLocationLibrarySyncedEvent(LocationLibrarySyncedEvent event) {
     this.songLibraryRoots.remove(event.locationId());
+  }
+
+  /**
+   * Applies {@code song-library} changes saved by the Settings screen: the search page size takes
+   * effect on the next search, the scanner settings on the next library scan, and new Discogs
+   * credentials on the next internet lookup.
+   */
+  @EventListener
+  @Override
+  public void handleApplicationSettingsChangedEvent(ApplicationSettingsChangedEvent event) {
+
+    if (!event.touchesSection("song-library")) {
+      return;
+    }
+    if (event.has("song-library.search-result-page-size")) {
+      this.searchResultPageSize = event.get("song-library.search-result-page-size", Integer.class);
+    }
+    if (event.has("song-library.requires-metadata")) {
+      songScanner.setRequiresMetadata(event.get("song-library.requires-metadata", Boolean.class));
+    }
+    if (event.has("song-library.disable-internet-search")) {
+      songScanner.setDisableInternetSearch(
+          event.get("song-library.disable-internet-search", Boolean.class));
+    }
+    if (event.has("song-library.use-genre")) {
+      songScanner.setUseGenre(event.get("song-library.use-genre", Boolean.class));
+    }
+    if (event.has("song-library.use-top-folder-for-genre")) {
+      songScanner.setUseTopFolderForGenre(
+          event.get("song-library.use-top-folder-for-genre", Boolean.class));
+    }
+    if (event.has("song-library.accepted-song-file-extensions")) {
+      Set<String> extensions = new LinkedHashSet<>();
+      for (Object extension : event.get("song-library.accepted-song-file-extensions",
+          Collection.class)) {
+        extensions.add(extension.toString());
+      }
+      songScanner.setAcceptedSongFileExtensions(extensions);
+    }
+    if (event.has("song-library.discogs.consumer-key")
+        || event.has("song-library.discogs.consumer-secret")) {
+      songScanner.getDiscogsClientWrapper().updateCredentials(
+          event.get("song-library.discogs.consumer-key", String.class),
+          event.get("song-library.discogs.consumer-secret", String.class));
+    }
+    log.info("Song library settings reloaded from settings: {}", event.paths());
   }
 }

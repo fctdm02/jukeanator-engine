@@ -22,10 +22,10 @@ public final class DiscogsClientWrapper {
 
   public static final String USER_AGENT = "JukeANatorUserAgent/1.0";
 
-  private String consumerKey;
-  private String consumerSecret;
-  private Discogs discogsClient;
-  private boolean isInitialized = false;
+  private volatile String consumerKey;
+  private volatile String consumerSecret;
+  private volatile Discogs discogsClient;
+  private volatile boolean isInitialized = false;
 
   public DiscogsClientWrapper(String consumerKey, String consumerSecret) {
 
@@ -33,6 +33,25 @@ public final class DiscogsClientWrapper {
     requireNonNull(consumerSecret, "consumerSecret cannot be null");
     this.consumerKey = consumerKey;
     this.consumerSecret = consumerSecret;
+  }
+
+  /**
+   * Replaces the Discogs credentials (e.g. from the Settings screen); the client is rebuilt with
+   * them on the next lookup.
+   *
+   * @param consumerKey the new key, or {@code null} to keep the current one
+   * @param consumerSecret the new secret, or {@code null} to keep the current one
+   */
+  public synchronized void updateCredentials(String consumerKey, String consumerSecret) {
+
+    if (consumerKey != null) {
+      this.consumerKey = consumerKey;
+    }
+    if (consumerSecret != null) {
+      this.consumerSecret = consumerSecret;
+    }
+    this.isInitialized = false;
+    log.info("Discogs credentials updated; the client is rebuilt on the next lookup");
   }
 
   public boolean hasValidApiKey() {
@@ -121,7 +140,7 @@ public final class DiscogsClientWrapper {
     return albumMetadataResults;
   }
 
-  private void initialize() {
+  private synchronized void initialize() {
 
     this.discogsClient = Discogs.newKeySecretAuthenticatedInstance(this.consumerKey,
         this.consumerSecret, USER_AGENT);

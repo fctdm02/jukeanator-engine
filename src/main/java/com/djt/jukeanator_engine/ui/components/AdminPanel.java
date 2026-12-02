@@ -465,10 +465,12 @@ public class AdminPanel extends JPanel {
     strip.add(sideButton(UiComponentNames.ADMIN_RESET_STATS_BUTTON, "Reset\nStats", ColorTheme.get().accentViolet, e -> doResetStats()));
     strip.add(sideButton(UiComponentNames.ADMIN_RESCAN_LIBRARY_BUTTON, "Rescan\nLibrary", ColorTheme.get().accentViolet, e -> doRescan()));
     strip.add(Box.createVerticalGlue());
+    strip.add(sideButton(UiComponentNames.ADMIN_SETTINGS_BUTTON, "⚙\nSettings", ColorTheme.get().accentBlue, e -> doSettings()));
+    strip.add(Box.createVerticalGlue());
     strip.add(sideButton(UiComponentNames.ADMIN_LOCATION_BUTTON, "Location", ColorTheme.get().accentGold, e -> doLocation()));
     strip.add(sideButton(UiComponentNames.ADMIN_LICENSE_BUTTON, "License", ColorTheme.get().accentGold, e -> doLicense()));
     strip.add(Box.createVerticalGlue());
-    strip.add(sideButton(UiComponentNames.ADMIN_MINIMIZE_BUTTON, "⊟ Minimize", ColorTheme.get().accentBlue, e -> doMinimize()));
+    strip.add(sideButton(UiComponentNames.ADMIN_MINIMIZE_BUTTON, "⊟ Minimize", ColorTheme.get().accentRed, e -> doMinimize()));
     strip.add(sideButton(UiComponentNames.ADMIN_EXIT_BUTTON, "✕ Exit", ColorTheme.get().accentRed, e -> doExit()));
 
     // Wrap so the strip itself is opaque-background-free but has a right border separator
@@ -606,6 +608,17 @@ public class AdminPanel extends JPanel {
 
     if (ownerFrame instanceof JukeANatorFrame frame) {
       frame.showEditAlbumCard(selected, albumsWithInvalidMetadata);
+    }
+  }
+
+  /** Opens the Settings screen (application.yml settings, one tab per section). */
+  private void doSettings() {
+
+    if (ownerFrame instanceof JukeANatorFrame frame) {
+      if (!frame.showSettingsCard(false)) {
+        showOverlayMessage("Settings", "Settings are not available on this instance.",
+            ColorTheme.get().accentOrange);
+      }
     }
   }
 

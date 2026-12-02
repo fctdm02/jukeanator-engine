@@ -29,11 +29,12 @@ public final class SongScanner {
   private static final String IGNORE_MARKER_FILENAME = "ignore.me";
 
   private RootFolderEntity rootFolder;
-  private boolean requiresMetadata;
-  private boolean disableInternetSearch;
-  private boolean useGenre;
-  private boolean useTopFolderForGenre;
-  private Set<String> acceptedSongFileExtensions;
+  // Volatile: changeable from the Settings screen (taking effect on the next scan).
+  private volatile boolean requiresMetadata;
+  private volatile boolean disableInternetSearch;
+  private volatile boolean useGenre;
+  private volatile boolean useTopFolderForGenre;
+  private volatile Set<String> acceptedSongFileExtensions;
 
   private DiscogsClientWrapper discogsClientWrapper;
   private MusicBrainzClientWrapper musicBrainzClientWrapper;
@@ -81,6 +82,36 @@ public final class SongScanner {
 
   public Set<String> getAcceptedSongFileExtensions() {
     return this.acceptedSongFileExtensions;
+  }
+
+  // ── Settings-screen setters: each takes effect on the next scan ─────────────
+
+  public void setRequiresMetadata(boolean requiresMetadata) {
+    this.requiresMetadata = requiresMetadata;
+  }
+
+  public void setDisableInternetSearch(boolean disableInternetSearch) {
+    this.disableInternetSearch = disableInternetSearch;
+  }
+
+  public void setUseGenre(boolean useGenre) {
+    this.useGenre = useGenre;
+  }
+
+  public void setUseTopFolderForGenre(boolean useTopFolderForGenre) {
+    this.useTopFolderForGenre = useTopFolderForGenre;
+  }
+
+  public void setAcceptedSongFileExtensions(Set<String> acceptedSongFileExtensions) {
+    requireNonNull(acceptedSongFileExtensions, "acceptedSongFileExtensions cannot be null");
+    if (acceptedSongFileExtensions.isEmpty()) {
+      throw new IllegalArgumentException("Accepted File Extensions cannot be empty.");
+    }
+    this.acceptedSongFileExtensions = Set.copyOf(acceptedSongFileExtensions);
+  }
+
+  public DiscogsClientWrapper getDiscogsClientWrapper() {
+    return discogsClientWrapper;
   }
 
   public RootFolderEntity scanFileSystemForSongs(String rootPath) throws IOException {

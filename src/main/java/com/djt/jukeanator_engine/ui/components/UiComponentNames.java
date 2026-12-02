@@ -127,6 +127,16 @@ public final class UiComponentNames {
   public static final String LICENSE_AGREEMENT_DECLINE_BUTTON = "LicenseAgreementCard.declineButton";
   public static final String LICENSE_AGREEMENT_MESSAGE_LABEL = "LicenseAgreementCard.messageLabel";
 
+  // ── SettingsCard ────────────────────────────────────────────────────────────
+  public static final String SETTINGS_TABBED_PANE = "SettingsCard.tabbedPane";
+  /** Each setting's input control is named this prefix plus its YAML path. */
+  public static final String SETTINGS_FIELD_PREFIX = "SettingsCard.field.";
+  public static final String SETTINGS_SAVE_BUTTON = "SettingsCard.saveButton";
+  public static final String SETTINGS_CANCEL_BUTTON = "SettingsCard.cancelButton";
+  public static final String SETTINGS_OK_BUTTON = "SettingsCard.okButton";
+  public static final String SETTINGS_STATUS_LABEL = "SettingsCard.statusLabel";
+  public static final String SETTINGS_RESULT_TEXT = "SettingsCard.resultText";
+
   // ── AdminPanel: lists ───────────────────────────────────────────────────────
   public static final String ADMIN_ALBUM_LIST = "AdminPanel.albumList";
   public static final String ADMIN_QUEUE_LIST = "AdminPanel.queueList";
@@ -147,6 +157,7 @@ public final class UiComponentNames {
   public static final String ADMIN_EDIT_ALBUM_BUTTON = "AdminPanel.editAlbumButton";
   public static final String ADMIN_RESET_STATS_BUTTON = "AdminPanel.resetStatsButton";
   public static final String ADMIN_RESCAN_LIBRARY_BUTTON = "AdminPanel.rescanLibraryButton";
+  public static final String ADMIN_SETTINGS_BUTTON = "AdminPanel.settingsButton";
   public static final String ADMIN_LOCATION_BUTTON = "AdminPanel.locationButton";
   public static final String ADMIN_LICENSE_BUTTON = "AdminPanel.licenseButton";
   public static final String ADMIN_MINIMIZE_BUTTON = "AdminPanel.minimizeButton";

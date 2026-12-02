@@ -36,6 +36,8 @@ import javax.swing.SwingConstants;
 import javax.swing.SwingUtilities;
 import javax.swing.UIManager;
 import javax.swing.border.EmptyBorder;
+import com.djt.jukeanator_engine.config.settings.ApplicationSettingsManager;
+import com.djt.jukeanator_engine.config.settings.SettingsSaveResult;
 import com.djt.jukeanator_engine.domain.license.service.LicenseService;
 import com.djt.jukeanator_engine.ui.security.SwingSecurityUtil;
 import com.djt.jukeanator_engine.domain.songlibrary.dto.AlbumDto;
@@ -59,7 +61,8 @@ public class JukeANatorFrame extends JFrame {
 
   private static final long serialVersionUID = 1L;
 
-  private final boolean alwaysOnTop;
+  // Not final: changeable at runtime from the Settings screen (see applyAlwaysOnTop). EDT only.
+  private boolean alwaysOnTop;
 
   private final JukeANatorUserInterfaceProperties jukeANatorUserInterfaceProperties;
   private final SongLibraryService songLibraryService;
@@ -132,6 +135,15 @@ public class JukeANatorFrame extends JFrame {
   public static final String CARD_REGISTRATION = "REGISTRATION";
   public static final String CARD_LICENSE_DETAIL = "LICENSE_DETAIL";
   public static final String CARD_LICENSE_AGREEMENT = "LICENSE_AGREEMENT";
+  public static final String CARD_SETTINGS = "SETTINGS";
+
+  // ── SETTINGS SCREEN ────────────────────────────────────────────────────────
+  // Null when settings editing is not wired (e.g. GUI tests): the Settings button then says so.
+  private ApplicationSettingsManager settingsManager;
+  private SettingsCard settingsCard;
+  // One-shot action run once the startup license prompts (agreement, registration, missing
+  // customer/location name) have all closed -- see runAfterLicensePrompts(). EDT only.
+  private Runnable afterLicensePrompts;
 
   // ── LICENSING ──────────────────────────────────────────────────────────────
   // Null when no license service exists (e.g. GUI tests): payment inputs then stay enabled.
@@ -698,20 +710,43 @@ public class JukeANatorFrame extends JFrame {
     // Keep the jukebox visible on the primary display when the operator works on
     // a second display. The only legitimate minimize path is AdminPanel.doMinimize(),
     // which sets adminMinimizeRequested before calling setState(ICONIFIED).
+    // The listener is always installed but only acts while alwaysOnTop is true, so the setting can
+    // be turned on or off at runtime from the Settings screen (see applyAlwaysOnTop).
     if (this.alwaysOnTop) {
-
       setAlwaysOnTop(true);
-      addWindowStateListener(e -> {
-        boolean nowIconified = (e.getNewState() & java.awt.Frame.ICONIFIED) != 0;
-        if (nowIconified) {
-          if (adminMinimizeRequested) {
-            adminMinimizeRequested = false;
-          } else {
-            SwingUtilities.invokeLater(() -> setState(java.awt.Frame.NORMAL));
-          }
-        }
-      });
     }
+    addWindowStateListener(e -> {
+      if (!this.alwaysOnTop) {
+        return;
+      }
+      boolean nowIconified = (e.getNewState() & java.awt.Frame.ICONIFIED) != 0;
+      if (nowIconified) {
+        if (adminMinimizeRequested) {
+          adminMinimizeRequested = false;
+        } else {
+          SwingUtilities.invokeLater(() -> setState(java.awt.Frame.NORMAL));
+        }
+      }
+    });
+  }
+
+  /**
+   * Applies a changed {@code user-interface.always-on-top} setting (from the Settings screen)
+   * without a restart. Must be called on the EDT.
+   */
+  public void applyAlwaysOnTop(boolean onTop) {
+
+    if (this.alwaysOnTop == onTop) {
+      return;
+    }
+    this.alwaysOnTop = onTop;
+    setAlwaysOnTop(onTop);
+    if (!onTop) {
+      // Window#setAlwaysOnTop propagates to owned windows; keep the screensaver and hibernation
+      // overlays pinned (see bringToFront).
+      repinOverlayWindows();
+    }
+    log.info("Always-on-top set to {} from settings", onTop);
   }
 
   /**
@@ -2082,6 +2117,72 @@ public class JukeANatorFrame extends JFrame {
     overlayCardLayout.show(overlayRoot, CARD_EDIT_ALBUM);
   }
 
+  /** Enables the Admin screen's Settings button (and the first-run settings screen). */
+  public void setSettingsManager(ApplicationSettingsManager settingsManager) {
+    this.settingsManager = settingsManager;
+  }
+
+  /**
+   * Shows the Settings overlay (application.yml settings, one tab per section), refreshed with the
+   * current values.
+   *
+   * @param firstRun shows the first-time-setup welcome text
+   * @return false if settings editing is not available on this instance
+   */
+  public boolean showSettingsCard(boolean firstRun) {
+
+    if (settingsManager == null) {
+      return false;
+    }
+    if (settingsCard == null) {
+      settingsCard = new SettingsCard(settingsManager, this::hideOverlay,
+          this::applySavedUiSettings);
+      replaceOverlayCard(CARD_SETTINGS, settingsCard);
+    }
+    settingsCard.reload(firstRun);
+    overlayCardLayout.show(overlayRoot, CARD_SETTINGS);
+    syncOverlayLayerBounds();
+    overlayRoot.revalidate();
+    overlayRoot.repaint();
+    log.info("Settings screen shown{}", firstRun ? " (first run)" : "");
+    return true;
+  }
+
+  /** Applies the saved settings that the frame itself can change without a restart. */
+  private void applySavedUiSettings(SettingsSaveResult result) {
+    if (settingsManager != null) {
+      Object onTop = settingsManager.currentValues().get("user-interface.always-on-top");
+      applyAlwaysOnTop(Boolean.TRUE.equals(onTop));
+    }
+  }
+
+  /**
+   * Shows the Settings screen once the startup license prompts (agreement, registration, missing
+   * customer/location name) have all been closed -- used on a brand-new install. Called right
+   * after those prompts were started.
+   */
+  public void showSettingsCardAfterLicensePrompts() {
+
+    afterLicensePrompts = () -> showSettingsCard(true);
+    if (licenseService == null) {
+      runAfterLicensePrompts();
+    }
+  }
+
+  /**
+   * Runs (once) the action registered by {@link #showSettingsCardAfterLicensePrompts}, if any.
+   * Called wherever the startup license prompt chain ends, and only when no prompt is showing.
+   */
+  private void runAfterLicensePrompts() {
+
+    if (afterLicensePrompts == null || registrationCardShowing()) {
+      return;
+    }
+    Runnable action = afterLicensePrompts;
+    afterLicensePrompts = null;
+    SwingUtilities.invokeLater(action);
+  }
+
   /**
    * Shows the Admin Login overlay when the user clicks the Credits panel.
    *
@@ -2194,6 +2295,7 @@ public class JukeANatorFrame extends JFrame {
    */
   public void showMissingLicenseDetails() {
     if (licenseService == null || licenseService.getStatus().isTrial()) {
+      runAfterLicensePrompts();
       return;
     }
     SwingSecurityUtil.runAsync(licenseService::refreshCustomerName)
@@ -2214,6 +2316,8 @@ public class JukeANatorFrame extends JFrame {
     }
     if (next != null && !registrationCardShowing()) {
       showLicenseDetailCard(next);
+    } else if (next == null) {
+      runAfterLicensePrompts();
     }
   }
 
@@ -2229,6 +2333,8 @@ public class JukeANatorFrame extends JFrame {
           if (asked == LicenseDetailPromptCard.Detail.CUSTOMER_NAME
               && licenseService.getLocationName() == null) {
             showLicenseDetailCard(LicenseDetailPromptCard.Detail.LOCATION_NAME);
+          } else {
+            runAfterLicensePrompts();
           }
         }));
     replaceOverlayCard(CARD_LICENSE_DETAIL, licenseDetailCard);

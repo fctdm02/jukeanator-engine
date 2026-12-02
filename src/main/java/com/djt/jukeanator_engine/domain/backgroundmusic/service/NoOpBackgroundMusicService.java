@@ -2,6 +2,7 @@ package com.djt.jukeanator_engine.domain.backgroundmusic.service;
 
 import java.util.function.Predicate;
 
+import com.djt.jukeanator_engine.config.settings.ApplicationSettingsChangedEvent;
 import com.djt.jukeanator_engine.domain.location.event.OwnLocationIdChangedEvent;
 import com.djt.jukeanator_engine.domain.songlibrary.event.ScanFileSystemForSongsEvent;
 import com.djt.jukeanator_engine.domain.songlibrary.model.SongFileEntity;
@@ -67,6 +68,11 @@ public class NoOpBackgroundMusicService implements BackgroundMusicService {
 
   @Override
   public void handleSongPlaybackStartedEvent(SongPlaybackStartedEvent event) {
+    // no-op
+  }
+
+  @Override
+  public void handleApplicationSettingsChangedEvent(ApplicationSettingsChangedEvent event) {
     // no-op
   }
 }

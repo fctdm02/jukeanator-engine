@@ -14,7 +14,9 @@ import com.djt.jukeanator_engine.domain.license.service.LicenseService;
 import org.springframework.stereotype.Component;
 
 import com.djt.jukeanator_engine.config.AppProperties;
+import com.djt.jukeanator_engine.config.ExternalConfigInitializer;
 import com.djt.jukeanator_engine.config.LegacyInstallMigrator;
+import com.djt.jukeanator_engine.config.settings.ApplicationSettingsManager;
 import com.djt.jukeanator_engine.domain.email.config.EmailProperties;
 import com.djt.jukeanator_engine.domain.financialledger.service.FinancialLedgerService;
 import com.djt.jukeanator_engine.domain.location.service.LocationService;
@@ -55,6 +57,14 @@ public class JukeANatorUserInterfaceApplication {
     this.licenseService = licenseService;
   }
 
+  // Backs the Admin screen's Settings button and the first-run Settings screen.
+  private ApplicationSettingsManager settingsManager;
+
+  @Autowired(required = false)
+  public void setSettingsManager(ApplicationSettingsManager settingsManager) {
+    this.settingsManager = settingsManager;
+  }
+
   public JukeANatorUserInterfaceApplication(
       JukeANatorUserInterfaceProperties jukeANatorUserInterfaceProperties,
       AppProperties appProperties,
@@ -93,6 +103,7 @@ public class JukeANatorUserInterfaceApplication {
         emailProperties.getFinancialLedgerRecipients());
 
     this.frame.setLicenseService(licenseService);
+    this.frame.setSettingsManager(settingsManager);
     this.jukeANatorEventListener.setFrame(frame);
     this.jukeANatorEventListener.setSongLibraryService(songLibraryService);
     this.jukeANatorEventListener.setSongQueueService(songQueueService);
@@ -135,10 +146,23 @@ public class JukeANatorUserInterfaceApplication {
       // Start playback anyway, so a failed data load does not leave the jukebox silent.
       SwingUtilities.invokeLater(() -> {
         songPlayerService.startPlayback();
-        showRegistrationIfNeeded();
+        showStartupPrompts();
       });
       return null;
     });
+  }
+
+  /**
+   * The license prompts, then (on the first run on this machine, i.e. the external
+   * application.yml was just written) the Settings screen. Called on the EDT. The Settings hook is
+   * registered first, as the prompt chain can end before showRegistrationIfNeeded() returns.
+   */
+  private void showStartupPrompts() {
+    if (ExternalConfigInitializer.isFirstRun()) {
+      log.info("First run: the Settings screen opens after the license prompts");
+      frame.showSettingsCardAfterLicensePrompts();
+    }
+    showRegistrationIfNeeded();
   }
 
   /**
@@ -215,7 +239,7 @@ public class JukeANatorUserInterfaceApplication {
       // startup for CPU on underpowered machines, where it could stop responding to IPC.
       songPlayerService.startPlayback();
 
-      showRegistrationIfNeeded();
+      showStartupPrompts();
     });
   }
 }

@@ -2,6 +2,7 @@ package com.djt.jukeanator_engine.domain.songqueue.service;
 
 import java.util.List;
 import java.util.function.Predicate;
+import com.djt.jukeanator_engine.config.settings.ApplicationSettingsChangedEvent;
 import com.djt.jukeanator_engine.domain.common.aop.PublicServiceMethod;
 import com.djt.jukeanator_engine.domain.songlibrary.event.ScanFileSystemForSongsEvent;
 import com.djt.jukeanator_engine.domain.songqueue.dto.AddAlbumToQueueRequest;
@@ -247,6 +248,14 @@ public interface SongQueueService {
    */
   @PublicServiceMethod
   void handleScanFileSystemForSongsEvent(ScanFileSystemForSongsEvent event);
+
+  /**
+   * Reloads the queue rules after the Settings screen saved a {@code song-queue} change.
+   *
+   * @param event the saved setting paths
+   */
+  @PublicServiceMethod
+  void handleApplicationSettingsChangedEvent(ApplicationSettingsChangedEvent event);
 
   /**
    * The locationId of the one location this instance itself owns, or {@code null} on the master

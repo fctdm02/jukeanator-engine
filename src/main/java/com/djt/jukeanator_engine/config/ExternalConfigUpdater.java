@@ -1,12 +1,14 @@
 package com.djt.jukeanator_engine.config;
 
 import java.io.IOException;
+import java.math.BigDecimal;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.Paths;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.Collection;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -294,5 +296,237 @@ public final class ExternalConfigUpdater {
 
   private static String yamlValue(String value) {
     return value == null || value.isBlank() ? "~" : ExternalConfigInitializer.toYamlScalar(value);
+  }
+
+  // ─────────────────────────────────────────────────────────────────────────
+  // Dotted-path edits (used by the JFC/Swing Settings screen)
+  // ─────────────────────────────────────────────────────────────────────────
+
+  // Plain (unquoted) YAML scalars that would be read back as something other than a string.
+  private static final Pattern YAML_RESERVED_WORD = Pattern.compile(
+      "(?i)y|n|yes|no|on|off|true|false|null|~");
+  private static final Pattern PLAIN_SAFE_STRING = Pattern.compile("\\.?[A-Za-z][A-Za-z0-9._-]*");
+  private static final Pattern LIST_ITEM_LINE = Pattern.compile("^[ \\t]*-([ \\t].*)?$");
+
+  /**
+   * Sets each dotted {@code path} (e.g. {@code song-queue.minimum-minutes-between-song-plays} or
+   * {@code song-library.discogs.consumer-key}) to its value in the given config file, in a single
+   * write. Booleans and numbers are written unquoted, strings as YAML scalars, and a
+   * {@link Collection} as a block list replacing any existing list items. A trailing
+   * {@code # comment} on a replaced scalar line is kept; missing keys or sections are inserted.
+   *
+   * @throws IOException if the file cannot be read or written
+   */
+  public static void persistValues(Path configFile, Map<String, ?> values) throws IOException {
+
+    if (configFile == null) {
+      throw new IOException("No external config file is known");
+    }
+    String yaml = Files.exists(configFile)
+        ? Files.readString(configFile, StandardCharsets.UTF_8)
+        : "";
+    Files.writeString(configFile, setValues(yaml, values), StandardCharsets.UTF_8);
+    LOG.info("Updated {} with {}", configFile, values.keySet());
+  }
+
+  /** Returns {@code yaml} with every dotted path in {@code values} set; see {@link #persistValues}. */
+  static String setValues(String yaml, Map<String, ?> values) {
+
+    String lineSeparator = yaml.contains("\r\n") ? "\r\n" : "\n";
+    List<String> lines = new ArrayList<>(Arrays.asList(yaml.split("\\R", -1)));
+    for (Map.Entry<String, ?> entry : values.entrySet()) {
+      setValue(lines, entry.getKey().split("\\."), entry.getValue());
+    }
+    return String.join(lineSeparator, lines);
+  }
+
+  private static void setValue(List<String> lines, String[] parts, Object value) {
+
+    int rangeStart = 0;
+    int rangeEnd = lines.size();
+    String parentIndent = null; // null = document level
+
+    for (int depth = 0; depth < parts.length; depth++) {
+      String key = parts[depth];
+      String childIndent = parentIndent == null ? "" : childIndent(lines, rangeStart, rangeEnd,
+          parentIndent);
+      int keyLine = findKeyLine(lines, rangeStart, rangeEnd, childIndent, key);
+
+      if (keyLine < 0) {
+        insertMissing(lines, rangeStart, rangeEnd, childIndent, parts, depth, value);
+        return;
+      }
+
+      if (depth == parts.length - 1) {
+        replaceValue(lines, keyLine, childIndent, key, value);
+        return;
+      }
+
+      parentIndent = childIndent;
+      rangeStart = keyLine + 1;
+      rangeEnd = blockEnd(lines, keyLine, childIndent.length());
+    }
+  }
+
+  /** The indentation of the first key inside a block, or the parent's plus two spaces. */
+  private static String childIndent(List<String> lines, int start, int end, String parentIndent) {
+
+    for (int i = start; i < end; i++) {
+      String line = lines.get(i);
+      if (isBlankOrComment(line)) {
+        continue;
+      }
+      Matcher m = CHILD_KEY_LINE.matcher(line);
+      if (m.matches() && m.group(1).length() > parentIndent.length()) {
+        return m.group(1);
+      }
+    }
+    return parentIndent + DEFAULT_CHILD_INDENT;
+  }
+
+  private static int findKeyLine(List<String> lines, int start, int end, String indent,
+      String key) {
+
+    Pattern keyLine = Pattern.compile("^" + Pattern.quote(indent) + Pattern.quote(key) + ":.*$");
+    for (int i = start; i < end; i++) {
+      if (keyLine.matcher(lines.get(i)).matches()) {
+        return i;
+      }
+    }
+    return -1;
+  }
+
+  /** The first line after {@code keyLine} that is not nested beneath it (or the end of the file). */
+  private static int blockEnd(List<String> lines, int keyLine, int keyIndentLength) {
+
+    for (int i = keyLine + 1; i < lines.size(); i++) {
+      String line = lines.get(i);
+      if (isBlankOrComment(line)) {
+        continue;
+      }
+      if (leadingWhitespace(line) <= keyIndentLength && !LIST_ITEM_LINE.matcher(line).matches()) {
+        return i;
+      }
+      // A list item at the key's own indentation still belongs to it (YAML allows "- x" there).
+      if (leadingWhitespace(line) < keyIndentLength) {
+        return i;
+      }
+    }
+    return lines.size();
+  }
+
+  private static void replaceValue(List<String> lines, int keyLine, String indent, String key,
+      Object value) {
+
+    int end = blockEnd(lines, keyLine, indent.length());
+    // Drop trailing blank/comment lines from the removable range so they stay where they are.
+    int lastContent = keyLine;
+    for (int i = keyLine + 1; i < end; i++) {
+      if (!isBlankOrComment(lines.get(i))) {
+        lastContent = i;
+      }
+    }
+
+    if (value instanceof Collection<?> items) {
+      for (int i = lastContent; i > keyLine; i--) {
+        lines.remove(i);
+      }
+      lines.set(keyLine, indent + key + ":");
+      int at = keyLine + 1;
+      for (Object item : items) {
+        lines.add(at++, indent + DEFAULT_CHILD_INDENT + "- " + formatScalar(item));
+      }
+      return;
+    }
+
+    // Scalar: replace the value, keeping any trailing comment, and drop any old nested content.
+    Matcher m = Pattern.compile("^([ \\t]*)" + Pattern.quote(key)
+        + ":(?:'[^']*(?:''[^']*)*'|\"[^\"]*\"|[^#])*?([ \\t]+#.*)?$").matcher(lines.get(keyLine));
+    String comment = m.matches() && m.group(2) != null ? m.group(2) : "";
+    for (int i = lastContent; i > keyLine; i--) {
+      lines.remove(i);
+    }
+    lines.set(keyLine, indent + key + ": " + formatScalar(value) + comment);
+  }
+
+  private static void insertMissing(List<String> lines, int start, int end, String indent,
+      String[] parts, int depth, Object value) {
+
+    // Insert after the block's last content line (or at the end of the document).
+    int at = start;
+    for (int i = start; i < end; i++) {
+      if (!lines.get(i).isBlank()) {
+        at = i + 1;
+      }
+    }
+    if (indent.isEmpty() && at == lines.size()) {
+      // Top-level append: keep a trailing empty element (the file's final newline) last.
+      at = lines.size();
+      while (at > 0 && lines.get(at - 1).isEmpty()) {
+        at--;
+      }
+    }
+
+    List<String> added = new ArrayList<>();
+    String currentIndent = indent;
+    for (int d = depth; d < parts.length - 1; d++) {
+      added.add(currentIndent + parts[d] + ":");
+      currentIndent += DEFAULT_CHILD_INDENT;
+    }
+    String leaf = parts[parts.length - 1];
+    if (value instanceof Collection<?> items) {
+      added.add(currentIndent + leaf + ":");
+      for (Object item : items) {
+        added.add(currentIndent + DEFAULT_CHILD_INDENT + "- " + formatScalar(item));
+      }
+    } else {
+      added.add(currentIndent + leaf + ": " + formatScalar(value));
+    }
+    lines.addAll(at, added);
+    if (at == lines.size() - added.size() && (lines.isEmpty() || !lines.getLast().isEmpty())) {
+      lines.add("");
+    }
+  }
+
+  /** Formats a single value as a YAML scalar; see {@link #persistValues}. */
+  static String formatScalar(Object value) {
+
+    if (value == null) {
+      return "~";
+    }
+    if (value instanceof Boolean || value instanceof Integer || value instanceof Long) {
+      return value.toString();
+    }
+    if (value instanceof BigDecimal decimal) {
+      return decimal.stripTrailingZeros().toPlainString();
+    }
+    if (value instanceof Double || value instanceof Float) {
+      double d = ((Number) value).doubleValue();
+      return d == Math.rint(d) && !Double.isInfinite(d)
+          ? Long.toString((long) d)
+          : BigDecimal.valueOf(d).stripTrailingZeros().toPlainString();
+    }
+    String text = value.toString();
+    if (text.isBlank()) {
+      return "~";
+    }
+    if (PLAIN_SAFE_STRING.matcher(text).matches()
+        && !YAML_RESERVED_WORD.matcher(text).matches()) {
+      return text;
+    }
+    return ExternalConfigInitializer.toYamlScalar(text);
+  }
+
+  private static boolean isBlankOrComment(String line) {
+    String trimmed = line.trim();
+    return trimmed.isEmpty() || trimmed.startsWith("#");
+  }
+
+  private static int leadingWhitespace(String line) {
+    int i = 0;
+    while (i < line.length() && (line.charAt(i) == ' ' || line.charAt(i) == '\t')) {
+      i++;
+    }
+    return i;
   }
 }

@@ -19,6 +19,7 @@ import org.springframework.context.event.EventListener;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.context.SecurityContextHolder;
 import com.djt.jukeanator_engine.config.ExternalConfigUpdater;
+import com.djt.jukeanator_engine.config.settings.ApplicationSettingsChangedEvent;
 import com.djt.jukeanator_engine.domain.common.security.SecurityContextPropagatingRunnable;
 import com.djt.jukeanator_engine.domain.common.security.SystemPrincipal;
 import com.djt.jukeanator_engine.domain.common.utils.OperatingSystemDetector;
@@ -81,8 +82,9 @@ public class SongPlayerServiceImpl implements SongPlayerService {
   private static final long WATCHDOG_INTERVAL_SECONDS = 3L;
 
   private final String playerType;
-  private final int playerVolume;
-  private final int masterVolume;
+  // Volatile: changeable from the Settings screen, see handleApplicationSettingsChangedEvent().
+  private volatile int playerVolume;
+  private volatile int masterVolume;
 
   private final SongQueueService songQueueService;
   private final MasterVolumeService masterVolumeService;
@@ -162,6 +164,14 @@ public class SongPlayerServiceImpl implements SongPlayerService {
     log.info("playerType : " + this.playerType);
     log.info("playerVolume : " + this.playerVolume);
     log.info("masterVolume : " + this.masterVolume);
+
+    // Apply the configured operating-system master volume (song-player.master-volume) at startup;
+    // the Settings screen re-applies it when changed (see handleApplicationSettingsChangedEvent).
+    try {
+      this.masterVolumeService.setMasterVolume(this.masterVolume);
+    } catch (Exception e) {
+      log.warn("Unable to set the master volume to {} at startup", this.masterVolume, e);
+    }
 
     /*
      * Whenever playback finishes, queue processing is re-submitted onto the SAME single executor
@@ -387,6 +397,40 @@ public class SongPlayerServiceImpl implements SongPlayerService {
         """, event.queueEntries());
 
     submitQueueProcessing();
+  }
+
+  @EventListener
+  @Override
+  public void handleApplicationSettingsChangedEvent(ApplicationSettingsChangedEvent event) {
+
+    if (event.has("song-player.player-volume")) {
+      int volume = event.get("song-player.player-volume", Integer.class);
+      this.playerVolume = volume;
+      // On the queue thread, so it is serialized with the player commands issued there.
+      queueExecutor.submit(() -> {
+        try {
+          player.setVolume(volume);
+          log.info("Player volume set to {} from settings", volume);
+        } catch (Exception e) {
+          log.warn("Unable to set the player volume to {}", volume, e);
+        }
+      });
+    }
+    if (event.has("song-player.master-volume")) {
+      int volume = event.get("song-player.master-volume", Integer.class);
+      this.masterVolume = volume;
+      try {
+        masterVolumeService.setMasterVolume(volume);
+        log.info("Master volume set to {} from settings", volume);
+      } catch (Exception e) {
+        log.warn("Unable to set the master volume to {}", volume, e);
+      }
+    }
+    if (event.has("song-player.line-in-volume")) {
+      int volume = event.get("song-player.line-in-volume", Integer.class);
+      lineInService.setLineInVolume(volume);
+      log.info("Line-in volume set to {} from settings", volume);
+    }
   }
 
   /**

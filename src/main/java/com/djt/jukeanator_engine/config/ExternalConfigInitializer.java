@@ -44,7 +44,19 @@ public final class ExternalConfigInitializer {
   // child, regardless of exactly how the surrounding comments in the bundled template are worded.
   private static final Pattern APP_KEY_LINE = Pattern.compile("(?m)^app:[ \\t]*$");
 
+  // Set when this process seeded the external config, i.e. the application is running for the
+  // very first time on this machine (the JFC/Swing UI then opens its Settings screen).
+  private static volatile boolean firstRun;
+
   private ExternalConfigInitializer() {
+  }
+
+  /**
+   * Whether this process wrote the external {@code application.yml} because none existed yet,
+   * i.e. this is the application's first run on this machine.
+   */
+  public static boolean isFirstRun() {
+    return firstRun;
   }
 
   public static Path seedExternalConfigIfAbsent(Class<?> applicationClass) {
@@ -93,6 +105,7 @@ public final class ExternalConfigInitializer {
           APP_KEY_LINE.matcher(defaultYaml).replaceFirst(Matcher.quoteReplacement(replacement));
 
       Files.writeString(configFile, seededYaml, StandardCharsets.UTF_8);
+      firstRun = true;
 
       LOG.info("First run on this machine -- wrote a customizable copy of {} to {}, "
           + "with app.data-dir pointed at {}", CONFIG_FILE_NAME, configFile, dataDir);

@@ -3,6 +3,7 @@ package com.djt.jukeanator_engine.domain.location.client;
 import java.lang.reflect.Type;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.List;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.ScheduledExecutorService;
@@ -26,6 +27,7 @@ import org.springframework.web.client.RestClient;
 import org.springframework.web.socket.WebSocketHttpHeaders;
 import org.springframework.web.socket.messaging.WebSocketStompClient;
 import com.djt.jukeanator_engine.config.AppProperties;
+import com.djt.jukeanator_engine.config.settings.ApplicationSettingsChangedEvent;
 import com.djt.jukeanator_engine.domain.common.exception.ResourceNotFoundException;
 import com.djt.jukeanator_engine.domain.common.security.SystemPrincipal;
 import com.djt.jukeanator_engine.domain.financialledger.dto.LocalMobileTransactionDto;
@@ -357,6 +359,28 @@ public class SlaveConnectionManager {
     StompSession session = currentSession.get();
     if (session != null && session.isConnected()) {
       sendLocationInfo(session);
+    }
+  }
+
+  /** The {@code user-interface.*} settings carried by {@link #sendPricingConfig}. */
+  private static final List<String> PRICING_SETTING_PATHS = List.of(
+      "user-interface.priority-cost-multiplier", "user-interface.credits-per-dollar",
+      "user-interface.five-dollar-bonus-credits", "user-interface.ten-dollar-bonus-credits",
+      "user-interface.web-cost-multiplier", "user-interface.display-currency-for-cost");
+
+  /**
+   * Re-sends the pricing config when the Settings screen saved a pricing change, so master prices
+   * this location's Web/Mobile UI with the new values right away instead of on the next reconnect.
+   */
+  @EventListener
+  public void handleApplicationSettingsChangedEvent(ApplicationSettingsChangedEvent event) {
+
+    if (PRICING_SETTING_PATHS.stream().noneMatch(event::has)) {
+      return;
+    }
+    StompSession session = currentSession.get();
+    if (session != null && session.isConnected()) {
+      sendPricingConfig(session);
     }
   }
 

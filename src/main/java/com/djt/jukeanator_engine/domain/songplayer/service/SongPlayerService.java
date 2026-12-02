@@ -1,5 +1,6 @@
 package com.djt.jukeanator_engine.domain.songplayer.service;
 
+import com.djt.jukeanator_engine.config.settings.ApplicationSettingsChangedEvent;
 import com.djt.jukeanator_engine.domain.common.aop.PublicServiceMethod;
 import com.djt.jukeanator_engine.domain.songlibrary.dto.SongDto;
 import com.djt.jukeanator_engine.domain.songplayer.dto.SongPlaybackStatusDto;
@@ -81,4 +82,13 @@ public interface SongPlayerService {
    */
   @PublicServiceMethod
   void handleMultipleSongsAddedToQueueEvent(MultipleSongsAddedToQueueEvent event);
+
+  /**
+   * Applies {@code song-player} volume changes saved by the Settings screen (player, master and
+   * line-in volume). The other song-player settings need a restart.
+   *
+   * @param event the saved setting paths and values
+   */
+  @PublicServiceMethod
+  void handleApplicationSettingsChangedEvent(ApplicationSettingsChangedEvent event);
 }

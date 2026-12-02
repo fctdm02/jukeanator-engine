@@ -21,6 +21,7 @@ import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.context.event.EventListener;
 import org.springframework.security.core.context.SecurityContext;
 import org.springframework.security.core.context.SecurityContextHolder;
+import com.djt.jukeanator_engine.config.settings.ApplicationSettingsChangedEvent;
 import com.djt.jukeanator_engine.domain.backgroundmusic.exception.BackgroundMusicServiceException;
 import com.djt.jukeanator_engine.domain.backgroundmusic.service.BackgroundMusicService;
 import com.djt.jukeanator_engine.domain.common.exception.EntityDoesNotExistException;
@@ -99,14 +100,18 @@ public class SongQueueServiceImpl
   private final boolean resetQueueAtStartup;
 
   // Only relevant when backgroundMusicService.isEnabled() is true
-  private final int minimumNumberSongsToKeepInQueue;
+  // Volatile (here and below): reloaded from the Settings screen, see
+  // handleApplicationSettingsChangedEvent().
+  private volatile int minimumNumberSongsToKeepInQueue;
 
   // SONG QUEUE PLAY CONSTRAINTS
-  private final int minimumMinutesBetweenSongPlays;
-  private final int maximumConsecutiveSongPlaysByArtist;
-  private final boolean allowExplicitSongsAtAllTimes;
-  private final int allowExplicitSongsBegin;
-  private final int allowExplicitSongsEnd;
+  private volatile int minimumMinutesBetweenSongPlays;
+  private volatile int maximumConsecutiveSongPlaysByArtist;
+  private volatile boolean allowExplicitSongsAtAllTimes;
+  private volatile int allowExplicitSongsBegin;
+  private volatile int allowExplicitSongsEnd;
+
+  private final SongQueueProperties songQueueProperties;
 
   private RootFolderEntity songLibraryRoot;
   private SongQueueRootEntity songQueueRoot;
@@ -168,6 +173,7 @@ public class SongQueueServiceImpl
     this.songQueueRepository = songQueueRepository;
     this.eventPublisher = eventPublisher;
     this.slaveCommandGateway = slaveCommandGateway;
+    this.songQueueProperties = songQueueProperties;
 
     this.resetQueueAtStartup = songQueueProperties.isResetQueueAtStartup();
     this.minimumNumberSongsToKeepInQueue = songQueueProperties.getMinimumNumberSongsToKeepInQueue();
@@ -1293,5 +1299,35 @@ public class SongQueueServiceImpl
     // SongLibraryServiceImpl has already re-initialized RootFolderEntity in response
     // to this same event; grab the new shared instance rather than loading from disk again.
     this.songLibraryRoot = this.songLibraryService.getSongLibraryRoot(this.songLibraryService.getOwnLocationId());
+  }
+
+  /**
+   * Reloads the queue rules after the Settings screen saved a change to the {@code song-queue}
+   * section (the properties bean already holds the new values). {@code reset-queue-at-startup}
+   * only matters at startup, so it is not reloaded.
+   */
+  @EventListener
+  @Override
+  public void handleApplicationSettingsChangedEvent(ApplicationSettingsChangedEvent event) {
+
+    if (!event.touchesSection("song-queue")) {
+      return;
+    }
+    this.minimumNumberSongsToKeepInQueue = songQueueProperties.getMinimumNumberSongsToKeepInQueue();
+    this.minimumMinutesBetweenSongPlays = songQueueProperties.getMinimumMinutesBetweenSongPlays();
+    this.maximumConsecutiveSongPlaysByArtist =
+        songQueueProperties.getMaximumConsecutiveSongPlaysByArtist();
+    this.allowExplicitSongsAtAllTimes = songQueueProperties.isAllowExplicitSongsAtAllTimes();
+    this.allowExplicitSongsBegin = songQueueProperties.getAllowExplicitSongsBegin();
+    this.allowExplicitSongsEnd = songQueueProperties.getAllowExplicitSongsEnd();
+    this.recentSongPlays.setWindow(Duration.ofMinutes(
+        (long) this.minimumMinutesBetweenSongPlays * CREED_MINUTES_BETWEEN_PLAYS_MULTIPLIER));
+
+    log.info("Song queue rules reloaded from settings: minimumNumberSongsToKeepInQueue={}, "
+        + "minimumMinutesBetweenSongPlays={}, maximumConsecutiveSongPlaysByArtist={}, "
+        + "allowExplicitSongsAtAllTimes={}, allowExplicitSongsBegin={}, allowExplicitSongsEnd={}",
+        minimumNumberSongsToKeepInQueue, minimumMinutesBetweenSongPlays,
+        maximumConsecutiveSongPlaysByArtist, allowExplicitSongsAtAllTimes, allowExplicitSongsBegin,
+        allowExplicitSongsEnd);
   }
 }

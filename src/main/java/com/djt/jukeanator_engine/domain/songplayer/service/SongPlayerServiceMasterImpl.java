@@ -1,6 +1,7 @@
 package com.djt.jukeanator_engine.domain.songplayer.service;
 
 import static java.util.Objects.requireNonNull;
+import com.djt.jukeanator_engine.config.settings.ApplicationSettingsChangedEvent;
 import com.djt.jukeanator_engine.domain.location.service.SlaveCommandGateway;
 import com.djt.jukeanator_engine.domain.songlibrary.dto.SongDto;
 import com.djt.jukeanator_engine.domain.songplayer.dto.SongPlaybackStatusDto;
@@ -81,5 +82,11 @@ public class SongPlayerServiceMasterImpl implements SongPlayerService {
   @Override
   public void handleMultipleSongsAddedToQueueEvent(MultipleSongsAddedToQueueEvent event) {
     throw new UnsupportedOperationException(SYSTEM_METHOD_MESSAGE);
+  }
+
+  /** Master has no local player, so there is nothing to apply. */
+  @Override
+  public void handleApplicationSettingsChangedEvent(ApplicationSettingsChangedEvent event) {
+    // No-op: the Settings screen only runs on standalone/slave (JFC/Swing) instances.
   }
 }

@@ -20,6 +20,7 @@ import org.slf4j.LoggerFactory;
 import org.springframework.context.event.EventListener;
 import org.springframework.security.core.context.SecurityContext;
 import org.springframework.security.core.context.SecurityContextHolder;
+import com.djt.jukeanator_engine.config.settings.ApplicationSettingsChangedEvent;
 import com.djt.jukeanator_engine.domain.backgroundmusic.config.BackgroundMusicProperties;
 import com.djt.jukeanator_engine.domain.backgroundmusic.exception.BackgroundMusicServiceException;
 import com.djt.jukeanator_engine.domain.backgroundmusic.model.BackgroundMusicSongEntity;
@@ -57,12 +58,15 @@ public class BackgroundMusicServiceImpl implements BackgroundMusicService {
 
   private boolean enableBackgroundMusic;
   private final boolean enableSmartBackgroundMusicAdditions;
-  private final int smartBackgroundMusicAdditionsFactor;
-  private final int smartBackgroundMusicAdditionsBegin;
-  private final int smartBackgroundMusicAdditionsEnd;
-  private final int smartBackgroundMusicMinPlays;
-  private final double smartBackgroundMusicFavoriteAlbumsPercentage;
-  private final int cycleBoundaryHoldback;
+  // Volatile: reloaded from the Settings screen, see handleApplicationSettingsChangedEvent(). The
+  // additions window and holdback apply to the next pick; factor, favorite-albums percentage and
+  // min plays apply the next time the smart-addition pool is rebuilt (end of a played cycle).
+  private volatile int smartBackgroundMusicAdditionsFactor;
+  private volatile int smartBackgroundMusicAdditionsBegin;
+  private volatile int smartBackgroundMusicAdditionsEnd;
+  private volatile int smartBackgroundMusicMinPlays;
+  private volatile double smartBackgroundMusicFavoriteAlbumsPercentage;
+  private volatile int cycleBoundaryHoldback;
 
   // ── Core background-music in-memory cache (Item 5) ────────────────────────
   private List<BackgroundMusicSongEntity> allSongs = new ArrayList<>();
@@ -1499,5 +1503,44 @@ public class BackgroundMusicServiceImpl implements BackgroundMusicService {
       log.warn("handleSongPlaybackStartedEvent: failed to mark song played for event {}: {}",
           event, e.getMessage(), e);
     }
+  }
+
+  /**
+   * Reloads the smart-addition settings saved by the Settings screen. Enabling/disabling
+   * background music or smart additions still needs a restart (the pools are set up at startup).
+   */
+  @EventListener
+  @Override
+  public void handleApplicationSettingsChangedEvent(ApplicationSettingsChangedEvent event) {
+
+    if (!event.touchesSection("background-music")) {
+      return;
+    }
+    if (event.has("background-music.smart-background-music-additions-factor")) {
+      this.smartBackgroundMusicAdditionsFactor =
+          event.get("background-music.smart-background-music-additions-factor", Integer.class);
+    }
+    if (event.has("background-music.smart-background-music-additions-begin")) {
+      this.smartBackgroundMusicAdditionsBegin =
+          event.get("background-music.smart-background-music-additions-begin", Integer.class);
+    }
+    if (event.has("background-music.smart-background-music-additions-end")) {
+      this.smartBackgroundMusicAdditionsEnd =
+          event.get("background-music.smart-background-music-additions-end", Integer.class);
+    }
+    if (event.has("background-music.smart-background-music-min-plays")) {
+      this.smartBackgroundMusicMinPlays =
+          event.get("background-music.smart-background-music-min-plays", Integer.class);
+    }
+    if (event.has("background-music.smart-background-music-favorite-albums-percentage")) {
+      this.smartBackgroundMusicFavoriteAlbumsPercentage = event
+          .get("background-music.smart-background-music-favorite-albums-percentage", Number.class)
+          .doubleValue();
+    }
+    if (event.has("background-music.cycle-boundary-holdback")) {
+      this.cycleBoundaryHoldback =
+          Math.max(0, event.get("background-music.cycle-boundary-holdback", Integer.class));
+    }
+    log.info("Background music settings reloaded from settings: {}", event.paths());
   }
 }

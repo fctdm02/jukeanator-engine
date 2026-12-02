@@ -1,6 +1,7 @@
 package com.djt.jukeanator_engine.domain.songlibrary.service;
 
 import java.util.List;
+import com.djt.jukeanator_engine.config.settings.ApplicationSettingsChangedEvent;
 import com.djt.jukeanator_engine.domain.common.aop.PublicServiceMethod;
 import com.djt.jukeanator_engine.domain.location.event.LocationLibrarySyncedEvent;
 import com.djt.jukeanator_engine.domain.location.model.LocationEntity;
@@ -323,6 +324,15 @@ public interface SongLibraryService {
    */
   @PublicServiceMethod
   void handleLocationLibrarySyncedEvent(LocationLibrarySyncedEvent event);
+
+  /**
+   * Applies {@code song-library} changes saved by the Settings screen (search page size, scanner
+   * settings for the next scan, Discogs credentials).
+   *
+   * @param event the saved setting paths and values
+   */
+  @PublicServiceMethod
+  void handleApplicationSettingsChangedEvent(ApplicationSettingsChangedEvent event);
 
   /**
    * Returns the shared {@link RootFolderEntity} instance for {@code locationId}, loading it from

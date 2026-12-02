@@ -22,13 +22,22 @@ public class RecentSongPlays {
       long startedAtEpochMillis) {
   }
 
-  private final Duration window;
+  private Duration window;
   private final List<Play> plays = new ArrayList<>();
 
   /**
    * @param window how far back a play counts (minimum-minutes-between-song-plays)
    */
   public RecentSongPlays(Duration window) {
+    this.window = window;
+  }
+
+  /**
+   * Changes how far back a play counts (e.g. after the Settings screen changed
+   * minimum-minutes-between-song-plays). A longer window only covers plays still retained under
+   * the previous one.
+   */
+  public synchronized void setWindow(Duration window) {
     this.window = window;
   }
 
