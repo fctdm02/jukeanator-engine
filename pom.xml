@@ -34,6 +34,9 @@
 		     hence the build.timestamp copy. -->
 		<maven.build.timestamp.format>yyyy-MM-dd'T'HH:mm:ss'Z'</maven.build.timestamp.format>
 		<build.timestamp>${maven.build.timestamp}</build.timestamp>
+		<!-- Whether the prod deploy also publishes the new WAR as the website download (/temp/,
+		     linked from download.html). The skip-publish-war profile sets it to false. -->
+		<deploy.publish-war>true</deploy.publish-war>
 	</properties>
 	<dependencies>
 		<dependency>
@@ -361,6 +364,8 @@
 										<argument>-File</argument>
 										<argument>${project.basedir}/deploy/deploy-prod.ps1</argument>
 										<argument>-SkipBuild</argument>
+										<argument>-PublishWar</argument>
+										<argument>${deploy.publish-war}</argument>
 									</arguments>
 								</configuration>
 							</execution>
@@ -379,6 +384,18 @@
 			<id>skip-tests</id>
 			<properties>
 				<maven.test.skip>true</maven.test.skip>
+			</properties>
+		</profile>
+
+		<!-- Deploys without updating the website download: the new WAR is still installed and
+		     restarted (the static website is inside it), but /temp/jukeanator-engine-*.war, the file
+		     download.html links to, keeps the previous version. For static-website-only changes:
+		     mvnw clean deploy -Pprod,skip-tests,skip-publish-war
+		     In Eclipse: profiles "prod,skip-tests,skip-publish-war". -->
+		<profile>
+			<id>skip-publish-war</id>
+			<properties>
+				<deploy.publish-war>false</deploy.publish-war>
 			</properties>
 		</profile>
 	</profiles>

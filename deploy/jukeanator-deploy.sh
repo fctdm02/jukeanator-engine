@@ -7,8 +7,9 @@
 #   4. restarts the service and waits for the application to answer;
 #   5. if it does not answer in time, puts the previous WAR back and restarts that (exit 1);
 #   6. once the new version answers, publishes it as the website download (download.html), in the
-#      downloads folder served at /temp/**, under the WAR's original file name.
-# Usage (as root): jukeanator-deploy.sh <sha256-of-new-war> [download-file-name]
+#      downloads folder served at /temp/**, under the WAR's original file name -- unless the second
+#      argument is --skip-publish-war (a website-only change: the download stays as it was).
+# Usage (as root): jukeanator-deploy.sh <sha256-of-new-war> [download-file-name | --skip-publish-war]
 set -euo pipefail
 
 DIR=/opt/jukeanator
@@ -22,11 +23,16 @@ DOWNLOADS=/var/lib/jukeanator/downloads/temp
 
 EXPECTED=${1:-}
 DOWNLOAD_NAME=${2:-jukeanator-engine-0.0.1-SNAPSHOT.war}
-case "$DOWNLOAD_NAME" in
-  */*|.*|"") echo "Invalid download file name: $DOWNLOAD_NAME" >&2; exit 2 ;;
-esac
+PUBLISH_WAR=true
+if [ "$DOWNLOAD_NAME" = "--skip-publish-war" ]; then
+  PUBLISH_WAR=false
+else
+  case "$DOWNLOAD_NAME" in
+    */*|.*|-*|"") echo "Invalid download file name: $DOWNLOAD_NAME" >&2; exit 2 ;;
+  esac
+fi
 if [ -z "$EXPECTED" ]; then
-  echo "Usage: $0 <sha256-of-new-war>" >&2
+  echo "Usage: $0 <sha256-of-new-war> [download-file-name | --skip-publish-war]" >&2
   exit 2
 fi
 
@@ -67,7 +73,9 @@ if wait_for_app; then
   echo "Deployed: application is answering (service $(systemctl is-active jukeanator))"
   # Publish the version that is now running as the website download. Copied under a temporary
   # name and renamed, so a download in progress never sees a half-written file.
-  if mkdir -p "$DOWNLOADS" \
+  if [ "$PUBLISH_WAR" = false ]; then
+    echo "WAR not published (--skip-publish-war): $DOWNLOADS keeps its current files"
+  elif mkdir -p "$DOWNLOADS" \
       && cp "$CUR" "$DOWNLOADS/.$DOWNLOAD_NAME.tmp" \
       && chmod 644 "$DOWNLOADS/.$DOWNLOAD_NAME.tmp" \
       && chown jukeanator:jukeanator "$DOWNLOADS/.$DOWNLOAD_NAME.tmp" \

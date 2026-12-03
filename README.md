@@ -39,26 +39,41 @@ The `prod` Maven profile builds the WAR, runs the tests, and deploys it to the p
 mvnw clean deploy -Pprod
 ```
 
-To deploy without the tests (for example, a change to the static web pages only), add the `skip-tests` profile:
+To deploy without the tests (for example, a change to the static web pages only; see also "Website-only changes" below), add the `skip-tests` profile:
 
 ```
 mvnw clean deploy -Pprod,skip-tests
 ```
 
-In PowerShell, use `.\mvnw.cmd`. In Eclipse, create a Maven Run Configuration with goals `clean deploy` and profile `prod` (or `prod,skip-tests` to skip the tests).
+In PowerShell, use `.\mvnw.cmd`. In Eclipse, create a Maven Run Configuration with goals `clean deploy` and profile `prod` (or `prod,skip-tests` to skip the tests, or `prod,skip-tests,skip-publish-war` for a website-only change).
 
 What it does:
 
 - `clean`, `test` and `package` run as usual. A failing test stops the build before anything is deployed.
 - The standard `install` and `deploy` steps (copying the WAR to the local Maven repository and publishing it to a Maven repository server) are skipped; this project has no repository server.
-- In the `deploy` phase, Maven runs [deploy/deploy-prod.ps1](deploy/deploy-prod.ps1) `-SkipBuild`. It uploads the WAR over SSH and runs [deploy/jukeanator-deploy.sh](deploy/jukeanator-deploy.sh) on the server, which checks the upload, backs up the database, switches to the new WAR, restarts the application, and puts the previous WAR back if the new one does not start within four minutes. Any failure fails the Maven build.
+- In the `deploy` phase, Maven runs [deploy/deploy-prod.ps1](deploy/deploy-prod.ps1) `-SkipBuild`. It uploads the WAR over SSH and runs [deploy/jukeanator-deploy.sh](deploy/jukeanator-deploy.sh) on the server, which checks the upload, backs up the database, switches to the new WAR, restarts the application, and puts the previous WAR back if the new one does not start within four minutes. Once the new version is running, it publishes the WAR to the website's download folder, unless the `skip-publish-war` profile is used (it passes `-PublishWar false` to the script). Any failure fails the Maven build.
 
 Requirements:
 
 - SSH key access to the server under the name `jukeanator-prod` in `%USERPROFILE%\.ssh\config` (see "Production Server (Linux VPS)", Step 1, in [MasterConfig.md](MasterConfig.md)). No passwords or secrets are used, and none are stored in git.
 - Windows PowerShell and the Windows OpenSSH client (`ssh`, `scp`), both included in Windows 10 and 11.
 
-To deploy to another server, set the `JUKEANATOR_DEPLOY_HOST` environment variable to that server's name in the SSH config. Plain `mvnw deploy` without `-Pprod` never contacts the server. The same deploy can be run without Maven with `powershell -ExecutionPolicy Bypass -File deploy\deploy-prod.ps1`. Details, the manual steps and rolling back are under "Updating the application" in [MasterConfig.md](MasterConfig.md).
+To deploy to another server, set the `JUKEANATOR_DEPLOY_HOST` environment variable to that server's name in the SSH config. Plain `mvnw deploy` without `-Pprod` never contacts the server. The same deploy can be run without Maven with `powershell -ExecutionPolicy Bypass -File deploy\deploy-prod.ps1` (add `-PublishWar false` for a website-only change). Details, the manual steps and rolling back are under "Updating the application" in [MasterConfig.md](MasterConfig.md).
+
+## Website-only changes: skip publishing the WAR
+
+A deploy copies the WAR twice:
+
+- **Upload:** from this PC to `/opt/jukeanator/` on the server, where it is installed and runs the application and the website. This always happens.
+- **Publish:** on the server, from `/opt/jukeanator/` to the public download folder `/var/lib/jukeanator/downloads/temp/`. This is the file customers get from the Download page (`download.html`), at `https://www.jukeanator.com/temp/jukeanator-engine-0.0.1-SNAPSHOT.war`.
+
+When only the static website changed (the pages under `src/main/resources/static`), add the `skip-publish-war` profile to skip the publish step:
+
+```
+mvnw clean deploy -Pprod,skip-tests,skip-publish-war
+```
+
+The WAR is still uploaded, installed and restarted, because the website pages are packaged inside it; without the upload a website change would never go live. Only the publish step is skipped, so customers keep downloading the previous, unchanged application. Leave the profile out whenever the application itself changed (Java code, `application.yml`, the jukebox or web UI), so the download stays current.
 
 # Running the Application
 

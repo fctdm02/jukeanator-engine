@@ -3,9 +3,15 @@
 #
 #   powershell -ExecutionPolicy Bypass -File deploy\deploy-prod.ps1
 #   powershell -ExecutionPolicy Bypass -File deploy\deploy-prod.ps1 -SkipBuild
+#   powershell -ExecutionPolicy Bypass -File deploy\deploy-prod.ps1 -SkipBuild -PublishWar false
 #
 # Usually run through Maven instead: mvnw clean deploy -Pprod (the prod profile in pom.xml runs
-# this script with -SkipBuild in the deploy phase, after the tests and the build).
+# this script with -SkipBuild in the deploy phase, after the tests and the build). Adding the
+# skip-publish-war profile (-Pprod,skip-publish-war) passes -PublishWar false.
+#
+# -PublishWar false still uploads and installs the new WAR (the website is part of it) but leaves the
+# website's download (/temp/jukeanator-engine-*.war, linked from download.html) as it was: for
+# changes to the static website only, where the downloadable application has not changed.
 #
 # -SshHost (or the JUKEANATOR_DEPLOY_HOST environment variable) names the server's entry in
 # %USERPROFILE%\.ssh\config; the default is jukeanator-prod. -SkipBuild deploys the WAR already in
@@ -14,7 +20,10 @@
 # which is uploaded with the WAR on every run.
 param(
   [string]$SshHost = $(if ($env:JUKEANATOR_DEPLOY_HOST) { $env:JUKEANATOR_DEPLOY_HOST } else { 'jukeanator-prod' }),
-  [switch]$SkipBuild
+  [switch]$SkipBuild,
+  # A string rather than a switch, so Maven can always pass it (true or false) from a property.
+  [ValidateSet('true', 'false')]
+  [string]$PublishWar = 'true'
 )
 
 $ErrorActionPreference = 'Stop'
@@ -61,6 +70,13 @@ Copy-ToServer 'Upload of the deploy script' 'deploy\jukeanator-deploy.sh' '/opt/
 
 # The script may have Windows line endings after a git checkout; strip them before running it.
 # The second argument is the file name the website's Download page links to; the server publishes
-# the new version under it in /var/lib/jukeanator/downloads/temp once it is running.
-Invoke-Native 'Deploy' { ssh @sshOptions $SshHost "sed -i 's/\r`$//' /opt/jukeanator/jukeanator-deploy.sh && bash /opt/jukeanator/jukeanator-deploy.sh $hash $($war.Name)" }
+# the new version under it in /var/lib/jukeanator/downloads/temp once it is running. With
+# -PublishWar false it is --skip-publish-war instead, and the download is left alone.
+if ($PublishWar -eq 'true') {
+  $downloadArg = $war.Name
+} else {
+  $downloadArg = '--skip-publish-war'
+  Write-Host 'The WAR will be installed but not published to the website download folder (-PublishWar false).'
+}
+Invoke-Native 'Deploy' { ssh @sshOptions $SshHost "sed -i 's/\r`$//' /opt/jukeanator/jukeanator-deploy.sh && bash /opt/jukeanator/jukeanator-deploy.sh $hash $downloadArg" }
 Write-Host 'Done.'

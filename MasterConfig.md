@@ -931,11 +931,12 @@ Either way it needs only the SSH key access from Step 1; no passwords or secrets
 - uploads it to the server as `jukeanator-engine.war.new`, together with `deploy/jukeanator-deploy.sh`, and runs that script on the server;
 - on the server: checks the upload against the SHA-256 computed on the PC, runs the database backup (Step 12), keeps the current WAR as `jukeanator-engine.war.previous`, switches to the new one, restarts the service and waits up to four minutes for the application to answer;
 - if the new version does not answer in time, puts the previous WAR back, restarts it, prints the last log lines and reports the deploy as failed;
-- once the new version answers, copies it to `/var/lib/jukeanator/downloads/temp/jukeanator-engine-0.0.1-SNAPSHOT.war` (the WAR's own file name), the file the website's Download page (`download.html`) links to. A failed deploy leaves the previous download in place.
+- once the new version answers, copies it to `/var/lib/jukeanator/downloads/temp/jukeanator-engine-0.0.1-SNAPSHOT.war` (the WAR's own file name), the file the website's Download page (`download.html`) links to. A failed deploy leaves the previous download in place, and so does a deploy with the `skip-publish-war` Maven profile (`-PublishWar false` for the script), meant for changes to the static website only.
 
 Options:
 
 - `-SkipBuild` deploys the WAR already in `target\` without building.
+- `-PublishWar false` (the `skip-publish-war` Maven profile) installs the new WAR but does not copy it to the website's download folder.
 - `-SshHost <name>` (script only), or the `JUKEANATOR_DEPLOY_HOST` environment variable (script and Maven), deploys to another server's entry in `%USERPROFILE%\.ssh\config` (default `jukeanator-prod`). This is how to deploy to a rebuilt or second server.
 
 The automatic rollback only restores the WAR. If the new version already changed the database schema before failing, also restore the backup the script took (the newest file in `/var/backups/jukeanator`, see "Restore" in Step 12).
