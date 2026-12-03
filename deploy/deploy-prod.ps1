@@ -9,8 +9,9 @@
 #
 # -SshHost (or the JUKEANATOR_DEPLOY_HOST environment variable) names the server's entry in
 # %USERPROFILE%\.ssh\config; the default is jukeanator-prod. -SkipBuild deploys the WAR already in
-# target\. The server-side steps (checksum, database backup, switch, restart, automatic rollback)
-# are in deploy\jukeanator-deploy.sh, which is uploaded with the WAR on every run.
+# target\. The server-side steps (checksum, database backup, switch, restart, automatic rollback,
+# and publishing the WAR as the website download under /temp/) are in deploy\jukeanator-deploy.sh,
+# which is uploaded with the WAR on every run.
 param(
   [string]$SshHost = $(if ($env:JUKEANATOR_DEPLOY_HOST) { $env:JUKEANATOR_DEPLOY_HOST } else { 'jukeanator-prod' }),
   [switch]$SkipBuild
@@ -40,5 +41,7 @@ Invoke-Native 'Upload' { scp -q -o BatchMode=yes $war.FullName "${SshHost}:/opt/
 Invoke-Native 'Upload of the deploy script' { scp -q -o BatchMode=yes deploy\jukeanator-deploy.sh "${SshHost}:/opt/jukeanator/jukeanator-deploy.sh" }
 
 # The script may have Windows line endings after a git checkout; strip them before running it.
-Invoke-Native 'Deploy' { ssh -o BatchMode=yes $SshHost "sed -i 's/\r`$//' /opt/jukeanator/jukeanator-deploy.sh && bash /opt/jukeanator/jukeanator-deploy.sh $hash" }
+# The second argument is the file name the website's Download page links to; the server publishes
+# the new version under it in /var/lib/jukeanator/downloads/temp once it is running.
+Invoke-Native 'Deploy' { ssh -o BatchMode=yes $SshHost "sed -i 's/\r`$//' /opt/jukeanator/jukeanator-deploy.sh && bash /opt/jukeanator/jukeanator-deploy.sh $hash $($war.Name)" }
 Write-Host 'Done.'

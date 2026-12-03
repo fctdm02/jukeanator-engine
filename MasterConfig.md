@@ -508,7 +508,7 @@ The Braintree keys must match `braintree.environment` in `application.yml` (`san
 
 ### Step 8: Legacy downloads
 
-Legacy clients download updates from `/temp/**`. Copy `MP3Jukeboxx.jar` and `kiosk.zip` (they are not in git) from the PC, keeping their original dates with `-p` (run on the PC, from the folder holding them):
+Legacy clients download updates from `/temp/**`. The website's Download page also links to `/temp/jukeanator-engine-0.0.1-SNAPSHOT.war`, which every deploy copies there by itself (see "Updating the application"). Copy `MP3Jukeboxx.jar` and `kiosk.zip` (they are not in git) from the PC, keeping their original dates with `-p` (run on the PC, from the folder holding them):
 
 ```
 scp -p MP3Jukeboxx.jar kiosk.zip jukeanator-prod:/var/lib/jukeanator/downloads/temp/
@@ -930,7 +930,8 @@ Either way it needs only the SSH key access from Step 1; no passwords or secrets
 - builds the WAR (`mvnw -DskipTests package`), unless run with `-SkipBuild` as Maven does;
 - uploads it to the server as `jukeanator-engine.war.new`, together with `deploy/jukeanator-deploy.sh`, and runs that script on the server;
 - on the server: checks the upload against the SHA-256 computed on the PC, runs the database backup (Step 12), keeps the current WAR as `jukeanator-engine.war.previous`, switches to the new one, restarts the service and waits up to four minutes for the application to answer;
-- if the new version does not answer in time, puts the previous WAR back, restarts it, prints the last log lines and reports the deploy as failed.
+- if the new version does not answer in time, puts the previous WAR back, restarts it, prints the last log lines and reports the deploy as failed;
+- once the new version answers, copies it to `/var/lib/jukeanator/downloads/temp/jukeanator-engine-0.0.1-SNAPSHOT.war` (the WAR's own file name), the file the website's Download page (`download.html`) links to. A failed deploy leaves the previous download in place.
 
 Options:
 

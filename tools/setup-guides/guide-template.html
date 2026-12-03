@@ -1,0 +1,121 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>{{TITLE}} | JukeANator Digital Jukebox Software</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="description" content="{{DESCRIPTION}}">
+  <meta name="robots" content="index,follow">
+  <meta name="author" content="Digital Jukebox Technologies, LLC">
+  <!-- Generated from the repository's WindowsConfig.md / LinuxConfig.md by tools/setup-guides/generate.sh. Do not edit this page; edit the .md guide and run the script again. -->
+  <link href="/assets/css/bootstrap.css" rel="stylesheet">
+  <style>
+    body { padding-top: 60px; }
+    .guide { max-width: 940px; }
+    .guide h3.guide-section { margin-top: 34px; padding-bottom: 6px; border-bottom: 2px solid #800000; }
+    .guide h4 { margin-top: 22px; color: #333; }
+    .guide p, .guide li { line-height: 21px; }
+    .guide li { margin-bottom: 4px; }
+    .guide pre { font-size: 12px; line-height: 17px; white-space: pre-wrap; word-break: normal; word-wrap: break-word; background-color: #f5f5f5; }
+    .guide code { color: #800000; background-color: #f7f2f2; border-color: #e8d8d8; white-space: normal; }
+    .guide pre code { color: inherit; background: none; border: 0; }
+    .guide-toc { margin: 16px 0 10px; padding: 12px 18px; border: 1px solid #ddd; border-radius: 6px; background-color: #f7f7f7; }
+    .guide-toc h5 { margin: 0 0 6px; }
+    .guide-toc ol { margin-bottom: 0; }
+    .top-link { float: right; font-size: 12px; font-weight: normal; }
+    .guide-back { margin-top: 30px; }
+  </style>
+  <link href="/assets/css/bootstrap-responsive.css" rel="stylesheet">
+  <link href="/assets/css/jukeanator-1.0.0.css" rel="stylesheet">
+  <link rel="shortcut icon" href="/favicon.ico">
+  <link rel="apple-touch-icon" href="/apple-touch-icon.png">
+</head>
+<body>
+
+  <div class="navbar navbar-inverse navbar-fixed-top">
+    <div class="navbar-inner">
+      <div class="container">
+        <button type="button" class="btn btn-navbar" data-toggle="collapse" data-target=".nav-collapse">
+          <span class="icon-bar"></span>
+          <span class="icon-bar"></span>
+          <span class="icon-bar"></span>
+        </button>
+        <a class="brand" href="/"><img class="responsive-image" src="/assets/img/jukeanator_logo_100x24.gif" width="100" height="24" alt="JukeANator Logo"></a>
+        <div class="nav-collapse collapse">
+          <ul class="nav">
+            <li><a href="/">Home</a></li>
+            <li><a href="/screenshots.html">Screenshots</a></li>
+            <li><a href="/photos.html">Photos</a></li>
+            <li><a href="/features.html">Features</a></li>
+            <li><a href="/faq.html">FAQ</a></li>
+            <li class="dropdown active">
+              <a href="#" class="dropdown-toggle" data-toggle="dropdown">Order<b class="caret"></b></a>
+              <ul class="dropdown-menu">
+                <li><a href="/conversionkits.html">Conversion Kits</a></li>
+                <li><a href="/order.html">Software</a></li>
+                <li><a href="/download.html">Download</a></li>
+              </ul>
+            </li>
+            <li class="dropdown">
+              <a href="#" class="dropdown-toggle" data-toggle="dropdown">Legal<b class="caret"></b></a>
+              <ul class="dropdown-menu">
+                <li><a href="/licensing.html">Licensing</a></li>
+                <li><a href="/license_agreement.html">License Agreement</a></li>
+                <li><a href="/privacy_policy.html">Privacy Policy</a></li>
+                <li><a href="/return_policy.html">Shipping &amp; Return Policy</a></li>
+                <li><a href="/terms_and_conditions.html">Terms &amp; Conditions</a></li>
+              </ul>
+            </li>
+            <li><a href="/contact.html">Contact</a></li>
+          </ul>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="container" id="top">
+
+    <div class="row-fluid">
+      <div class="span12 guide">
+        <p><a href="/download.html">&laquo; Back to Download</a></p>
+        <h2>{{TITLE}}</h2>
+{{INTRO}}
+        <div class="guide-toc">
+          <h5>Contents</h5>
+          <ol>
+{{TOC}}
+          </ol>
+        </div>
+{{BODY}}
+        <p class="guide-back"><a href="/download.html">&laquo; Back to Download</a> &nbsp;|&nbsp; <a href="#top">&uarr; Back to top</a></p>
+      </div>
+    </div>
+
+    <div class="row-fluid">
+      <div class="span12">
+        <hr>
+        <footer>
+          <p>
+            <small style="color: gray;">
+            &#169;2004-2026 Digital Jukebox Technologies, LLC<span id="build-time"></span><script src="/assets/js/build-info.js"></script>
+            </small>
+          </p>
+        </footer>
+      </div>
+    </div>
+  </div> <!-- /container -->
+
+  <script src="/assets/js/jquery.js"></script>
+  <script src="/assets/js/bootstrap-transition.js"></script>
+  <script src="/assets/js/bootstrap-dropdown.js"></script>
+  <script src="/assets/js/bootstrap-collapse.js"></script>
+  <script>
+    jQuery(function ($) {
+      $("li.dropdown a").click(function (e) {
+        $(this).next('ul.dropdown-menu').css("display", "block");
+        e.stopPropagation();
+      });
+    });
+  </script>
+</body>
+</html>

@@ -5,8 +5,10 @@
 #   2. backs up the database (jukeanator-db-backup), since a new version may change the schema;
 #   3. keeps the current WAR as jukeanator-engine.war.previous and switches to the new one;
 #   4. restarts the service and waits for the application to answer;
-#   5. if it does not answer in time, puts the previous WAR back and restarts that (exit 1).
-# Usage (as root): jukeanator-deploy.sh <sha256-of-new-war>
+#   5. if it does not answer in time, puts the previous WAR back and restarts that (exit 1);
+#   6. once the new version answers, publishes it as the website download (download.html), in the
+#      downloads folder served at /temp/**, under the WAR's original file name.
+# Usage (as root): jukeanator-deploy.sh <sha256-of-new-war> [download-file-name]
 set -euo pipefail
 
 DIR=/opt/jukeanator
@@ -15,8 +17,14 @@ CUR=$DIR/jukeanator-engine.war
 PREV=$DIR/jukeanator-engine.war.previous
 HEALTH_URL=http://127.0.0.1:8080/
 WAIT_SECONDS=240
+# license-server.downloads-dir + /temp, served at https://www.jukeanator.com/temp/
+DOWNLOADS=/var/lib/jukeanator/downloads/temp
 
 EXPECTED=${1:-}
+DOWNLOAD_NAME=${2:-jukeanator-engine-0.0.1-SNAPSHOT.war}
+case "$DOWNLOAD_NAME" in
+  */*|.*|"") echo "Invalid download file name: $DOWNLOAD_NAME" >&2; exit 2 ;;
+esac
 if [ -z "$EXPECTED" ]; then
   echo "Usage: $0 <sha256-of-new-war>" >&2
   exit 2
@@ -57,6 +65,18 @@ systemctl restart jukeanator
 echo "Waiting for the application to start..."
 if wait_for_app; then
   echo "Deployed: application is answering (service $(systemctl is-active jukeanator))"
+  # Publish the version that is now running as the website download. Copied under a temporary
+  # name and renamed, so a download in progress never sees a half-written file.
+  if mkdir -p "$DOWNLOADS" \
+      && cp "$CUR" "$DOWNLOADS/.$DOWNLOAD_NAME.tmp" \
+      && chmod 644 "$DOWNLOADS/.$DOWNLOAD_NAME.tmp" \
+      && chown jukeanator:jukeanator "$DOWNLOADS/.$DOWNLOAD_NAME.tmp" \
+      && mv -f "$DOWNLOADS/.$DOWNLOAD_NAME.tmp" "$DOWNLOADS/$DOWNLOAD_NAME"; then
+    echo "Published the download: $DOWNLOADS/$DOWNLOAD_NAME"
+  else
+    rm -f "$DOWNLOADS/.$DOWNLOAD_NAME.tmp"
+    echo "WARNING: the application is deployed, but the download at $DOWNLOADS/$DOWNLOAD_NAME was not updated" >&2
+  fi
   exit 0
 fi
 

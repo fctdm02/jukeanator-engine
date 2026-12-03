@@ -1,0 +1,490 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>Linux Setup Guide | JukeANator Digital Jukebox Software</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="description" content="How to set up a Linux Mint PC as a JukeANator digital jukebox: Java, VLC, serial and USB touchscreens, kiosk mode, auto-start at power-on and network security.">
+  <meta name="robots" content="index,follow">
+  <meta name="author" content="Digital Jukebox Technologies, LLC">
+  <!-- Generated from the repository's WindowsConfig.md / LinuxConfig.md by tools/setup-guides/generate.sh. Do not edit this page; edit the .md guide and run the script again. -->
+  <link href="/assets/css/bootstrap.css" rel="stylesheet">
+  <style>
+    body { padding-top: 60px; }
+    .guide { max-width: 940px; }
+    .guide h3.guide-section { margin-top: 34px; padding-bottom: 6px; border-bottom: 2px solid #800000; }
+    .guide h4 { margin-top: 22px; color: #333; }
+    .guide p, .guide li { line-height: 21px; }
+    .guide li { margin-bottom: 4px; }
+    .guide pre { font-size: 12px; line-height: 17px; white-space: pre-wrap; word-break: normal; word-wrap: break-word; background-color: #f5f5f5; }
+    .guide code { color: #800000; background-color: #f7f2f2; border-color: #e8d8d8; white-space: normal; }
+    .guide pre code { color: inherit; background: none; border: 0; }
+    .guide-toc { margin: 16px 0 10px; padding: 12px 18px; border: 1px solid #ddd; border-radius: 6px; background-color: #f7f7f7; }
+    .guide-toc h5 { margin: 0 0 6px; }
+    .guide-toc ol { margin-bottom: 0; }
+    .top-link { float: right; font-size: 12px; font-weight: normal; }
+    .guide-back { margin-top: 30px; }
+  </style>
+  <link href="/assets/css/bootstrap-responsive.css" rel="stylesheet">
+  <link href="/assets/css/jukeanator-1.0.0.css" rel="stylesheet">
+  <link rel="shortcut icon" href="/favicon.ico">
+  <link rel="apple-touch-icon" href="/apple-touch-icon.png">
+</head>
+<body>
+
+  <div class="navbar navbar-inverse navbar-fixed-top">
+    <div class="navbar-inner">
+      <div class="container">
+        <button type="button" class="btn btn-navbar" data-toggle="collapse" data-target=".nav-collapse">
+          <span class="icon-bar"></span>
+          <span class="icon-bar"></span>
+          <span class="icon-bar"></span>
+        </button>
+        <a class="brand" href="/"><img class="responsive-image" src="/assets/img/jukeanator_logo_100x24.gif" width="100" height="24" alt="JukeANator Logo"></a>
+        <div class="nav-collapse collapse">
+          <ul class="nav">
+            <li><a href="/">Home</a></li>
+            <li><a href="/screenshots.html">Screenshots</a></li>
+            <li><a href="/photos.html">Photos</a></li>
+            <li><a href="/features.html">Features</a></li>
+            <li><a href="/faq.html">FAQ</a></li>
+            <li class="dropdown active">
+              <a href="#" class="dropdown-toggle" data-toggle="dropdown">Order<b class="caret"></b></a>
+              <ul class="dropdown-menu">
+                <li><a href="/conversionkits.html">Conversion Kits</a></li>
+                <li><a href="/order.html">Software</a></li>
+                <li><a href="/download.html">Download</a></li>
+              </ul>
+            </li>
+            <li class="dropdown">
+              <a href="#" class="dropdown-toggle" data-toggle="dropdown">Legal<b class="caret"></b></a>
+              <ul class="dropdown-menu">
+                <li><a href="/licensing.html">Licensing</a></li>
+                <li><a href="/license_agreement.html">License Agreement</a></li>
+                <li><a href="/privacy_policy.html">Privacy Policy</a></li>
+                <li><a href="/return_policy.html">Shipping &amp; Return Policy</a></li>
+                <li><a href="/terms_and_conditions.html">Terms &amp; Conditions</a></li>
+              </ul>
+            </li>
+            <li><a href="/contact.html">Contact</a></li>
+          </ul>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="container" id="top">
+
+    <div class="row-fluid">
+      <div class="span12 guide">
+        <p><a href="/download.html">&laquo; Back to Download</a></p>
+        <h2>Linux Setup Guide</h2>
+<p>This guide sets up a Linux Mint PC to run JukeANator as a standalone or slave jukebox. For a Windows PC, see the <a href="/windows_setup.html">Windows Setup Guide</a>. JukeANator itself is downloaded from the <a href="/download.html">Download</a> page.</p>
+<p>The sections below are in the order they are normally done.</p>
+        <div class="guide-toc">
+          <h5>Contents</h5>
+          <ol>
+<li><a href="#prerequisite-java-25">Prerequisite: Java 25</a></li>
+<li><a href="#prerequisite-media-player">Prerequisite: media player</a></li>
+<li><a href="#install-jukeanator">Install JukeANator</a></li>
+<li><a href="#elo-et2002l-touchscreen">ELO ET2002L touchscreen</a></li>
+<li><a href="#egalax-touchscreen">eGalax touchscreen</a></li>
+<li><a href="#kiosk-mode-settings">Kiosk Mode Settings</a></li>
+<li><a href="#auto-start-jukeanator-at-power-on">Auto-Start JukeANator at Power-On</a></li>
+<li><a href="#network-security">Network Security</a></li>
+          </ol>
+        </div>
+<h3 class="guide-section" id="prerequisite-java-25">Prerequisite: Java 25 <a class="top-link" href="#top">&uarr; top</a></h3>
+<p>The application needs a <b>Java 25</b> runtime (64-bit). The instructions below install the distribution's OpenJDK 25 package. A full JRE is needed, not a &quot;headless&quot; one, because the kiosk UI uses Swing.</p>
+<p>There are two ways to provide Java:</p>
+<ul>
+<li><b>Installed Java (described below):</b> install Java 25 once and make it the default. Then remove the <code>export PATH=&quot;$PWD/jdk-25.0.2/bin:$PATH&quot;</code> line from <code>go.sh</code> (see &quot;Install JukeANator&quot;).</li>
+<li><b>Bundled JDK:</b> unzip a JDK 25 (the Eclipse Temurin <code>.tar.gz</code> for Linux x64, from <a href="https://adoptium.net/temurin/releases/?version=25" target="_blank" rel="noopener">https://adoptium.net/temurin/releases/?version=25</a>) next to the WAR and keep that line in <code>go.sh</code>. The archive unpacks to a versioned folder such as <code>jdk-25.0.2+10</code>; rename it to <code>jdk-25.0.2</code>, or change the folder name in the script to match. Nothing has to be installed or made the default.</li>
+</ul>
+<h4 id="prerequisite-java-25-step-1-install">Step 1: Install</h4>
+<p>Install OpenJDK 25 from the Mint repositories (<code>openjdk-25-jre</code> is the full JRE; do not use <code>openjdk-25-jre-headless</code> on its own):</p>
+<pre>sudo apt update
+sudo apt install openjdk-25-jre</pre>
+<p>If <code>apt</code> reports that the package cannot be found (older Mint releases may not include Java 25), use the bundled JDK described above instead.</p>
+<h4 id="prerequisite-java-25-step-2-make-it-the-default-and-verify">Step 2: Make it the default and verify</h4>
+<pre>java -version</pre>
+<p><code>java -version</code> must report version 25. If it reports an older version, choose Java 25 from the list this command shows (type its number and press Enter):</p>
+<pre>sudo update-alternatives --config java</pre>
+<p>Then run <code>java -version</code> again.</p>
+<h3 class="guide-section" id="prerequisite-media-player">Prerequisite: media player <a class="top-link" href="#top">&uarr; top</a></h3>
+<p>The application needs a media player installed before it can play songs. It is chosen with <code>song-player.player-type</code> in the external <code>application.yml</code>. On Linux the player is VLC media player (<code>vlc</code>): the application drives VLC through its libraries (vlcj), so VLC 3.x must be installed with the same bitness as the JDK (64-bit). <code>detached-vlc</code> (a name carried over from older installs) behaves exactly like <code>vlc</code>.</p>
+<p>The bundled default is <code>winamp</code>, which is Windows only. On Linux the <code>winamp</code> setting is ignored and VLC is used, so VLC must be installed; set <code>player-type: vlc</code> anyway so the configuration matches what actually runs.</p>
+<p>Install VLC from the Mint repositories (not the Flatpak or Snap version: those are sandboxed and their libraries cannot be loaded by the application):</p>
+<pre>sudo apt update
+sudo apt install vlc</pre>
+<p>Check it with <code>vlc --version</code> (it should report 3.x). Then, in <code>application.yml</code>, set:</p>
+<pre>song-player:
+  player-type: vlc</pre>
+<h3 class="guide-section" id="install-jukeanator">Install JukeANator <a class="top-link" href="#top">&uarr; top</a></h3>
+<h4 id="install-jukeanator-step-1-get-the-war">Step 1: Get the WAR</h4>
+<p>Download <a href="/temp/jukeanator-engine-0.0.1-SNAPSHOT.war">jukeanator-engine-0.0.1-SNAPSHOT.war</a> (see the <a href="/download.html">Download</a> page) and save it in the directory the application will run from (for example <code>/home/kiosk/jukeanator</code>).</p>
+<h4 id="install-jukeanator-step-2-set-the-environment-variables-once">Step 2: Set the environment variables (once)</h4>
+<p>Keys and secrets are never put in the launch script. Set them once as permanent environment variables for the account that runs the application, so copies of the script can be shared without exposing them.</p>
+<p>Standalone and slave installs use these variables:</p>
+<ul>
+<li><code>DISCOGS_CONSUMER_KEY</code>: Discogs API consumer key (song metadata / internet search). Create a free Discogs account, then register an application under <a href="https://www.discogs.com/settings/developers" target="_blank" rel="noopener">https://www.discogs.com/settings/developers</a> to get the key and secret</li>
+<li><code>DISCOGS_CONSUMER_SECRET</code>: Discogs API consumer secret</li>
+<li><code>JWT_SECRET</code>: signing key for web login tokens, 32+ random characters (see &quot;Generate a JWT secret&quot; below). If unset, the app still runs but web logins do not survive a restart</li>
+</ul>
+<p>A variable only takes effect if the external <code>application.yml</code> (in <code>--app.config-dir</code>) keeps that property in its <code>${VARIABLE:default}</code> form. A literal value written there overrides it.</p>
+<p><b>Generate a JWT secret.</b></p>
+<pre>openssl rand -base64 48</pre>
+<p>It prints a random 64-character value to use as <code>JWT_SECRET</code>.</p>
+<p>Open <code>~/.profile</code> in a text editor (<code>nano ~/.profile</code>) and add at the end:</p>
+<pre># JukeANator
+export DISCOGS_CONSUMER_KEY=&quot;INSERT_VALUE_HERE&quot;
+export DISCOGS_CONSUMER_SECRET=&quot;INSERT_VALUE_HERE&quot;
+export JWT_SECRET=&quot;INSERT_VALUE_HERE&quot;</pre>
+<p>Then run <code>chmod 600 ~/.profile</code> so other accounts cannot read it, and log out and back in. Check one in a new terminal with <code>echo &quot;$JWT_SECRET&quot;</code>. (Use an editor rather than <code>echo ... &gt;&gt; ~/.profile</code>, which leaves the secret in the shell history. If the app runs as a systemd service, put the same lines without <code>export</code> in a <code>chmod 600</code> file and reference it with <code>EnvironmentFile=</code> in the unit.)</p>
+<h4 id="install-jukeanator-step-3-create-go-sh">Step 3: Create go.sh</h4>
+<p>Create <code>go.sh</code> in the same directory as the WAR and the <code>jdk-25.0.2</code> folder:</p>
+<pre>#!/usr/bin/env bash
+# One-time step to make this script executable:  chmod +x go.sh
+# Then launch it with:                           ./go.sh
+
+# Run from the directory containing this script (and the WAR / JDK)
+cd &quot;$(dirname &quot;$0&quot;)&quot;
+
+export PATH=&quot;$PWD/jdk-25.0.2/bin:$PATH&quot;
+exec java --enable-native-access=ALL-UNNAMED -Dfile.encoding=UTF-8 -jar jukeanator-engine-0.0.1-SNAPSHOT.war --app.config-dir=&quot;$HOME/kiosk/config&quot; --app.data-dir=&quot;$HOME/kiosk/data&quot;</pre>
+<p>Then make it executable with <code>chmod +x go.sh</code>. Remove the <code>export PATH=...</code> line if Java 25 is installed rather than bundled (see &quot;Prerequisite: Java 25&quot;).</p>
+<p>On first run the application seeds <code>~/kiosk/config/application.yml</code> (with <code>app.data-dir</code> pre-set to <code>~/kiosk/data</code>) if it does not already exist, then loads its settings from it. That is the external <code>application.yml</code> referred to throughout this guide.</p>
+<p>Note the argument order: JVM options (<code>-D...</code>, <code>--enable-native-access=...</code>) come <i>before</i> <code>-jar &lt;file&gt;</code>, and everything after the jar filename is passed to the application. Putting <code>--app.config-dir</code> before <code>-jar</code> makes the Java launcher reject it as an unrecognized option.</p>
+<h4 id="install-jukeanator-optional-mysql-database">Optional: MySQL database</h4>
+<p>By default the application stores its data as files under <code>--app.data-dir</code>, which is all a jukebox needs. To store it in a MySQL database instead, <a href="/contact.html">contact us</a>.</p>
+<h3 class="guide-section" id="elo-et2002l-touchscreen">ELO ET2002L touchscreen <a class="top-link" href="#top">&uarr; top</a></h3>
+<p>The ET2002L is a 20&quot; Elo desktop touch monitor. Its touch controller connects to the PC with either a <b>USB</b> cable or a <b>serial</b> (RS-232, 9-pin) cable; dual-interface controllers switch to USB only when a USB cable is plugged in. Connect only one of the two.</p>
+<ul>
+<li><b>USB:</b> the screen appears as a standard HID touch device. No Elo driver is needed.</li>
+<li><b>Serial:</b> the operating system cannot detect it by itself. Either the built-in kernel driver (recommended below) or the Elo Linux serial driver is used.</li>
+</ul>
+<p>Connect the monitor's video cable as well, and make the touchscreen the primary display if the PC has more than one.</p>
+<p>These steps assume the default Cinnamon desktop on X11. Install the tools used below once:</p>
+<pre>sudo apt update
+sudo apt install xinput xinput-calibrator xserver-xorg-input-evdev evtest</pre>
+<h4 id="elo-et2002l-touchscreen-step-1-connect-the-touch-controller">Step 1: Connect the touch controller</h4>
+<p><b>USB:</b> plug in the USB cable. Tapping the screen should already move the mouse pointer; no driver and no <code>inputattach</code> are needed. To confirm that the kernel found the controller (Elo's USB vendor id is <code>04e7</code>), run:</p>
+<pre>lsusb | grep -i 04e7</pre>
+<p>Then skip to Step 2.</p>
+<p><b>Serial:</b> Linux Mint already includes a kernel driver for Elo serial controllers (the <code>elo</code> module), so nothing has to be downloaded. The kernel does not attach it to the serial port by itself, however: the <code>inputattach</code> utility does that, and a systemd service runs it at every boot. Current PCs have no serial (RS-232) port, so the serial cable is plugged into an RS-232 to USB adapter, and the adapter into a USB port on the PC.</p>
+<p><i>Find the serial port.</i> Plug in the adapter and list the serial ports the kernel found:</p>
+<pre>sudo dmesg | grep -i tty</pre>
+<p>The adapter shows up as <code>/dev/ttyUSB0</code> (or <code>/dev/ttyUSB1</code> and so on if more than one adapter is connected). The commands below use <code>/dev/ttyUSB0</code>; substitute the actual port where needed.</p>
+<p><i>Prepare the adapter.</i> Two Mint services can interfere with an adapter. <code>brltty</code> (Braille display support) claims adapters with a CH340/CH341 chip, so the port appears in <code>dmesg</code> and then disconnects at once; ModemManager may send modem commands to any new serial port. If no Braille display or cellular modem is used, remove <code>brltty</code>, disable ModemManager, and then unplug and reconnect the adapter:</p>
+<pre>sudo apt remove brltty
+sudo systemctl disable --now ModemManager</pre>
+<p><i>Install inputattach.</i></p>
+<pre>sudo apt install inputattach</pre>
+<p><i>Test the connection.</i> Run <code>inputattach</code> in the foreground. It loads the <code>elo</code> kernel module and talks to the controller in Elo's 10-byte SmartSet protocol (used by IntelliTouch controllers) at 9600 baud:</p>
+<pre>sudo inputattach --elotouch /dev/ttyUSB0</pre>
+<p>To force re-attach (if needed):</p>
+<pre>sudo modprobe -r elo</pre>
+<p>Leave it running and, in a second terminal, confirm that the touchscreen was registered:</p>
+<pre>sudo dmesg | tail</pre>
+<p>A line such as <code>input: Elo Serial TouchScreen</code> should appear. Tapping the screen should now move the pointer; for a closer look, run <code>sudo evtest</code>, choose the Elo device, and touch the screen: coordinate events should be printed.</p>
+<p>If nothing registers, the controller uses a different Elo protocol. Stop the command with <code>Ctrl+C</code> and try each of these in turn:</p>
+<pre># (Standard 10-byte Elo SmartSet — most common)
+sudo inputattach --elotouch  /dev/ttyUSB0
+
+# (4-byte Elo protocol)
+sudo inputattach --elo4002 /dev/ttyUSB0
+
+# (6-byte Elo protocol)
+sudo inputattach --elo271-140 /dev/ttyUSB0
+
+sudo inputattach --elo261-281 /dev/ttyUSB0</pre>
+<p>These are Elo's 4-byte, 6-byte and 3-byte protocols, named after the controller models that use them. Their short forms are <code>-elo4b</code>, <code>-elo6b</code> and <code>-elo3b</code> (and <code>-elo</code> for <code>--elotouch</code>), with a single dash. To see the exact option names supported by the installed version, run <code>inputattach --help | grep -i elo</code>. If the controller has been set to a speed other than 9600 baud, add <code>--baud 19200</code> (or that speed) before the protocol option, for example <code>sudo inputattach --baud 19200 --elotouch /dev/ttyUSB0</code>. Stop the test with <code>Ctrl+C</code> once a working option is found.</p>
+<p><i>Attach it automatically at every boot.</i> Create a systemd service:</p>
+<pre>sudo nano /etc/systemd/system/elo-touch.service</pre>
+<pre>[Unit]
+Description=Elo serial touchscreen
+After=dev-ttyUSB0.device
+Requires=dev-ttyUSB0.device
+
+[Service]
+Type=simple
+ExecStart=/usr/bin/inputattach --elotouch /dev/ttyUSB0
+Restart=on-failure
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target</pre>
+<p>In the <code>ExecStart</code> line, use the port and options (protocol, and <code>--baud</code> if needed) that worked in the test. If the port is not <code>/dev/ttyUSB0</code>, change the <code>dev-ttyUSB0.device</code> lines to match (for example <code>dev-ttyUSB1.device</code> for <code>/dev/ttyUSB1</code>). Then load, enable and start the service:</p>
+<pre>sudo systemctl daemon-reload
+sudo systemctl enable --now elo-touch.service</pre>
+<p>Check that it is running with <code>systemctl status elo-touch.service</code>.</p>
+<p><i>Alternative: Elo's own driver.</i> Elo also publishes its own Linux serial driver with configuration and calibration utilities: see Elo's Linux driver downloads at <a href="https://elosupport.elotouch.com/hc/en-us/articles/33699338540183-Linux-Touch-Drivers" target="_blank" rel="noopener">https://elosupport.elotouch.com/hc/en-us/articles/33699338540183-Linux-Touch-Drivers</a> and follow the installation instructions included with it. Consider it only if the kernel driver does not recognise the controller, or if Elo-specific features (such as right-click emulation or touch beep settings) are needed. The <code>inputattach</code> method is simpler and keeps working across kernel updates without reinstalling anything. Use either that driver or <code>inputattach</code>, not both.</p>
+<h4 id="elo-et2002l-touchscreen-step-2-check-the-device-name">Step 2: Check the device name</h4>
+<pre>xinput list</pre>
+<p>Note the name of the Elo entry (for example <code>Elo TouchSystems ...</code> or <code>Elo Serial TouchScreen</code>). If the screen does not respond at all, <code>sudo evtest</code> lists the input devices and shows whether touches arrive.</p>
+<h4 id="elo-et2002l-touchscreen-step-3-use-the-evdev-driver-for-the-touchscreen">Step 3: Use the evdev driver for the touchscreen</h4>
+<p>Mint's default input driver ignores the calibration that <code>xinput_calibrator</code> produces, so assign the touchscreen to the <code>evdev</code> driver instead. Install the driver and the calibration tool, create the configuration file, then log out and back in (or reboot).</p>
+<pre>sudo apt install xserver-xorg-input-evdev xinput-calibrator
+sudo mkdir -p /etc/X11/xorg.conf.d
+sudo nano /etc/X11/xorg.conf.d/99-elo-touch.conf</pre>
+<pre>Section &quot;InputClass&quot;
+    Identifier &quot;Elo touchscreen&quot;
+    MatchProduct &quot;Elo&quot;
+    MatchDevicePath &quot;/dev/input/event*&quot;
+    Driver &quot;evdev&quot;
+EndSection</pre>
+<h4 id="elo-et2002l-touchscreen-step-4-calibrate">Step 4: Calibrate</h4>
+<pre>xinput_calibrator</pre>
+<p>Tap each of the four targets as it appears. When it finishes, the tool prints a <code>Section &quot;InputClass&quot; ... EndSection</code> block. Add the <code>Option &quot;Calibration&quot; ...</code> line it prints (and <code>Option &quot;SwapAxes&quot; ...</code> if it prints one) to the block in <code>/etc/X11/xorg.conf.d/99-elo-touch.conf</code> (open it with <code>sudo nano</code>), so it reads, for example, as shown below. Then log out and back in (or reboot); the calibration then applies at every login. If the X or Y direction is reversed, add <code>Option &quot;InvertX&quot; &quot;on&quot;</code> or <code>Option &quot;InvertY&quot; &quot;on&quot;</code>, or rerun <code>xinput_calibrator</code>.</p>
+<pre>Section &quot;InputClass&quot;
+    Identifier &quot;Elo touchscreen&quot;
+    MatchProduct &quot;Elo&quot;
+    MatchDevicePath &quot;/dev/input/event*&quot;
+    Driver &quot;evdev&quot;
+    Option &quot;Calibration&quot; &quot;3929 167 3864 185&quot;
+    Option &quot;SwapAxes&quot; &quot;0&quot;
+EndSection</pre>
+<h4 id="elo-et2002l-touchscreen-step-5-two-monitors-only-if-the-pc-has-more-than-one-display">Step 5: Two monitors (only if the PC has more than one display)</h4>
+<p>Touches are spread over all displays until the touchscreen is tied to its own output. Find the output name (for example <code>HDMI-1</code>):</p>
+<pre>xrandr --listmonitors</pre>
+<p>Then map the touch device to it, using the device name from Step 2:</p>
+<pre>xinput map-to-output &quot;Elo TouchSystems ...&quot; HDMI-1</pre>
+<p>This lasts until logout. To apply it at every login, add the same command in <b>Menu</b>, then <b>Startup Applications</b> (click <b>+</b>, then <b>Custom command</b>, and set a delay of a few seconds).</p>
+<h3 class="guide-section" id="egalax-touchscreen">eGalax touchscreen <a class="top-link" href="#top">&uarr; top</a></h3>
+<p>Many unbranded touchscreens, including the one in a converted TouchTunes Maestro, use a touch controller made by EETI (eGalax). The Windows driver for it is named &quot;eGalaxTouch&quot;. Linux Mint does not need that driver: the kernel already includes drivers for eGalax controllers, so nothing has to be downloaded. The eGalax controller board sits behind the screen and connects to the PC with a serial (RS-232, 9-pin) cable. The kernel's <code>egalax_ts_serial</code> module drives it, and the <code>inputattach</code> utility attaches that module to the serial port. The kernel does not do this by itself, so a systemd service runs <code>inputattach</code> at every boot. Current PCs have no serial (RS-232) port, so the serial cable is plugged into an RS-232 to USB adapter, and the adapter into a USB port on the PC.</p>
+<p>Calibration made with the eGalax utility on Windows is stored by that utility, not in the controller, so it does not carry over. The screen must be calibrated again on Linux (Step 4).</p>
+<p>These steps assume the default Cinnamon desktop on X11. Install the tools used below once:</p>
+<pre>sudo apt update
+sudo apt install xinput xinput-calibrator xserver-xorg-input-evdev evtest inputattach</pre>
+<h4 id="egalax-touchscreen-step-1-connect-the-touch-controller">Step 1: Connect the touch controller</h4>
+<p>First confirm that the Mint kernel includes the eGalax serial driver. This command must print the module's details, not an error:</p>
+<pre>modinfo egalax_ts_serial</pre>
+<p><i>Find the serial port.</i> Plug in the RS-232 cable and list the serial ports the kernel found:</p>
+<pre>sudo dmesg | grep -i tty</pre>
+<p>The adapter shows up as <code>/dev/ttyUSB0</code> (or <code>/dev/ttyUSB1</code> and so on if more than one adapter is connected). The commands below use <code>/dev/ttyUSB0</code>; substitute the actual port where needed. Remove <code>brltty</code> and disable ModemManager as described under &quot;ELO ET2002L touchscreen&quot;, Step 1 (<i>Prepare the adapter</i>), so that they do not take over the adapter.</p>
+<p><i>Optional: check that the controller sends data.</i> Set the port to 9600 baud and print the raw bytes it receives, then touch the screen. Lines of hexadecimal data should appear with each touch. Stop it with <code>Ctrl+C</code>:</p>
+<pre>sudo stty -F /dev/ttyUSB0 9600 raw
+sudo cat /dev/ttyUSB0 | xxd</pre>
+<p>If nothing appears, the port is wrong, the cable is not connected, or the controller is set to a different speed (see &quot;If the serial touchscreen does not respond&quot; below).</p>
+<p><i>Test the connection.</i> Run <code>inputattach</code> in the foreground. It loads the <code>egalax_ts_serial</code> kernel module and talks to the controller at 9600 baud:</p>
+<pre>sudo inputattach --eetiegalax /dev/ttyUSB0</pre>
+<p>Leave it running and, in a second terminal, confirm that the touchscreen was registered:</p>
+<pre>sudo dmesg | tail</pre>
+<p>A line such as <code>input: EETI eGalaxTouch Serial TouchScreen</code> should appear. Tapping the screen should now move the pointer (possibly to the wrong place until it is calibrated). For a closer look, run <code>sudo evtest</code>, choose the eGalax device, and touch the screen: coordinate events should be printed. Stop the test with <code>Ctrl+C</code>. The short form of the option is <code>-eeti</code>, with a single dash.</p>
+<p><i>Attach it automatically at every boot.</i> Create a systemd service:</p>
+<pre>sudo nano /etc/systemd/system/egalax-touch.service</pre>
+<pre>[Unit]
+Description=eGalax serial touchscreen
+After=dev-ttyUSB0.device
+Requires=dev-ttyUSB0.device
+
+[Service]
+Type=simple
+ExecStart=/usr/bin/inputattach --eetiegalax /dev/ttyUSB0
+Restart=on-failure
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target</pre>
+<p>If the port is not <code>/dev/ttyUSB0</code>, change it in the <code>ExecStart</code> line and in the <code>dev-ttyUSB0.device</code> lines (for example <code>dev-ttyUSB1.device</code> for <code>/dev/ttyUSB1</code>). Then load, enable and start the service:</p>
+<pre>sudo systemctl daemon-reload
+sudo systemctl enable --now egalax-touch.service</pre>
+<p>Check that it is running with <code>systemctl status egalax-touch.service</code>.</p>
+<p><i>If the serial touchscreen does not respond.</i> Check the following:</p>
+<ul>
+<li>The port is correct and no other program holds it. <code>sudo fuser /dev/ttyUSB0</code> prints nothing when the port is free.</li>
+<li>The adapter stays connected. If <code>sudo dmesg | grep -i ttyUSB</code> shows it connecting and then disconnecting at once, <code>brltty</code> is still installed.</li>
+<li>The controller runs at 9600 baud, its factory default. If it was set to another speed, add <code>--baud 19200</code> (or that speed) before the protocol option, for example <code>sudo inputattach --baud 19200 --eetiegalax /dev/ttyUSB0</code>, or set it back to 9600 with the eGalax utility on a Windows PC.</li>
+<li>The installed <code>inputattach</code> supports eGalax: <code>inputattach --help | grep -i eeti</code> must print a line.</li>
+</ul>
+<h4 id="egalax-touchscreen-step-2-check-the-device-name">Step 2: Check the device name</h4>
+<pre>xinput list</pre>
+<p>Note the name of the eGalax entry (normally <code>EETI eGalaxTouch Serial TouchScreen</code>). If the screen does not respond at all, <code>sudo evtest</code> lists the input devices and shows whether touches arrive.</p>
+<h4 id="egalax-touchscreen-step-3-use-the-evdev-driver-for-the-touchscreen">Step 3: Use the evdev driver for the touchscreen</h4>
+<p>Mint's default input driver ignores the calibration that <code>xinput_calibrator</code> produces, so assign the touchscreen to the <code>evdev</code> driver instead. Create the configuration file, then log out and back in (or reboot):</p>
+<pre>sudo mkdir -p /etc/X11/xorg.conf.d
+sudo nano /etc/X11/xorg.conf.d/99-egalax-touch.conf</pre>
+<pre>Section &quot;InputClass&quot;
+    Identifier &quot;eGalax touchscreen&quot;
+    MatchProduct &quot;eGalax&quot;
+    MatchDevicePath &quot;/dev/input/event*&quot;
+    Driver &quot;evdev&quot;
+EndSection</pre>
+<p><code>MatchProduct</code> matches any device whose name contains the given text. If the name noted in Step 2 does not contain <code>eGalax</code>, use part of that name instead.</p>
+<h4 id="egalax-touchscreen-step-4-calibrate">Step 4: Calibrate</h4>
+<pre>xinput_calibrator</pre>
+<p>Tap each of the four targets as it appears. When it finishes, the tool prints a <code>Section &quot;InputClass&quot; ... EndSection</code> block. Add the <code>Option &quot;Calibration&quot; ...</code> line it prints (and <code>Option &quot;SwapAxes&quot; ...</code> if it prints one) to the block in <code>/etc/X11/xorg.conf.d/99-egalax-touch.conf</code> (open it with <code>sudo nano</code>), so it reads, for example, as shown below. Then log out and back in (or reboot); the calibration then applies at every login. If the X or Y direction is reversed, add <code>Option &quot;InvertX&quot; &quot;on&quot;</code> or <code>Option &quot;InvertY&quot; &quot;on&quot;</code>, or rerun <code>xinput_calibrator</code>.</p>
+<pre>Section &quot;InputClass&quot;
+    Identifier &quot;eGalax touchscreen&quot;
+    MatchProduct &quot;eGalax&quot;
+    MatchDevicePath &quot;/dev/input/event*&quot;
+    Driver &quot;evdev&quot;
+    Option &quot;Calibration&quot; &quot;102 1945 102 1945&quot;
+    Option &quot;SwapAxes&quot; &quot;0&quot;
+EndSection</pre>
+<p>The driver reports positions from 0 to 2047 on each axis, so the calibration values fall in that range (the example values above are typical).</p>
+<h4 id="egalax-touchscreen-step-5-two-monitors-only-if-the-pc-has-more-than-one-display">Step 5: Two monitors (only if the PC has more than one display)</h4>
+<p>Touches are spread over all displays until the touchscreen is tied to its own output. Find the output name (for example <code>HDMI-1</code>):</p>
+<pre>xrandr --listmonitors</pre>
+<p>Then map the touch device to it, using the device name from Step 2:</p>
+<pre>xinput map-to-output &quot;EETI eGalaxTouch Serial TouchScreen&quot; HDMI-1</pre>
+<p>This lasts until logout. To apply it at every login, add the same command in <b>Menu</b>, then <b>Startup Applications</b> (click <b>+</b>, then <b>Custom command</b>, and set a delay of a few seconds).</p>
+<h3 class="guide-section" id="kiosk-mode-settings">Kiosk Mode Settings <a class="top-link" href="#top">&uarr; top</a></h3>
+<p>A jukebox must stay on and unlocked at all times. The application shows its own screensaver when idle, so the operating system must never turn off the display, never start its own screensaver, never lock the screen after a timeout, and never sleep or hibernate. The steps below turn all of these off and sign the kiosk account in automatically after a reboot or power cut.</p>
+<p>These steps assume the default Cinnamon desktop on X11. They work in three layers: Cinnamon's own idle and power settings, the X11 display power management (DPMS) underneath it, and systemd suspend as the final safety net.</p>
+<h4 id="kiosk-mode-settings-step-1-cinnamon-idle-screensaver-and-power-settings">Step 1: Cinnamon idle, screensaver and power settings</h4>
+<p>Run these as the account that runs the application, <b>without</b> <code>sudo</code> (they are per-user settings):</p>
+<pre>gsettings set org.cinnamon.desktop.session idle-delay 0
+gsettings set org.cinnamon.desktop.screensaver lock-enabled false
+gsettings set org.cinnamon.settings-daemon.plugins.power sleep-display-ac 0
+gsettings set org.cinnamon.settings-daemon.plugins.power sleep-inactive-ac-timeout 0
+gsettings set org.cinnamon.settings-daemon.plugins.power sleep-inactive-ac-type 'nothing'
+gsettings set org.cinnamon.settings-daemon.plugins.power lock-on-suspend false
+gsettings set org.cinnamon.settings-daemon.plugins.power idle-dim-battery false</pre>
+<p>What they do:</p>
+<ul>
+<li><code>idle-delay 0</code>: the session is never considered idle, so the Cinnamon screensaver and lock never start.</li>
+<li><code>lock-enabled false</code>: the screen is never locked.</li>
+<li><code>sleep-display-ac 0</code>: the display is never turned off on mains power.</li>
+<li><code>sleep-inactive-ac-timeout 0</code> and <code>sleep-inactive-ac-type 'nothing'</code>: the PC never suspends when idle.</li>
+<li><code>lock-on-suspend false</code>: no lock screen if the PC is ever woken from sleep.</li>
+<li><code>idle-dim-battery false</code>: the screen is not dimmed when idle (this only matters on a PC with a battery).</li>
+</ul>
+<p>The same settings are in <b>System Settings</b>, then <b>Screensaver</b> (set &quot;Delay before starting the screensaver&quot; to <b>Never</b> and turn off both lock options) and <b>System Settings</b>, then <b>Power Management</b> (set &quot;Turn off the screen when inactive&quot; and &quot;Suspend when inactive&quot; to <b>Never</b>).</p>
+<h4 id="kiosk-mode-settings-step-2-disable-x11-screen-blanking-and-dpms-system-wide">Step 2: Disable X11 screen blanking and DPMS system-wide</h4>
+<p>This covers anything Cinnamon misses, including the login screen:</p>
+<pre>sudo mkdir -p /etc/X11/xorg.conf.d
+sudo nano /etc/X11/xorg.conf.d/10-no-blanking.conf</pre>
+<pre>Section &quot;ServerFlags&quot;
+    Option &quot;BlankTime&quot;   &quot;0&quot;
+    Option &quot;StandbyTime&quot; &quot;0&quot;
+    Option &quot;SuspendTime&quot; &quot;0&quot;
+    Option &quot;OffTime&quot;     &quot;0&quot;
+EndSection
+
+Section &quot;Extensions&quot;
+    Option &quot;DPMS&quot; &quot;Disable&quot;
+EndSection</pre>
+<p>As an extra safeguard, add a startup entry in <b>Menu</b>, then <b>Startup Applications</b> (click <b>+</b>, then <b>Custom command</b>) with this command (with DPMS disabled above, <code>xset -dpms</code> only prints a harmless warning):</p>
+<pre>sh -c &quot;sleep 10; xset s off; xset s noblank; xset -dpms&quot;</pre>
+<h4 id="kiosk-mode-settings-step-3-block-suspend-and-hibernate-at-the-system-level">Step 3: Block suspend and hibernate at the system level</h4>
+<pre>sudo systemctl mask sleep.target suspend.target hibernate.target hybrid-sleep.target</pre>
+<p>Nothing can then put the PC to sleep: not an idle timer, the menu, or a stray power-key event. To undo it later, run the same command with <code>unmask</code> in place of <code>mask</code>.</p>
+<h4 id="kiosk-mode-settings-step-4-optional-sign-in-automatically">Step 4 (optional): Sign in automatically</h4>
+<p>So the jukebox comes back by itself after a reboot, skip the login screen and sign the kiosk account in automatically. Either use the GUI or edit the configuration file.</p>
+<p><b>GUI:</b> open <b>System Settings</b>, then <b>Login Window</b>, then <b>Users</b>, set <b>Automatic login</b> to the kiosk account, and leave the delay at 0.</p>
+<p><b>Configuration file:</b> open the LightDM configuration:</p>
+<pre>sudo nano /etc/lightdm/lightdm.conf</pre>
+<p>Under the <code>[Seat:*]</code> section (add the section if it is missing), add these lines, using the account's user name in place of <code>kiosk</code>:</p>
+<pre>[Seat:*]
+autologin-user=kiosk
+autologin-user-timeout=0</pre>
+<p>Reboot to confirm the PC goes straight to the desktop. The account keeps its password for <code>sudo</code> and remote (SSH) access.</p>
+<p><b>Avoid the keyring prompt:</b> with automatic sign-in, no password is typed, so the account's login keyring (where saved passwords are kept) stays locked. Anything that reads a saved password, such as a saved Wi-Fi password or a web browser, then shows an &quot;Unlock login keyring&quot; prompt over the jukebox screen. To prevent it:</p>
+<ul>
+<li><b>Wi-Fi:</b> open the network's settings, and on the <b>Details</b> tab tick <b>Make available to other users</b>. The password is then stored system-wide instead of in the keyring.</li>
+<li><b>Keyring in general:</b> open <b>Passwords and Keys</b> (Seahorse), right-click the <b>Login</b> keyring, choose <b>Change Password</b>, enter the current password, and leave the new password blank. The keyring then never needs unlocking. Saved passwords are then stored unencrypted on disk, which is acceptable for a PC in a locked cabinet.</li>
+</ul>
+<h4 id="kiosk-mode-settings-verify">Verify</h4>
+<p>Reboot, then run:</p>
+<pre>xset q
+gsettings get org.cinnamon.desktop.session idle-delay</pre>
+<p><code>xset q</code> must show <code>timeout:  0</code> under <b>Screen Saver</b>, and must end with <code>Server does not have the DPMS Extension</code> (because Step 2 removes DPMS entirely) or, if Step 2 was skipped, <code>DPMS is Disabled</code>. The second command must print <code>uint32 0</code>.</p>
+<p>If the session is ever switched to Wayland at the login screen, Step 2 and the <code>xset</code> startup entry have no effect; Steps 1 and 3 still apply.</p>
+<h3 class="guide-section" id="auto-start-jukeanator-at-power-on">Auto-Start JukeANator at Power-On <a class="top-link" href="#top">&uarr; top</a></h3>
+<p>With the steps below, switching the PC on ends with JukeANator running full screen on top of everything: the PC boots, signs the kiosk account in automatically (Step 4 under &quot;Kiosk Mode Settings&quot;), and the sign-in starts <code>go.sh</code>.</p>
+<h4 id="auto-start-jukeanator-at-power-on-step-1-power-on-after-a-power-cut-bios-uefi">Step 1: Power on after a power cut (BIOS/UEFI)</h4>
+<p>So the PC also starts when the cabinet's power is switched on or comes back after an outage, enter the BIOS/UEFI setup (usually by pressing <code>Del</code>, <code>F2</code> or <code>F10</code> right after power-on) and set the power-loss option to <b>Power On</b>. Its name depends on the manufacturer, for example <b>Restore on AC Power Loss</b>, <b>AC Back</b>, <b>After Power Failure</b> or <b>AC Recovery</b>. Save and exit.</p>
+<h4 id="auto-start-jukeanator-at-power-on-step-2-keep-the-jukebox-window-on-top">Step 2: Keep the jukebox window on top</h4>
+<p>The application already fills the screen in full-screen mode, and by default it also keeps other windows from appearing over it. That is controlled by this setting, which is <code>true</code> by default. Check that the external <code>application.yml</code> (in <code>--app.config-dir</code>) does not set it to <code>false</code>, which can be the case in a copy seeded by an older version:</p>
+<pre>user-interface:
+  always-on-top: true</pre>
+<h4 id="auto-start-jukeanator-at-power-on-step-3-start-go-sh-at-sign-in">Step 3: Start go.sh at sign-in</h4>
+<p>Add <code>go.sh</code> to the kiosk account's autostart entries, while signed in as the kiosk account. Either use <b>Menu</b>, then <b>Startup Applications</b>, click <b>+</b>, then <b>Custom command</b>, enter the full path to <code>go.sh</code> as the command (for example <code>/home/kiosk/jukeanator/go.sh</code>; <code>~</code> is not expanded here), and set <b>Startup delay</b> to 10 seconds. Or create the entry file directly:</p>
+<pre>mkdir -p ~/.config/autostart
+nano ~/.config/autostart/jukeanator.desktop</pre>
+<pre>[Desktop Entry]
+Type=Application
+Name=JukeANator
+Exec=/home/kiosk/jukeanator/go.sh
+X-GNOME-Autostart-enabled=true
+X-GNOME-Autostart-Delay=10</pre>
+<p>Use the real path to <code>go.sh</code> on the <code>Exec=</code> line. <code>go.sh</code> must be executable (<code>chmod +x go.sh</code>). The 10-second delay gives the sound system and the display settings time to start before the application does. The environment variables in <code>~/.profile</code> are loaded at sign-in, so the application started this way sees them.</p>
+<h4 id="auto-start-jukeanator-at-power-on-verify">Verify</h4>
+<p>Switch the PC off at the wall or cabinet switch, then switch it on again. Without touching anything, it must boot, sign in, and show JukeANator full screen.</p>
+<h3 class="guide-section" id="network-security">Network Security <a class="top-link" href="#top">&uarr; top</a></h3>
+<p>At a location the jukebox is usually on the bar's Wi-Fi, often an open guest network shared with anyone nearby. The jukebox never needs to accept a connection from that network: it only makes outgoing connections, to the master (<code>app.master-instance-url</code>, which is also the license server), the same way a web browser does. Patrons use the Web/Mobile UI on the master, not on the jukebox. The steps below make the PC accept nothing from the network. Do them before the jukebox is connected to a location's Wi-Fi.</p>
+<h4 id="network-security-step-1-turn-on-the-firewall">Step 1: Turn on the firewall</h4>
+<p>Linux Mint includes the <code>ufw</code> firewall but leaves it off. Turn it on so it blocks every incoming connection and allows outgoing ones:</p>
+<pre>sudo ufw default deny incoming
+sudo ufw default allow outgoing
+sudo ufw enable</pre>
+<p>It stays on after a restart. Check it with <code>sudo ufw status verbose</code>, which must show <code>Status: active</code> and <code>deny (incoming)</code>. The same settings are in the <b>Firewall Configuration</b> app (<b>Menu</b>, then <b>Firewall Configuration</b>).</p>
+<h4 id="network-security-step-2-accept-connections-from-this-pc-only">Step 2: Accept connections from this PC only</h4>
+<p>By default the application listens on every network connection (port 8080). Add these lines to the end of the external <code>application.yml</code> (in <code>--app.config-dir</code>), then restart the application:</p>
+<pre>server:
+  address: 127.0.0.1</pre>
+<p>The jukebox screen talks to the application inside the same program, so nothing else needs port 8080. Leave them out only for a standalone jukebox whose Web/Mobile UI must be opened from phones on the location's own network.</p>
+<h4 id="network-security-step-3-check-that-mysql-is-local-only-only-if-mysql-is-installed">Step 3: Check that MySQL is local-only (only if MySQL is installed)</h4>
+<p>On Linux Mint, MySQL accepts connections from this PC only by default. Check it:</p>
+<pre>sudo ss -tlnp | grep -E ':3306|:33060'</pre>
+<p>Both lines must show <code>127.0.0.1</code> as the local address. If either shows <code>0.0.0.0</code> or <code>*</code>, open <code>/etc/mysql/mysql.conf.d/mysqld.cnf</code> with <code>sudo xed</code>, set these two lines under <code>[mysqld]</code>, and restart MySQL with <code>sudo systemctl restart mysql</code>:</p>
+<pre>bind-address = 127.0.0.1
+mysqlx-bind-address = 127.0.0.1</pre>
+<h4 id="network-security-step-4-no-remote-access-services">Step 4: No remote access services</h4>
+<p>A standard Linux Mint install runs no SSH server or file sharing. Check what accepts connections:</p>
+<pre>sudo ss -tlnp</pre>
+<p>Apart from <code>127.0.0.1</code> or <code>[::1]</code> entries, only <code>127.0.0.53</code> (the system's name lookup) is expected. If <code>sshd</code> appears and nobody needs to sign in to the jukebox remotely, remove it with <code>sudo apt remove openssh-server</code>; if <code>smbd</code> appears, remove file sharing with <code>sudo apt remove samba</code>. The firewall (Step 1) blocks them in any case.</p>
+<h4 id="network-security-step-5-use-https-to-reach-the-master">Step 5: Use HTTPS to reach the master</h4>
+<p>On an open network, others nearby can read unencrypted traffic, including the jukebox's location API key. Once the master has its HTTPS certificate, set the master address in the external <code>application.yml</code> to its <code>https://</code> form:</p>
+<pre>app:
+  master-instance-url: https://www.jukeanator.com</pre>
+<p>Never use an <code>http://</code> master address on a location's network. The master address is also the license server, so licensing uses the same <code>https://</code> address.</p>
+<h4 id="network-security-step-6-keep-the-wi-fi-connection-up">Step 6: Keep the Wi-Fi connection up</h4>
+<ul>
+<li>Connect the jukebox to a network without a sign-in (&quot;accept the terms&quot;) page. The jukebox cannot click through one, and many networks show it again every few days. A staff network, a network just for the jukebox, or a small 4G/5G router dedicated to the jukebox is more dependable than an open guest network.</li>
+<li>In <b>Network Connections</b> (<b>Menu</b>, then <b>Advanced Network Configuration</b>), open the Wi-Fi connection and, on the <b>General</b> tab, tick <b>Connect automatically with priority</b>.</li>
+<li>Turn off Wi-Fi power saving, which can drop an idle connection. Create the file with <code>sudo xed /etc/NetworkManager/conf.d/wifi-powersave-off.conf</code>, put these two lines in it, save, and restart networking with <code>sudo systemctl restart NetworkManager</code>:</li>
+</ul>
+<pre>[connection]
+wifi.powersave = 2</pre>
+<p>The application reconnects to the master on its own after the connection drops.</p>
+<h4 id="network-security-step-7-keep-up-with-security-updates">Step 7: Keep up with security updates</h4>
+<p>On a public network, install security updates regularly with <b>Update Manager</b> (<b>Menu</b>, then <b>Update Manager</b>), at least every month or two during a maintenance visit.</p>
+<h4 id="network-security-verify">Verify</h4>
+<p>With the application running:</p>
+<pre>sudo ss -tlnp | grep -E ':8080|:3306|:33060'
+sudo ufw status verbose</pre>
+<p>Every listening line must show <code>127.0.0.1</code> (or <code>[::1]</code>) as the local address, never <code>0.0.0.0</code>, <code>*</code> or <code>[::]</code>, and the firewall must show <code>Status: active</code>.</p>
+        <p class="guide-back"><a href="/download.html">&laquo; Back to Download</a> &nbsp;|&nbsp; <a href="#top">&uarr; Back to top</a></p>
+      </div>
+    </div>
+
+    <div class="row-fluid">
+      <div class="span12">
+        <hr>
+        <footer>
+          <p>
+            <small style="color: gray;">
+            &#169;2004-2026 Digital Jukebox Technologies, LLC<span id="build-time"></span><script src="/assets/js/build-info.js"></script>
+            </small>
+          </p>
+        </footer>
+      </div>
+    </div>
+  </div> <!-- /container -->
+
+  <script src="/assets/js/jquery.js"></script>
+  <script src="/assets/js/bootstrap-transition.js"></script>
+  <script src="/assets/js/bootstrap-dropdown.js"></script>
+  <script src="/assets/js/bootstrap-collapse.js"></script>
+  <script>
+    jQuery(function ($) {
+      $("li.dropdown a").click(function (e) {
+        $(this).next('ul.dropdown-menu').css("display", "block");
+        e.stopPropagation();
+      });
+    });
+  </script>
+</body>
+</html>

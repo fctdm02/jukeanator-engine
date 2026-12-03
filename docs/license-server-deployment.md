@@ -78,11 +78,18 @@ downloads/
   temp/
     MP3Jukeboxx.jar           # the LAST legacy build -- keep it frozen (see below)
     kiosk.zip
-    JukeANatorReadme.txt
     jackson-*.jar, jna-3.5.2.jar, platform-3.5.2.jar, vlcj-2.4.1.jar
     messages_*.properties
     discid.exe
+    jukeanator-engine-0.0.1-SNAPSHOT.war   # written by every deploy, not copied by hand
 ```
+
+The website's Download page (`download.html`) links to `jukeanator-engine-0.0.1-SNAPSHOT.war`.
+`deploy/jukeanator-deploy.sh` copies the running WAR there after each successful deploy (see
+"Updating the application" in `MasterConfig.md`). The setup instructions that `JukeANatorReadme.txt`
+used to give are now the website's Windows and Linux setup guides (`windows_setup.html`,
+`linux_setup.html`), generated from `WindowsConfig.md` and `LinuxConfig.md` by
+`tools/setup-guides/generate.sh` (run it after editing either guide).
 
 **Keep `MP3Jukeboxx.jar` frozen.** Legacy clients compare the date of this file
 (`getJukeANatorBuildDate`, format `MM-dd-yyyy`) with their own build date and re-download on *any*
