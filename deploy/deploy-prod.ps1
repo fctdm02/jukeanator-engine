@@ -26,6 +26,25 @@ function Invoke-Native([string]$what, [scriptblock]$command) {
   if ($LASTEXITCODE -ne 0) { throw "$what failed (exit code $LASTEXITCODE)" }
 }
 
+# Keepalives make a dropped connection fail within about a minute instead of hanging, and keep
+# idle NAT mappings on the home router open during the long WAR upload.
+$sshOptions = @('-o', 'BatchMode=yes', '-o', 'ServerAliveInterval=15', '-o', 'ServerAliveCountMax=4')
+
+# Uploads a file, retrying when the connection drops part-way ("Couldn't send packet: Broken pipe",
+# exit code 255). A partial upload is harmless: the next attempt overwrites it, and the server
+# checks the WAR's SHA-256 before installing it.
+function Copy-ToServer([string]$what, [string]$source, [string]$target, [int]$attempts = 3) {
+  for ($i = 1; $i -le $attempts; $i++) {
+    & scp -q @sshOptions $source "${SshHost}:$target"
+    if ($LASTEXITCODE -eq 0) { return }
+    if ($i -lt $attempts) {
+      Write-Host "$what failed (exit code $LASTEXITCODE), attempt $i of $attempts; retrying in 10 seconds..."
+      Start-Sleep -Seconds 10
+    }
+  }
+  throw "$what failed after $attempts attempts (exit code $LASTEXITCODE)"
+}
+
 if (-not $SkipBuild) {
   Write-Host 'Building the WAR (tests skipped)...'
   Invoke-Native 'Build' { & .\mvnw.cmd -q -DskipTests package }
@@ -37,11 +56,11 @@ $hash = (Get-FileHash -Path $war.FullName -Algorithm SHA256).Hash.ToLower()
 Write-Host ("Deploying {0} ({1:N1} MB, built {2}) to {3}" -f $war.Name, ($war.Length / 1MB), $war.LastWriteTime, $SshHost)
 
 Write-Host 'Uploading...'
-Invoke-Native 'Upload' { scp -q -o BatchMode=yes $war.FullName "${SshHost}:/opt/jukeanator/jukeanator-engine.war.new" }
-Invoke-Native 'Upload of the deploy script' { scp -q -o BatchMode=yes deploy\jukeanator-deploy.sh "${SshHost}:/opt/jukeanator/jukeanator-deploy.sh" }
+Copy-ToServer 'Upload' $war.FullName '/opt/jukeanator/jukeanator-engine.war.new'
+Copy-ToServer 'Upload of the deploy script' 'deploy\jukeanator-deploy.sh' '/opt/jukeanator/jukeanator-deploy.sh'
 
 # The script may have Windows line endings after a git checkout; strip them before running it.
 # The second argument is the file name the website's Download page links to; the server publishes
 # the new version under it in /var/lib/jukeanator/downloads/temp once it is running.
-Invoke-Native 'Deploy' { ssh -o BatchMode=yes $SshHost "sed -i 's/\r`$//' /opt/jukeanator/jukeanator-deploy.sh && bash /opt/jukeanator/jukeanator-deploy.sh $hash $($war.Name)" }
+Invoke-Native 'Deploy' { ssh @sshOptions $SshHost "sed -i 's/\r`$//' /opt/jukeanator/jukeanator-deploy.sh && bash /opt/jukeanator/jukeanator-deploy.sh $hash $($war.Name)" }
 Write-Host 'Done.'
