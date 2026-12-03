@@ -115,7 +115,8 @@ my @intro = splice(@body, 0, $first);
 my ($page) = $out =~ m{([^/\\]+)$};
 my %fill = (TITLE => esc($title), DESCRIPTION => esc($desc), PAGE => esc($page),
   INTRO => join("\n", @intro),
-  TOC => join("\n", @toc), BODY => join("\n", @body));
+  # The <ol> is written here, not in the template, so the template holds no text inside a list.
+  TOC => join("\n", '          <ol>', @toc, '          </ol>'), BODY => join("\n", @body));
 $html =~ s/\{\{(\w+)\}\}/exists $fill{$1} ? $fill{$1} : die "Unknown placeholder $1\n"/ge;
 $html =~ s/\n/\r\n/g;
 open(my $o, '>:raw', $out) or die "$out: $!";

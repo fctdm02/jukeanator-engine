@@ -21,7 +21,7 @@ public final class LicenseAgreement {
   /** Classpath location of the agreement (simple HTML that Swing can render). */
   public static final String RESOURCE = "/legal/license-agreement.html";
 
-  /** Anchor name of the Commercial Use section within the agreement. */
+  /** {@code id} of the Commercial Use section's heading within the agreement. */
   public static final String COMMERCIAL_ANCHOR = "commercial";
 
   private LicenseAgreement() {

@@ -10,7 +10,9 @@ import java.awt.GridBagConstraints;
 import java.awt.GridBagLayout;
 import java.awt.GridLayout;
 import java.awt.Insets;
+import java.awt.Rectangle;
 import java.awt.RenderingHints;
+import java.awt.geom.Rectangle2D;
 
 import javax.swing.BorderFactory;
 import javax.swing.JButton;
@@ -21,6 +23,11 @@ import javax.swing.JScrollPane;
 import javax.swing.ScrollPaneConstants;
 import javax.swing.SwingConstants;
 import javax.swing.SwingUtilities;
+import javax.swing.text.BadLocationException;
+import javax.swing.text.Element;
+import javax.swing.text.ElementIterator;
+import javax.swing.text.html.HTML;
+import javax.swing.text.html.HTMLDocument;
 
 import com.djt.jukeanator_engine.domain.license.model.LicenseAgreement;
 import com.djt.jukeanator_engine.domain.license.service.LicenseService;
@@ -176,12 +183,38 @@ public class LicenseAgreementCard extends JPanel {
     panel.add(south, BorderLayout.SOUTH);
 
     if (mode == Mode.COMMERCIAL) {
-      SwingUtilities.invokeLater(() -> textPane.scrollToReference(
-          LicenseAgreement.COMMERCIAL_ANCHOR));
+      SwingUtilities.invokeLater(() -> scrollToId(textPane, LicenseAgreement.COMMERCIAL_ANCHOR));
     } else {
       SwingUtilities.invokeLater(() -> textPane.setCaretPosition(0));
     }
     return panel;
+  }
+
+  /**
+   * Scrolls the element with the given {@code id} to the top of the pane.
+   * {@link JEditorPane#scrollToReference} only finds {@code <a name>} anchors, which HTML5 no
+   * longer supports, so the agreement marks its sections with {@code id} attributes instead.
+   */
+  private static void scrollToId(JEditorPane pane, String id) {
+    if (!(pane.getDocument() instanceof HTMLDocument doc)) {
+      return;
+    }
+    ElementIterator it = new ElementIterator(doc);
+    for (Element e = it.next(); e != null; e = it.next()) {
+      if (id.equals(e.getAttributes().getAttribute(HTML.Attribute.ID))) {
+        try {
+          Rectangle2D r = pane.modelToView2D(e.getStartOffset());
+          if (r != null) {
+            Rectangle target = r.getBounds();
+            target.height = pane.getVisibleRect().height;
+            pane.scrollRectToVisible(target);
+          }
+        } catch (BadLocationException ignored) {
+          // Offset comes from the document itself; leave the pane where it is.
+        }
+        return;
+      }
+    }
   }
 
   private String explanation() {
