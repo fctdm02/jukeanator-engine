@@ -87,6 +87,8 @@ import com.sun.jna.win32.W32APIOptions;
  * through {@link #setOnPlaybackFailed}, and the next {@link #playSongMedia} relaunches Winamp. A
  * relaunch whose main window never appears (e.g. Winamp stuck on a post-crash prompt) is killed
  * rather than left running, and further launch attempts back off for {@link #LAUNCH_BACKOFF_MS}.
+ * A song paused outside the application (not through {@link #pause()}) is resumed after the stall
+ * time, and handled as stalled if it stays paused.
  */
 public class WinampMediaPlayer implements Player {
 
@@ -185,6 +187,22 @@ public class WinampMediaPlayer implements Player {
    */
   private long lastPositionMs = -1L;
   private long lastPositionChangeMs = 0L;
+
+  /**
+   * Whether the current pause was requested through {@link #pause()}. Winamp can also be paused
+   * from outside the application (a click on its window, a media key, a Winamp hotkey), and then
+   * nothing would ever resume it: the queue does not advance while the player reports PAUSED, and
+   * paused time does not count towards a stall. See {@link #recoverFromExternalPause}.
+   */
+  private volatile boolean appPaused = false;
+
+  /**
+   * Poll-thread-private: when Winamp was first seen paused without {@link #appPaused} (0 if it is
+   * not), and whether a resume has already been sent for that pause. Reset by
+   * {@link #playSongMedia} before the poll task is (re)started.
+   */
+  private long externalPauseSinceMs = 0L;
+  private boolean externalPauseResumeSent = false;
 
   private volatile Runnable onFinished;
   private volatile Consumer<String> onPlaybackFailed;
@@ -480,6 +498,9 @@ public class WinampMediaPlayer implements Player {
       lastPolledStatus = SongPlayerStatus.STOPPED;
       lastPositionMs = -1L;
       lastPositionChangeMs = System.currentTimeMillis();
+      appPaused = false;
+      externalPauseSinceMs = 0L;
+      externalPauseResumeSent = false;
       currentSongPath = songPath;
       failureReported.set(false);
 
@@ -548,9 +569,11 @@ public class WinampMediaPlayer implements Player {
 
     SongPlayerStatus current = status.get();
     if (current == SongPlayerStatus.PLAYING) {
+      appPaused = true;
       sendCommand(hwnd, WINAMP_BUTTON_PAUSE); // Pause
       status.set(SongPlayerStatus.PAUSED);
     } else if (current == SongPlayerStatus.PAUSED) {
+      appPaused = false;
       sendCommand(hwnd, WINAMP_BUTTON_PAUSE); // Resume (same toggle button)
       status.set(SongPlayerStatus.PLAYING);
     }
@@ -563,6 +586,7 @@ public class WinampMediaPlayer implements Player {
     if (hwnd != null) {
       sendCommand(hwnd, WINAMP_BUTTON_STOP); // Stop
     }
+    appPaused = false;
     status.set(SongPlayerStatus.STOPPED);
     cancelPollTask();
   }
@@ -1035,6 +1059,15 @@ public class WinampMediaPlayer implements Player {
       int raw = (int) sendIPC(hwnd, 0, IPC_ISPLAYING);
       SongPlayerStatus live = rawStatusToEnum(raw);
 
+      if (live == SongPlayerStatus.PAUSED && !appPaused) {
+        if (recoverFromExternalPause(hwnd)) {
+          return;
+        }
+      } else {
+        externalPauseSinceMs = 0L;
+        externalPauseResumeSent = false;
+      }
+
       if (live == SongPlayerStatus.PLAYING) {
         long posMs = sendIPC(hwnd, 0, IPC_GETOUTPUTTIME);
 
@@ -1113,6 +1146,42 @@ public class WinampMediaPlayer implements Player {
       return false;
     }
     return stallMs > 0 && now - lastPositionChangeMs >= stallMs;
+  }
+
+  /**
+   * Called on each poll while Winamp reports PAUSED although the application did not pause it.
+   * After the stall time, sends Winamp's pause toggle to resume the song and logs a warning; if it
+   * is still paused one stall time after that, handles it as a stalled song (kills winamp.exe and
+   * advances the queue). Without this, an external pause would silence the jukebox indefinitely.
+   * Does nothing when stall detection is disabled.
+   *
+   * @return {@code true} if the song was handled as stalled, so the poll must not continue
+   */
+  private boolean recoverFromExternalPause(HWND hwnd) {
+
+    if (stallMs <= 0) {
+      return false;
+    }
+    long now = System.currentTimeMillis();
+    if (externalPauseSinceMs == 0L) {
+      externalPauseSinceMs = now;
+      return false;
+    }
+    if (now - externalPauseSinceMs < stallMs) {
+      return false;
+    }
+    if (!externalPauseResumeSent) {
+      LOG.warning("Winamp was paused outside the application for " + (stallMs / 1000)
+          + "s; resuming: " + currentSongPath);
+      sendCommand(hwnd, WINAMP_BUTTON_PAUSE); // Resume (pause toggle)
+      externalPauseResumeSent = true;
+      externalPauseSinceMs = now;
+      return false;
+    }
+    LOG.warning("Winamp is still paused " + (stallMs / 1000)
+        + "s after being resumed; skipping the song: " + currentSongPath);
+    onPlaybackStalled(lastPositionMs);
+    return true;
   }
 
   /**

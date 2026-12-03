@@ -153,7 +153,8 @@ public final class ApplicationSettingsCatalog {
         "A Winamp call not answered this quickly means Winamp is hung; it is restarted", 500,
         60000, RESTART, winamp));
     list.add(integer(SONG_PLAYER, "song-player.winamp-stall-seconds", "Winamp stall seconds",
-        "A song that has not advanced for this many seconds is skipped", 5, 600, RESTART, winamp));
+        "A song that has not advanced for this many seconds is skipped; a song paused outside "
+            + "the application is resumed after this many seconds", 5, 600, RESTART, winamp));
     list.add(integer(SONG_PLAYER, "song-player.player-volume", "Player volume",
         "0 = muted, 100 = normal, 200 = double (software amplification)", 0, 200, LIVE));
     list.add(integer(SONG_PLAYER, "song-player.master-volume", "Master volume",

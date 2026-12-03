@@ -37,6 +37,9 @@
 		<!-- Whether the prod deploy also publishes the new WAR as the website download (/temp/,
 		     linked from download.html). The skip-publish-war profile sets it to false. -->
 		<deploy.publish-war>true</deploy.publish-war>
+		<!-- Test JVM arguments. JaCoCo's prepare-agent appends its agent here; the empty default
+		     keeps surefire's @{argLine} valid when JaCoCo does not run. -->
+		<argLine></argLine>
 	</properties>
 	<dependencies>
 		<dependency>
@@ -195,9 +198,27 @@
 				<version>${hibernate.version}</version>
 				<executions>
 					<execution>
+						<!-- Eclipse m2e: not run on workspace builds -->
+						<?m2e ignore?>
 						<id>enhance</id>
 						<goals>
 							<goal>enhance</goal>
+						</goals>
+					</execution>
+				</executions>
+			</plugin>
+			<plugin>
+				<!-- Sets the org.mockito:mockito-core:jar property (the jar's path) used by the
+				     surefire argLine below -->
+				<groupId>org.apache.maven.plugins</groupId>
+				<artifactId>maven-dependency-plugin</artifactId>
+				<executions>
+					<execution>
+						<!-- Eclipse m2e: not run on workspace builds; only the Maven test run needs the
+						     Mockito jar path, since Eclipse's JUnit launcher ignores the surefire argLine -->
+						<?m2e ignore?>
+						<goals>
+							<goal>properties</goal>
 						</goals>
 					</execution>
 				</executions>
@@ -207,6 +228,9 @@
 				<artifactId>maven-surefire-plugin</artifactId>
 				<configuration>
 					<testFailureIgnore>true</testFailureIgnore>
+					<!-- Loads Mockito as a Java agent, as newer JDKs require instead of attaching it
+					     while the tests run; @{argLine} keeps JaCoCo's agent. -->
+					<argLine>@{argLine} -javaagent:${org.mockito:mockito-core:jar}</argLine>
 				</configuration>
 				<executions>
 					<!-- @Tag("gui") tests drive the real fullscreen JFC/Swing UI and need a JVM that
@@ -235,7 +259,7 @@
 			<plugin>
 				<groupId>org.jacoco</groupId>
 				<artifactId>jacoco-maven-plugin</artifactId>
-				<version>0.8.12</version>
+				<version>0.8.14</version>
 				<configuration>
 					<excludes>
 						<!-- Standalone developer utility (main method), not application code -->
@@ -259,41 +283,6 @@
 				</executions>
 			</plugin>
 		</plugins>
-		<pluginManagement>
-			<plugins>
-				<!--This plugin's configuration is used to store Eclipse m2e settings only. It has no influence on the Maven build itself.-->
-				<plugin>
-					<groupId>org.eclipse.m2e</groupId>
-					<artifactId>lifecycle-mapping</artifactId>
-					<version>1.0.0</version>
-					<configuration>
-						<lifecycleMappingMetadata>
-							<pluginExecutions>
-								<pluginExecution>
-									<pluginExecutionFilter>
-										<groupId>
-											org.hibernate.orm
-										</groupId>
-										<artifactId>
-											hibernate-maven-plugin
-										</artifactId>
-										<versionRange>
-											[7.2.7.Final,)
-										</versionRange>
-										<goals>
-											<goal>enhance</goal>
-										</goals>
-									</pluginExecutionFilter>
-									<action>
-										<ignore></ignore>
-									</action>
-								</pluginExecution>
-							</pluginExecutions>
-						</lifecycleMappingMetadata>
-					</configuration>
-				</plugin>
-			</plugins>
-		</pluginManagement>
 	</build>
 
 	<profiles>

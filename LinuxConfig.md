@@ -123,10 +123,31 @@ Create `go.sh` in the same directory as the WAR and the `jdk-25.0.2` folder:
 cd "$(dirname "$0")"
 
 export PATH="$PWD/jdk-25.0.2/bin:$PATH"
-exec java --enable-native-access=ALL-UNNAMED -Dfile.encoding=UTF-8 -jar jukeanator-engine-0.0.1-SNAPSHOT.war --app.config-dir="$HOME/kiosk/config" --app.data-dir="$HOME/kiosk/data"
+mkdir -p logs
+
+# Stop restarting once the session is ending (sign-out, shutdown, Ctrl+C)
+stopping=0
+trap 'stopping=1' HUP INT TERM
+
+while true; do
+  java --enable-native-access=ALL-UNNAMED -Dfile.encoding=UTF-8 -XX:+ExitOnOutOfMemoryError -XX:ErrorFile=logs/hs_err_pid%p.log -jar jukeanator-engine-0.0.1-SNAPSHOT.war --app.config-dir="$HOME/kiosk/config" --app.data-dir="$HOME/kiosk/data"
+  code=$?
+  if [ "$code" -eq 0 ] || [ "$stopping" -eq 1 ]; then
+    exit "$code"
+  fi
+  echo "$(date '+%F %T') JukeANator exited with code $code, restarting in 10 seconds" >> logs/restarts.log
+  sleep 10
+done
 ```
 
 Then make it executable with `chmod +x go.sh`. Remove the `export PATH=...` line if Java 25 is installed rather than bundled (see "Prerequisite: Java 25").
+
+The script restarts JukeANator if it stops unexpectedly:
+
+- **Exit code 0 ends the script.** JukeANator exits with code 0 only when it is meant to stop: **Exit** on the Admin screen, a declined license agreement, the Free/Trial play limit, or a cancelled first-time music scan.
+- **Any other exit code restarts it after 10 seconds.** This covers a crash, the Java process being killed (for example with `kill` or the System Monitor), and running out of memory. `-XX:+ExitOnOutOfMemoryError` makes Java exit when it runs out of memory, instead of carrying on with parts of the application no longer working. Each restart is recorded in `logs/restarts.log`.
+- **Crash reports go to `logs/hs_err_pid*.log`.** If Java itself crashes, it writes the report there (`-XX:ErrorFile`); `%p` becomes the process id.
+- **Signing out, shutting down or restarting, or pressing Ctrl+C in its terminal, ends the script too.** The `trap` line notices the signal the session sends, so the script stops instead of restarting JukeANator. Nothing restarts it until the next sign-in starts `go.sh` again (see "Auto-Start JukeANator at Power-On").
 
 On first run the application seeds `~/kiosk/config/application.yml` (with `app.data-dir` pre-set to `~/kiosk/data`) if it does not already exist, then loads its settings from it. That is the external `application.yml` referred to throughout this guide.
 
@@ -619,6 +640,15 @@ Use the real path to `go.sh` on the `Exec=` line. `go.sh` must be executable (`c
 ### Verify
 
 Switch the PC off at the wall or cabinet switch, then switch it on again. Without touching anything, it must boot, sign in, and show JukeANator full screen.
+
+### If JukeANator is found not running
+
+`go.sh` restarts JukeANator after a crash (see "Install JukeANator"), so if it is not running, it was usually closed on purpose, or the PC shut down or restarted and did not come back to the jukebox. To find out which:
+
+- **Check the end of the log.** Open `logs/jukeanator-service.log` (in the folder holding `go.sh`) or, for an earlier day, the dated file next to it. If the last lines include `Shutting down SongPlayerService`, JukeANator was closed normally: by **Exit** on the Admin screen, by the session ending, or by the PC shutting down or restarting. If the log simply stops, the process was killed without warning or the power was cut.
+- **Check the system journal.** In a terminal, `last -x reboot shutdown | head` lists recent restarts and shutdowns. `journalctl --list-boots` lists each boot; `journalctl -b -1 -e` shows the end of the previous boot. If it ends with normal shutdown messages, the PC was shut down or restarted on purpose; if it just stops, the power was cut or the PC froze.
+- **Check for restarts and crash reports.** `logs/restarts.log` lists every automatic restart and its exit code. Any `logs/hs_err_pid*.log` file is a Java crash report; keep it for support.
+- **If the PC restarted but JukeANator did not come back,** check the automatic sign-in (Step 4 under "Kiosk Mode Settings") and the autostart entry (Step 3 above), then repeat the test under "Verify".
 
 ## Network Security
 

@@ -132,10 +132,23 @@ Create `GO.CMD` in the same directory as the WAR and the `jdk-25.0.2` folder:
 ```
 cd /d "%~dp0"
 set path=jdk-25.0.2\bin;%PATH%
-java --enable-native-access=ALL-UNNAMED -Dfile.encoding=UTF-8 -jar jukeanator-engine-0.0.1-SNAPSHOT.war --app.config-dir=C:\kiosk\config --app.data-dir=C:\kiosk\data
+if not exist logs mkdir logs
+:start
+java --enable-native-access=ALL-UNNAMED -Dfile.encoding=UTF-8 -XX:+ExitOnOutOfMemoryError -XX:ErrorFile=logs\hs_err_pid%%p.log -jar jukeanator-engine-0.0.1-SNAPSHOT.war --app.config-dir=C:\kiosk\config --app.data-dir=C:\kiosk\data
+if %errorlevel% equ 0 goto :eof
+echo %date% %time% JukeANator exited with code %errorlevel%, restarting in 10 seconds>> logs\restarts.log
+timeout /t 10 /nobreak > nul
+goto start
 ```
 
 The first line switches to the folder containing `GO.CMD`, so it also works when started from a shortcut or the Startup folder. Remove the second line if Java 25 is installed rather than bundled (see "Prerequisite: Java 25").
+
+The script restarts JukeANator if it stops unexpectedly:
+
+- **Exit code 0 ends the script.** JukeANator exits with code 0 only when it is meant to stop: **Exit** on the Admin screen, a declined license agreement, the Free/Trial play limit, or a cancelled first-time music scan.
+- **Any other exit code restarts it after 10 seconds.** This covers a crash, the Java process being ended in Task Manager, and running out of memory. `-XX:+ExitOnOutOfMemoryError` makes Java exit when it runs out of memory, instead of carrying on with parts of the application no longer working. Each restart is recorded in `logs\restarts.log`.
+- **Crash reports go to `logs\hs_err_pid*.log`.** If Java itself crashes, it writes the report there (`-XX:ErrorFile`). The `%%p` becomes the process id; it is written `%%` because the line is in a `.CMD` file.
+- **Closing the console window, or shutting down or restarting Windows, ends the script too.** Nothing restarts JukeANator until the next sign-in starts `GO.CMD` again (see "Auto-Start JukeANator at Power-On").
 
 On first run the application seeds `C:\kiosk\config\application.yml` (with `app.data-dir` pre-set to `C:\kiosk\data`) if it does not already exist, then loads its settings from it. That is the external `application.yml` referred to throughout this guide.
 
@@ -374,6 +387,16 @@ The `cd /d "%~dp0"` line at the top of `GO.CMD` (see "Install JukeANator") is re
 ### Verify
 
 Switch the PC off at the wall or cabinet switch, then switch it on again. Without touching anything, it must boot, sign in, and show JukeANator full screen.
+
+### If JukeANator is found not running
+
+`GO.CMD` restarts JukeANator after a crash (see "Install JukeANator"), so if it is not running, it was usually closed on purpose, or Windows shut down or restarted and did not come back to the jukebox. To find out which:
+
+- **Check the end of the log.** Open `logs\jukeanator-service.log` (in the folder holding `GO.CMD`) or, for an earlier day, the dated file next to it. If the last lines include `Shutting down SongPlayerService`, JukeANator was closed normally: by **Exit** on the Admin screen, by closing its console window, or by Windows shutting down or restarting. If the log simply stops, the process was ended without warning (power loss, or ended in Task Manager).
+- **Check Windows' System log.** Open **Event Viewer** (press `Win+R`, run `eventvwr.msc`), then **Windows Logs**, then **System**, choose **Filter Current Log** and enter `1074,6008,41` as the Event IDs. Event 1074 names the program or user that shut down or restarted Windows, for example Windows Update (`TrustedInstaller.exe` or `MoUsoCoreWorker.exe`). Events 6008 and 41 mean Windows did not shut down cleanly, for example after a power cut.
+- **Check for restarts and crash reports.** `logs\restarts.log` lists every automatic restart and its exit code. Any `logs\hs_err_pid*.log` file is a Java crash report; keep it for support.
+- **If Windows restarted but JukeANator did not come back,** check the auto sign-in (Step 6 under "Kiosk Mode Settings") and the Startup shortcut (Step 3 above), then repeat the test under "Verify".
+- **To keep Windows Update from restarting the PC during opening hours,** open **Settings**, then **Windows Update**, then **Advanced options**, and set **Active hours** to cover the hours the location is open (up to 18 hours). Windows does not restart for updates during active hours.
 
 ## Network Security
 

@@ -152,8 +152,29 @@ export JWT_SECRET=&quot;INSERT_VALUE_HERE&quot;</pre>
 cd &quot;$(dirname &quot;$0&quot;)&quot;
 
 export PATH=&quot;$PWD/jdk-25.0.2/bin:$PATH&quot;
-exec java --enable-native-access=ALL-UNNAMED -Dfile.encoding=UTF-8 -jar jukeanator-engine-0.0.1-SNAPSHOT.war --app.config-dir=&quot;$HOME/kiosk/config&quot; --app.data-dir=&quot;$HOME/kiosk/data&quot;</pre>
+mkdir -p logs
+
+# Stop restarting once the session is ending (sign-out, shutdown, Ctrl+C)
+stopping=0
+trap 'stopping=1' HUP INT TERM
+
+while true; do
+  java --enable-native-access=ALL-UNNAMED -Dfile.encoding=UTF-8 -XX:+ExitOnOutOfMemoryError -XX:ErrorFile=logs/hs_err_pid%p.log -jar jukeanator-engine-0.0.1-SNAPSHOT.war --app.config-dir=&quot;$HOME/kiosk/config&quot; --app.data-dir=&quot;$HOME/kiosk/data&quot;
+  code=$?
+  if [ &quot;$code&quot; -eq 0 ] || [ &quot;$stopping&quot; -eq 1 ]; then
+    exit &quot;$code&quot;
+  fi
+  echo &quot;$(date '+%F %T') JukeANator exited with code $code, restarting in 10 seconds&quot; &gt;&gt; logs/restarts.log
+  sleep 10
+done</pre>
 <p>Then make it executable with <code>chmod +x go.sh</code>. Remove the <code>export PATH=...</code> line if Java 25 is installed rather than bundled (see &quot;Prerequisite: Java 25&quot;).</p>
+<p>The script restarts JukeANator if it stops unexpectedly:</p>
+<ul>
+<li><b>Exit code 0 ends the script.</b> JukeANator exits with code 0 only when it is meant to stop: <b>Exit</b> on the Admin screen, a declined license agreement, the Free/Trial play limit, or a cancelled first-time music scan.</li>
+<li><b>Any other exit code restarts it after 10 seconds.</b> This covers a crash, the Java process being killed (for example with <code>kill</code> or the System Monitor), and running out of memory. <code>-XX:+ExitOnOutOfMemoryError</code> makes Java exit when it runs out of memory, instead of carrying on with parts of the application no longer working. Each restart is recorded in <code>logs/restarts.log</code>.</li>
+<li><b>Crash reports go to <code>logs/hs_err_pid*.log</code>.</b> If Java itself crashes, it writes the report there (<code>-XX:ErrorFile</code>); <code>%p</code> becomes the process id.</li>
+<li><b>Signing out, shutting down or restarting, or pressing Ctrl+C in its terminal, ends the script too.</b> The <code>trap</code> line notices the signal the session sends, so the script stops instead of restarting JukeANator. Nothing restarts it until the next sign-in starts <code>go.sh</code> again (see &quot;Auto-Start JukeANator at Power-On&quot;).</li>
+</ul>
 <p>On first run the application seeds <code>~/kiosk/config/application.yml</code> (with <code>app.data-dir</code> pre-set to <code>~/kiosk/data</code>) if it does not already exist, then loads its settings from it. That is the external <code>application.yml</code> referred to throughout this guide.</p>
 <p>Note the argument order: JVM options (<code>-D...</code>, <code>--enable-native-access=...</code>) come <i>before</i> <code>-jar &lt;file&gt;</code>, and everything after the jar filename is passed to the application. Putting <code>--app.config-dir</code> before <code>-jar</code> makes the Java launcher reject it as an unrecognized option.</p>
 <h4 id="install-jukeanator-optional-mysql-database">Optional: MySQL database</h4>
@@ -413,6 +434,14 @@ X-GNOME-Autostart-Delay=10</pre>
 <p>Use the real path to <code>go.sh</code> on the <code>Exec=</code> line. <code>go.sh</code> must be executable (<code>chmod +x go.sh</code>). The 10-second delay gives the sound system and the display settings time to start before the application does. The environment variables in <code>~/.profile</code> are loaded at sign-in, so the application started this way sees them.</p>
 <h4 id="auto-start-jukeanator-at-power-on-verify">Verify</h4>
 <p>Switch the PC off at the wall or cabinet switch, then switch it on again. Without touching anything, it must boot, sign in, and show JukeANator full screen.</p>
+<h4 id="auto-start-jukeanator-at-power-on-if-jukeanator-is-found-not-running">If JukeANator is found not running</h4>
+<p><code>go.sh</code> restarts JukeANator after a crash (see &quot;Install JukeANator&quot;), so if it is not running, it was usually closed on purpose, or the PC shut down or restarted and did not come back to the jukebox. To find out which:</p>
+<ul>
+<li><b>Check the end of the log.</b> Open <code>logs/jukeanator-service.log</code> (in the folder holding <code>go.sh</code>) or, for an earlier day, the dated file next to it. If the last lines include <code>Shutting down SongPlayerService</code>, JukeANator was closed normally: by <b>Exit</b> on the Admin screen, by the session ending, or by the PC shutting down or restarting. If the log simply stops, the process was killed without warning or the power was cut.</li>
+<li><b>Check the system journal.</b> In a terminal, <code>last -x reboot shutdown | head</code> lists recent restarts and shutdowns. <code>journalctl --list-boots</code> lists each boot; <code>journalctl -b -1 -e</code> shows the end of the previous boot. If it ends with normal shutdown messages, the PC was shut down or restarted on purpose; if it just stops, the power was cut or the PC froze.</li>
+<li><b>Check for restarts and crash reports.</b> <code>logs/restarts.log</code> lists every automatic restart and its exit code. Any <code>logs/hs_err_pid*.log</code> file is a Java crash report; keep it for support.</li>
+<li><b>If the PC restarted but JukeANator did not come back,</b> check the automatic sign-in (Step 4 under &quot;Kiosk Mode Settings&quot;) and the autostart entry (Step 3 above), then repeat the test under &quot;Verify&quot;.</li>
+</ul>
 <h3 class="guide-section" id="network-security">Network Security <a class="top-link" href="#top">&uarr; top</a></h3>
 <p>At a location the jukebox is usually on the bar's Wi-Fi, often an open guest network shared with anyone nearby. The jukebox never needs to accept a connection from that network: it only makes outgoing connections, to the master (<code>app.master-instance-url</code>, which is also the license server), the same way a web browser does. Patrons use the Web/Mobile UI on the master, not on the jukebox. The steps below make the PC accept nothing from the network. Do them before the jukebox is connected to a location's Wi-Fi.</p>
 <h4 id="network-security-step-1-turn-on-the-firewall">Step 1: Turn on the firewall</h4>
