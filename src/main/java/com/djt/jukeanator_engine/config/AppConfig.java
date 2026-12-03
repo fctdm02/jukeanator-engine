@@ -31,6 +31,8 @@ import com.djt.jukeanator_engine.domain.email.config.EmailProperties;
 import com.djt.jukeanator_engine.domain.location.service.LocationService;
 import com.djt.jukeanator_engine.domain.financialledger.service.FinancialLedgerService;
 import org.springframework.beans.factory.ObjectProvider;
+import com.djt.jukeanator_engine.domain.license.service.LicenseFeaturesLookup;
+import com.djt.jukeanator_engine.domain.license.service.LicenseService;
 import com.djt.jukeanator_engine.domain.location.service.SlaveCommandGateway;
 import com.djt.jukeanator_engine.domain.songlibrary.config.SongLibraryProperties;
 import com.djt.jukeanator_engine.domain.songlibrary.repository.SongLibraryObjectPersistor;
@@ -248,15 +250,18 @@ public class AppConfig {
       SongLibraryRepository repository,
       LocationService locationService,
       SongScanner songScanner,
-      ApplicationEventPublisher eventPublisher) {
+      ApplicationEventPublisher eventPublisher,
+      ObjectProvider<LicenseService> licenseService) {
 
-    return new SongLibraryServiceImpl(
+    SongLibraryServiceImpl service = new SongLibraryServiceImpl(
         appProperties,
         repository,
         locationService,
         songScanner,
         songLibraryProperties.getSearchResultPageSize(),
         eventPublisher);
+    service.setLicenseFeaturesSupplier(new LicenseFeaturesLookup(licenseService));
+    return service;
   }
 
   @Bean
@@ -296,17 +301,20 @@ public class AppConfig {
       BackgroundMusicService backgroundMusicService,
       SongQueueRepository songQueueRepository,
       ApplicationEventPublisher eventPublisher,
-      Optional<SlaveCommandGateway> slaveCommandGateway) {
+      Optional<SlaveCommandGateway> slaveCommandGateway,
+      ObjectProvider<LicenseService> licenseService) {
 
     // The play restrictions are enforced against this running instance's plays only, so the
     // song queue keeps its play history in memory.
-    return new SongQueueServiceImpl(
+    SongQueueServiceImpl service = new SongQueueServiceImpl(
         songQueueProperties,
         songLibraryService,
         backgroundMusicService,
         songQueueRepository,
         eventPublisher,
         slaveCommandGateway);
+    service.setLicenseFeaturesSupplier(new LicenseFeaturesLookup(licenseService));
+    return service;
   }
 
   // Real, hardware-backed implementation -- never constructed on master (its constructor spins up

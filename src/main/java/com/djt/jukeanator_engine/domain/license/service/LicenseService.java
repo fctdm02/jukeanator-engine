@@ -3,6 +3,7 @@ package com.djt.jukeanator_engine.domain.license.service;
 import java.nio.file.Path;
 
 import com.djt.jukeanator_engine.domain.common.aop.PublicServiceMethod;
+import com.djt.jukeanator_engine.domain.license.model.LicenseFeatures;
 import com.djt.jukeanator_engine.domain.license.model.LicenseStatus;
 
 /**
@@ -23,6 +24,18 @@ public interface LicenseService {
   /** True when payment inputs may operate. */
   @PublicServiceMethod
   boolean isCommercialEnabled();
+
+  /** Features and limits of the effective tier. Cheap; safe to call on every queue add. */
+  @PublicServiceMethod
+  LicenseFeatures getFeatures();
+
+  /**
+   * True when the jukebox runs in commercial mode: the effective tier allows payments and the
+   * operator has accepted the Commercial Use section of the license agreement. Otherwise the
+   * jukebox is a free-play kiosk (no credits, open Admin tab, payment inputs ignored).
+   */
+  @PublicServiceMethod
+  boolean isCommercialModeEnabled();
 
   /** The registered customer email ({@code license.customer-email}), or null. */
   @PublicServiceMethod

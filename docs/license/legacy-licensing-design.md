@@ -32,8 +32,21 @@ Legacy sources analyzed:
   `/admin/licenses.html`.
 - **Legacy client bugs:** The new client fixes the behavior; file formats and wire protocol stay
   byte-identical.
-- **What non-commercial disables:** Only the payment inputs: bill acceptor and card reader. No
-  trial queue caps or nags beyond the registration screen.
+- **Feature limits per tier:** Enforced on the *effective* tier by `LicenseFeatures`
+  (`domain/license/model/LicenseFeatures.java`), which must match the website's Order page. Tier
+  mapping: D is Free/Trial, L is Lite, NC is Professional, and C, CD and CR are Commercial (C is
+  perpetual and no longer advertised; CD and CR are the yearly subscription).
+  - Free/Trial: 500 albums, 5,000 songs, 200 plays per run (the application then exits; a restart
+    resets the count), queue of 200 songs, no web interface, free play, no payment inputs.
+  - Lite: no library or play limits, queue of 2,000 songs, no web interface, free play, no payment
+    inputs.
+  - Professional: no limits, web interface, free play, no payment inputs.
+  - Commercial: no limits, web interface, credits with the password-protected Admin login, bill
+    acceptor and card reader.
+  - Free play means no credits panel, a visible ADMIN tab and plays that cost nothing. Commercial
+    mode also requires acceptance of the Commercial Use section of the license agreement.
+  - "No web interface" blocks the kiosk's `/app` UI, the patron REST API and WebSocket, and
+    connecting to master as a slave. Priority levels are not a license feature.
 - **Terminology:** Legacy "ASCAP mode" is called **Subscription mode** everywhere. The business no
   longer deals with ASCAP/BMI/SESAC performance licensing. Only the frozen wire command
   `command=ascap` keeps the old name.
@@ -304,7 +317,8 @@ Still to do:
 - **Early renewals.** Clients reject a paid-through quarter more than four quarters ahead, so
   "+1 year" only works once the current paid-through quarter has been reached; earlier renewals
   need "Set quarter" plus a note of the remaining credit.
-- **Order page pricing.** The Commercial Subscription still shows $549.95 per year; review.
+- **Order page pricing.** Resolved: Lite $19.95, Professional $49.95, Commercial $199.95 per year.
+  The new PayPal buttons are still to be created (see `paypal-buttons.md`).
 - **Legacy DB password.** Hardcoded in jukeanator.com's `DatabaseUtil` and committed to git;
   rotate at cutover.
 - **Hosting.** Confirm Tomcat 11, Java 21+, MySQL, SMTP and plain HTTP on the legacy paths with

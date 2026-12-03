@@ -127,6 +127,13 @@ public class JukeANatorFrame extends JFrame {
   private int preAdminTabIndex = 1; // Tracks the tab to return to when exiting Admin
   private AdminPanel adminPanel;
 
+  // LICENSE MODE -- free play (non-commercial tiers): no credits panel, a visible ADMIN tab with no
+  // login, and plays that cost nothing. Commercial mode keeps credits and the hidden, password-
+  // protected Admin tab. See applyLicenseMode().
+  private volatile boolean freePlayMode;
+  private JPanel creditsPanel;
+  private boolean playLimitShown;
+
   // ── OVERLAY CARD SYSTEM (replaces former JDialog popups) ───────────────────
   public static final String CARD_TABS = "TABS";
   public static final String CARD_EDIT_ALBUM = "EDIT_ALBUM";
@@ -942,8 +949,13 @@ public class JukeANatorFrame extends JFrame {
       // The five visible tabs (1-5) are sized to fill the full screen width evenly.
       final int SEPARATOR_HEIGHT = LayoutTheme.get().tabSeparatorHeight;
 
-      /** Number of visible (non-hidden) tabs. */
-      private static final int VISIBLE_TAB_COUNT = 5;
+      /**
+       * Number of visible (non-hidden) tabs: five, plus ADMIN on a free-play (non-commercial)
+       * jukebox, where the Admin screen is not password protected.
+       */
+      private int visibleTabCount() {
+        return freePlayMode ? 6 : 5;
+      }
 
       /**
        * Returns the width for a single visible tab.
@@ -962,7 +974,7 @@ public class JukeANatorFrame extends JFrame {
         }
         // Portrait: fill the full bar width (paneW ≈ 1080 px → 216 px/tab — fine).
         // Landscape: paneW ≈ 1920 px → 384 px/tab — too wide; cap at tabWidth (200 px).
-        int natural = paneW / VISIBLE_TAB_COUNT;
+        int natural = paneW / visibleTabCount();
         return Math.min(natural, LayoutTheme.get().tabWidth);
       }
 
@@ -972,7 +984,7 @@ public class JukeANatorFrame extends JFrame {
       //
       @Override
       protected int calculateTabWidth(int tabPlacement, int tabIndex, FontMetrics metrics) {
-        if (tabIndex == 0 || tabIndex == 6) {
+        if (tabIndex == 0 || (tabIndex == 6 && !freePlayMode)) {
           return 0;
         }
         return visibleTabWidth();
@@ -1002,7 +1014,7 @@ public class JukeANatorFrame extends JFrame {
       protected java.awt.Insets getTabAreaInsets(int tabPlacement) {
         java.awt.Insets base = super.getTabAreaInsets(tabPlacement);
         int paneW = tabPane.getWidth();
-        int groupW = visibleTabWidth() * VISIBLE_TAB_COUNT;
+        int groupW = visibleTabWidth() * visibleTabCount();
         // left inset = half of the remaining space; clamp to zero in portrait
         // where groupW == paneW (or very close).
         int leftInset = Math.max(0, (paneW - groupW) / 2);
@@ -1358,7 +1370,7 @@ public class JukeANatorFrame extends JFrame {
     //
     // LEFT : CREDITS
     //
-    JPanel creditsPanel = new JPanel(new BorderLayout(8, 0)); // hgap between logo and credit text
+    creditsPanel = new JPanel(new BorderLayout(8, 0)); // hgap between logo and credit text
     creditsPanel.setOpaque(true);
     creditsPanel.setBackground(ColorTheme.get().bgFieldDark);
     creditsPanel
@@ -2200,19 +2212,118 @@ public class JukeANatorFrame extends JFrame {
     if (adminPanel != null) {
       adminPanel.setLicenseService(licenseService, this::showRegistrationCard);
     }
+    applyLicenseMode();
   }
 
   /**
-   * Payment inputs (bill acceptor, card reader) only operate under a commercial license. A pulse
-   * arriving otherwise is ignored (logged at most once a minute), as in the legacy application.
+   * Switches between commercial mode and free-play mode to match the current license. Commercial
+   * mode (a Commercial license with the Commercial Use section accepted, or no license service at
+   * all, as in GUI tests and on master) shows the credits panel and keeps the ADMIN tab hidden
+   * behind the login card. Free-play mode (Free/Trial, Lite, Professional) hides the credits panel,
+   * shows ADMIN as an ordinary tab and makes every play free. Safe to call from any thread, and
+   * again whenever the license changes.
+   */
+  public void applyLicenseMode() {
+    if (!SwingUtilities.isEventDispatchThread()) {
+      SwingUtilities.invokeLater(this::applyLicenseMode);
+      return;
+    }
+    boolean freePlay = licenseService != null && !licenseService.isCommercialModeEnabled();
+    if (freePlay == freePlayMode && creditManager.isFreePlay() == freePlay) {
+      return;
+    }
+    freePlayMode = freePlay;
+    creditManager.setFreePlay(freePlay);
+    log.info("Jukebox mode: {}", freePlay ? "free play (non-commercial license)" : "commercial");
+
+    if (creditsPanel != null) {
+      creditsPanel.setVisible(!freePlay);
+    }
+
+    if (contentPanelTabs != null && contentPanelTabs.getTabCount() > 6) {
+      if (freePlay) {
+        contentPanelTabs.setEnabledAt(6, true);
+        contentPanelTabs.setTabComponentAt(6,
+            new JukeboxTabComponent("ADMIN", "⚙", ColorTheme.get().accentViolet));
+      } else {
+        // Leaving free play: the Admin screen is password protected again.
+        if (contentPanelTabs.getSelectedIndex() == 6) {
+          contentPanelTabs.setSelectedIndex(TAB_INDEX_HOME);
+        }
+        contentPanelTabs.setEnabledAt(6, false);
+        JPanel invisibleTabHeader = new JPanel();
+        invisibleTabHeader.setOpaque(false);
+        invisibleTabHeader.setPreferredSize(new Dimension(0, 0));
+        contentPanelTabs.setTabComponentAt(6, invisibleTabHeader);
+      }
+      contentPanelTabs.revalidate();
+      contentPanelTabs.repaint();
+    }
+    getContentPane().revalidate();
+    getContentPane().repaint();
+  }
+
+  /** True on a free-play (non-commercial) jukebox; see {@link #applyLicenseMode()}. */
+  public boolean isFreePlayMode() {
+    return freePlayMode;
+  }
+
+  /** True when the ADMIN tab can be selected directly (free play); call on the EDT. */
+  public boolean isAdminTabSelectable() {
+    return contentPanelTabs != null && contentPanelTabs.getTabCount() > 6
+        && contentPanelTabs.isEnabledAt(6);
+  }
+
+  /**
+   * Tells the operator that the Free/Trial play limit for this run has been reached, stops the
+   * music and exits once the message is acknowledged (or after 30 seconds).
+   */
+  public void showPlayLimitReachedAndExit(int maxPlaysPerRun) {
+    if (!SwingUtilities.isEventDispatchThread()) {
+      SwingUtilities.invokeLater(() -> showPlayLimitReachedAndExit(maxPlaysPerRun));
+      return;
+    }
+    if (playLimitShown) {
+      return;
+    }
+    playLimitShown = true;
+
+    SwingSecurityUtil.runAsync(() -> {
+      try {
+        songPlayerService.lockQueue(songLibraryService.getOwnLocationId());
+      } catch (Exception e) {
+        log.warn("Could not stop playback at the play limit", e);
+      }
+    });
+
+    hideScreenSaver();
+    String message = String.format("The Free/Trial license allows %,d song plays each time "
+        + "JukeANator is started, and that limit has been reached.%n%nJukeANator will now close. "
+        + "You may start it again, or purchase a license at jukeanator.com to remove this limit.",
+        maxPlaysPerRun);
+    javax.swing.JOptionPane pane = new javax.swing.JOptionPane(message,
+        javax.swing.JOptionPane.INFORMATION_MESSAGE);
+    javax.swing.JDialog dialog = pane.createDialog(this, "Free/Trial Play Limit Reached");
+    dialog.setModal(true);
+    javax.swing.Timer autoClose = new javax.swing.Timer(30_000, e -> dialog.dispose());
+    autoClose.setRepeats(false);
+    autoClose.start();
+    dialog.setVisible(true);
+    autoClose.stop();
+    log.info("Exiting: Free/Trial play limit of {} reached", maxPlaysPerRun);
+    System.exit(0);
+  }
+
+  /**
+   * Payment inputs (bill acceptor, card reader) only operate in commercial mode. A pulse arriving
+   * otherwise is ignored (logged at most once a minute), as in the legacy application.
    */
   private boolean paymentsLicensed(String source) {
     if (licenseService == null) {
       return true;
     }
     boolean commercial = licenseService.isCommercialEnabled();
-    boolean acknowledged = licenseService.isCommercialAgreementAccepted();
-    if (commercial && acknowledged) {
+    if (licenseService.isCommercialModeEnabled()) {
       return true;
     }
     long now = System.currentTimeMillis();
@@ -2267,6 +2378,8 @@ public class JukeANatorFrame extends JFrame {
     licenseAgreementCard = new LicenseAgreementCard(licenseService, shown,
         /* onAccepted */ () -> {
           hideOverlay();
+          // Accepting the Commercial Use section switches a Commercial license to commercial mode
+          applyLicenseMode();
           then.run();
         },
         /* onDeclined */ () -> {
@@ -2275,6 +2388,7 @@ public class JukeANatorFrame extends JFrame {
             System.exit(0);
           }
           hideOverlay();
+          applyLicenseMode();
           then.run();
         });
     replaceOverlayCard(CARD_LICENSE_AGREEMENT, licenseAgreementCard);

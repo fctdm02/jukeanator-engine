@@ -263,6 +263,70 @@ public class RootFolderEntity extends FolderEntity {
     return foldersToPrune;
   }
 
+  /**
+   * Trims a freshly scanned (not yet initialized) tree to a license capacity: albums are kept in
+   * {@link #getAllAlbums()} order until {@code maxAlbums} is reached or the next album would take
+   * the song total past {@code maxSongs}; the rest are removed, together with any folders and
+   * song-embedded artists left empty.
+   *
+   * @param maxAlbums most albums to keep, or null for no limit
+   * @param maxSongs most songs to keep, or null for no limit
+   * @return the number of albums removed
+   */
+  public int truncateToCapacity(Integer maxAlbums, Integer maxSongs) {
+
+    if (maxAlbums == null && maxSongs == null) {
+      return 0;
+    }
+
+    List<AlbumFolderEntity> allAlbums = getAllAlbums();
+    List<AlbumFolderEntity> toRemove = new ArrayList<>();
+    int keptAlbums = 0;
+    int keptSongs = 0;
+    boolean full = false;
+    for (AlbumFolderEntity album : allAlbums) {
+      int songCount = album.getChildSongs().size();
+      if (!full && (maxAlbums == null || keptAlbums < maxAlbums)
+          && (maxSongs == null || keptSongs + songCount <= maxSongs)) {
+        keptAlbums++;
+        keptSongs += songCount;
+      } else {
+        // Once one album does not fit, stop: keeps the import a simple prefix of the scan.
+        full = true;
+        toRemove.add(album);
+      }
+    }
+
+    if (toRemove.isEmpty()) {
+      return 0;
+    }
+
+    for (AlbumFolderEntity album : toRemove) {
+      FolderEntity parent = album.getParentFolder();
+      if (parent != null) {
+        parent.removeChild(album);
+      }
+    }
+
+    Set<AlbumFolderEntity> removed = new TreeSet<>(toRemove);
+    java.util.Iterator<ArtistFromSongEntity> it = this.artistsFromSongs.iterator();
+    while (it.hasNext()) {
+      ArtistFromSongEntity artistFromSong = it.next();
+      for (AlbumFolderEntity album : removed) {
+        artistFromSong.removeAlbum(album);
+      }
+      if (artistFromSong.hasNoAlbums()) {
+        it.remove();
+        if (this.artistsFromSongsMap != null) {
+          this.artistsFromSongsMap.remove(artistFromSong.getName());
+        }
+      }
+    }
+
+    pruneNonAlbumContainingChildFolders();
+    return toRemove.size();
+  }
+
   public List<AlbumFolderEntity> getAllAlbums() {
 
     Set<AlbumFolderEntity> allAlbums = new TreeSet<>();

@@ -31,6 +31,7 @@ import com.djt.jukeanator_engine.domain.license.legacy.LegacyCtlFiles;
 import com.djt.jukeanator_engine.domain.license.legacy.LegacyResponses;
 import com.djt.jukeanator_engine.domain.license.legacy.LicenseTier;
 import com.djt.jukeanator_engine.domain.license.legacy.SubscriptionQuarter;
+import com.djt.jukeanator_engine.domain.license.model.LicenseFeatures;
 import com.djt.jukeanator_engine.domain.license.model.LicenseStatus;
 
 class LicenseServiceImplTest {
@@ -109,6 +110,33 @@ class LicenseServiceImplTest {
     LicenseStatus status = service.refreshLocal();
     assertEquals(LicenseTier.NC, status.effectiveTier());
     assertFalse(status.commercialEnabled());
+  }
+
+  @Test
+  void features_followTheEffectiveTier() throws IOException {
+    service.refreshLocal();
+    assertEquals(LicenseFeatures.FREE_TRIAL, service.getFeatures());
+
+    writeKey(LicenseTier.L);
+    service.refreshLocal();
+    assertEquals(LicenseFeatures.LITE, service.getFeatures());
+
+    writeKey(LicenseTier.C);
+    properties.setDemoteToNonCommercial(true);
+    service.refreshLocal();
+    assertEquals(LicenseFeatures.PROFESSIONAL, service.getFeatures());
+    assertFalse(service.isCommercialModeEnabled());
+  }
+
+  @Test
+  void commercialMode_needsTheCommercialUseAcknowledgement() throws IOException {
+    writeKey(LicenseTier.C);
+    service.refreshLocal();
+    assertEquals(LicenseFeatures.UNLIMITED, service.getFeatures());
+    assertFalse(service.isCommercialModeEnabled(), "not until the Commercial Use section is accepted");
+
+    service.acceptAgreement(true);
+    assertTrue(service.isCommercialModeEnabled());
   }
 
   @Test

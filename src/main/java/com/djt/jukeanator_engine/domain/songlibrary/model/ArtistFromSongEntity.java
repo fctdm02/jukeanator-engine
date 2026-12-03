@@ -30,6 +30,17 @@ public final class ArtistFromSongEntity extends ArtistFolderEntity {
     return this.childAlbums.add(album);
   }
 
+  /** Removes an album, e.g. one dropped by a license capacity limit. */
+  public boolean removeAlbum(AlbumFolderEntity album) {
+    this.childAlbumList = null;
+    return this.childAlbums.remove(album);
+  }
+
+  /** True when no albums remain. */
+  public boolean hasNoAlbums() {
+    return this.childAlbums.isEmpty();
+  }
+
   @Override
   public List<AlbumFolderEntity> getAlbums() {
 

@@ -34,6 +34,9 @@ public class CreditManager {
   // users' -- a priority play is only offered to jump someone else's. Cleared when credits hit 0.
   private final java.util.Set<String> sessionQueuedSongs = new java.util.HashSet<>();
   private final java.util.List<Runnable> listeners = new java.util.ArrayList<>();
+  // Balance reported in free play: large enough for any cost, small enough never to overflow.
+  private static final int FREE_PLAY_CREDITS = Integer.MAX_VALUE / 2;
+  private boolean freePlay;
 
   public CreditManager(int numCredits, int creditsPerDollar, int fiveDollarBonus,
       int tenDollarBonus, BigDecimal creditCardCostMultiplier, boolean displayCurrencyForCost) {
@@ -47,8 +50,32 @@ public class CreditManager {
     this.effectiveCreditsPerDollar = creditsPerDollar;
   }
 
+  /**
+   * Free play (non-commercial licenses): every play and queue operation is free, so the balance is
+   * effectively unlimited and nothing is deducted. Switching mode starts a fresh session.
+   */
+  public synchronized void setFreePlay(boolean freePlay) {
+    if (this.freePlay == freePlay) {
+      return;
+    }
+    this.freePlay = freePlay;
+    numCredits = 0;
+    totalDollarsInserted = 0;
+    totalCreditCardDollarsInserted = 0;
+    rawCreditCardCredits = 0;
+    creditCardCreditsAwarded = 0;
+    effectiveCreditsPerDollar = creditsPerDollar;
+    sessionPriorityLevel = null;
+    sessionQueuedSongs.clear();
+    notifyListeners();
+  }
+
+  public synchronized boolean isFreePlay() {
+    return freePlay;
+  }
+
   public synchronized int getCredits() {
-    return numCredits;
+    return freePlay ? FREE_PLAY_CREDITS : numCredits;
   }
 
   public synchronized void addDollar() {
@@ -104,6 +131,9 @@ public class CreditManager {
   }
 
   public synchronized boolean deductCredits(int amount) {
+    if (freePlay) {
+      return amount >= 0;
+    }
     if (numCredits >= amount && amount >= 0) {
       numCredits -= amount;
       if (numCredits == 0) {
@@ -134,6 +164,9 @@ public class CreditManager {
    * and only while credits remain -- a priority play that spends the last credit ends the session.
    */
   public synchronized void recordPriorityPlayLevel(int level) {
+    if (freePlay) {
+      return; // no credit sessions in free play
+    }
     if (sessionPriorityLevel == null && numCredits > 0) {
       sessionPriorityLevel = level;
     }
@@ -144,7 +177,7 @@ public class CreditManager {
    * that play spent the last credit, since the session -- and the user -- has ended.
    */
   public synchronized void recordSongQueued(Integer albumId, Integer songId) {
-    if (numCredits > 0) {
+    if (!freePlay && numCredits > 0) {
       sessionQueuedSongs.add(songKey(albumId, songId));
     }
   }
@@ -164,6 +197,9 @@ public class CreditManager {
    * enabled, converted at whichever tier's blended rate this session has actually achieved.
    */
   public synchronized String formatCredits(int credits) {
+    if (freePlay) {
+      return "FREE";
+    }
     if (!displayCurrencyForCost) {
       return credits + "cr";
     }

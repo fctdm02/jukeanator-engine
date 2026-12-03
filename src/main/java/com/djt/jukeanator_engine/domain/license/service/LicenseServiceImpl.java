@@ -43,6 +43,7 @@ import com.djt.jukeanator_engine.domain.license.legacy.LicenseTier;
 import com.djt.jukeanator_engine.domain.license.legacy.RevocationLists;
 import com.djt.jukeanator_engine.domain.license.legacy.SubscriptionQuarter;
 import com.djt.jukeanator_engine.domain.license.model.LicenseAgreement;
+import com.djt.jukeanator_engine.domain.license.model.LicenseFeatures;
 import com.djt.jukeanator_engine.domain.license.model.LicenseStatus;
 
 /**
@@ -132,6 +133,17 @@ public class LicenseServiceImpl implements LicenseService {
   @Override
   public boolean isCommercialEnabled() {
     return status.commercialEnabled();
+  }
+
+  @Override
+  public LicenseFeatures getFeatures() {
+    return LicenseFeatures.forTier(status.effectiveTier());
+  }
+
+  @Override
+  public boolean isCommercialModeEnabled() {
+    return status.commercialEnabled() && getFeatures().billAcceptor()
+        && isCommercialAgreementAccepted();
   }
 
   @Override

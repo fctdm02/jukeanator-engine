@@ -954,6 +954,10 @@ public class AdminPanel extends JPanel {
         showOverlayMessage("Scan Stopped", "Kept the " + counts + " found before the scan was "
             + "stopped. Cover art and album info that were not looked up can be filled in by a "
             + "later rescan.", ColorTheme.get().accentOrange);
+      } else if (monitor.getLicenseLimitNotice() != null) {
+        showOverlayMessage("Scan Complete - License Limit Reached",
+            "Loaded " + counts + ". " + monitor.getLicenseLimitNotice(),
+            ColorTheme.get().accentOrange);
       } else {
         showOverlayMessage("Scan Complete", "Loaded " + counts + ".",
             ColorTheme.get().accentGreen);

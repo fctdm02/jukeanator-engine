@@ -66,60 +66,69 @@
 <div class="row-fluid">
 	<div class="span12">
       <h4>Software</h4>
+	  <!--
+	    The limits below must match LicenseFeatures.java in jukeanator-engine.
+	    TODO: replace TODO-LITE, TODO-PRO and TODO-COMMERCIAL with the hosted_button_id values of the
+	    new PayPal buttons (see docs/license/paypal-buttons.md).
+	  -->
 	  <table class="table-bordered table-striped table-condensed cf">
 		  <thead class="cf">
 			  <tr>
-				  <th>&nbsp;<br/>&nbsp;<br/>License Type</th>			  	
+				  <th>&nbsp;<br/>&nbsp;<br/>License Type</th>
 				  <th>License Term</th>
-				  <th>CD Capacity</th>
+				  <th>Album Capacity</th>
 				  <th>Song Capacity</th>
 				  <th># Song Plays</th>
 				  <th>Queue Capacity</th>
-				  <th>Priority Levels</th>
 				  <th>Web Interface</th>
 				  <th>Password Prot.</th>
 				  <th>Bill Acceptor</th>
+				  <th>CC Reader</th>
+				  <th>Cost</th>
 				  <th>&nbsp;<br/>&nbsp;<br/>&nbsp;<br/>&nbsp;<br/></th>
 			  </tr>
 		  </thead>
 			<tbody>
 				<tr>
-					<td colspan="11" style="background-color:#E8E8E8;"><b>Home / Personal Use (non-commercial)</b></td>
+					<td colspan="12" style="background-color:#E8E8E8;"><b>Home / Personal Use (non-commercial)</b></td>
 				</tr>
 				<tr>
-					<td><font color="#000000">&nbsp;<br/>&nbsp;<br/><b>Trial</b></font></td>
-					<td><font color="#800000"><b>Perpetual</b></font></td>
-					<td><font color="#800000"><b>50 CDs</b></font></td>			
-					<td><font color="#800000"><b>650 songs</b></font></td>
-					<td><font color="#800000"><b>50 songs</b></font></td>
-					<td><font color="#800000"><b>15 songs</b></font></td>
-					<td><font color="#800000"><b>2 levels</b></font></td>
+					<td><font color="#000000">&nbsp;<br/>&nbsp;<br/><b>Free/Trial</b></font></td>
+					<td><font color="#008000"><b>Perpetual</b></font></td>
+					<td><font color="#800000"><b>500 albums</b></font></td>
+					<td><font color="#800000"><b>5,000 songs</b></font></td>
+					<td><font color="#800000"><b>200 per run</b></font></td>
+					<td><font color="#800000"><b>200 songs</b></font></td>
 					<td><font color="#800000"><b>No</b></font></td>
 					<td><font color="#800000"><b>No</b></font></td>
 					<td><font color="#800000"><b>No</b></font></td>
+					<td><font color="#800000"><b>No</b></font></td>
+					<td><font color="#000000"><b>Free</b></font></td>
 					<td>
-						&nbsp;
+						&nbsp;<br/>&nbsp;<br/>
+						<font color="#101010" size="-1"><a href="#download-note">Download</a></font>
 					</td>
-				</tr>				
+				</tr>
 				<tr>
 					<td><font color="#000000">&nbsp;<br/>&nbsp;<br/><b>Lite</b></font></td>
 					<td><font color="#008000"><b>Perpetual</b></font></td>
-					<td><font color="#008000"><b>No Limit</b></font></td>			
 					<td><font color="#008000"><b>No Limit</b></font></td>
 					<td><font color="#008000"><b>No Limit</b></font></td>
-					<td><font color="#800000"><b>100 songs</b></font></td>
-					<td><font color="#800000"><b>2 levels</b></font></td>
+					<td><font color="#008000"><b>No Limit</b></font></td>
+					<td><font color="#800000"><b>2,000 songs</b></font></td>
 					<td><font color="#800000"><b>No</b></font></td>
 					<td><font color="#800000"><b>No</b></font></td>
 					<td><font color="#800000"><b>No</b></font></td>
+					<td><font color="#800000"><b>No</b></font></td>
+					<td><font color="#000000"><b>$19.95</b></font></td>
 					<td>
 						&nbsp;<br/>&nbsp;<br/>
 						<form action="https://www.paypal.com/cgi-bin/webscr" method="post">
 							<font color="#101010" size="-2">
 							<input type="hidden" name="cmd" value="_s-xclick">
-							<input type="hidden" name="hosted_button_id" value="YF4RLCXEXNV88">
-							<input type="image" src="https://www.paypal.com/en_US/i/btn/btn_buynowCC_LG.gif" width="129" height="36" name="submit" alt="PayPal - The safer, easier way to pay online!">
-							<img alt="" border="0" src="https://www.paypal.com/en_US/i/scr/pixel.gif" width="1" height="1">
+							<input type="hidden" name="hosted_button_id" value="TODO-LITE">
+							<input type="image" src="https://www.paypalobjects.com/en_US/i/btn/btn_buynowCC_LG.gif" width="129" height="36" name="submit" alt="PayPal - The safer, easier way to pay online!">
+							<img alt="" border="0" src="https://www.paypalobjects.com/en_US/i/scr/pixel.gif" width="1" height="1">
 							</font>
 						</form>
 					</td>
@@ -127,7 +136,6 @@
 				<tr>
 					<td><font color="#000000">&nbsp;<br/>&nbsp;<br/><b>Professional</b></font></td>
 					<td><font color="#008000"><b>Perpetual</b></font></td>
-					<td><font color="#008000"><b>No Limit</b></font></td>			
 					<td><font color="#008000"><b>No Limit</b></font></td>
 					<td><font color="#008000"><b>No Limit</b></font></td>
 					<td><font color="#008000"><b>No Limit</b></font></td>
@@ -135,48 +143,26 @@
 					<td><font color="#008000"><b>Yes</b></font></td>
 					<td><font color="#800000"><b>No</b></font></td>
 					<td><font color="#800000"><b>No</b></font></td>
+					<td><font color="#800000"><b>No</b></font></td>
+					<td><font color="#000000"><b>$49.95</b></font></td>
 					<td>
 						&nbsp;<br/>&nbsp;<br/>
 						<form action="https://www.paypal.com/cgi-bin/webscr" method="post">
 							<font color="#101010" size="-2">
 							<input type="hidden" name="cmd" value="_s-xclick">
-							<input type="hidden" name="hosted_button_id" value="YL8PFCGZK9E2W">
-							<input type="image" src="https://www.paypal.com/en_US/i/btn/btn_buynowCC_LG.gif" width="129" height="36" name="submit" alt="PayPal - The safer, easier way to pay online!">
-							<img alt="" border="0" src="https://www.paypal.com/en_US/i/scr/pixel.gif" width="1" height="1">
+							<input type="hidden" name="hosted_button_id" value="TODO-PRO">
+							<input type="image" src="https://www.paypalobjects.com/en_US/i/btn/btn_buynowCC_LG.gif" width="129" height="36" name="submit" alt="PayPal - The safer, easier way to pay online!">
+							<img alt="" border="0" src="https://www.paypalobjects.com/en_US/i/scr/pixel.gif" width="1" height="1">
 							</font>
 						</form>
 					</td>
 				</tr>
 				<tr>
-					<td colspan="11" style="background-color:#E8E8E8;"><b>Commercial Use (bars, venues, businesses)</b> <font size="-1">- the purchaser is solely responsible for public performance licenses; see the Licensing Notice below.</font></td>
+					<td colspan="12" style="background-color:#E8E8E8;"><b>Commercial Use (bars, venues, businesses)</b> <font size="-1">- the purchaser is solely responsible for public performance licenses; see the Licensing Notice below.</font></td>
 				</tr>
 				<tr>
-					<td><font color="#000000"><b>&nbsp;<br/>&nbsp;<br/>Commercial</b></font></td>
-					<td><font color="#008000"><b>Perpetual</b></font></td>
-					<td><font color="#008000"><b>No Limit</b></font></td>			
-					<td><font color="#008000"><b>No Limit</b></font></td>
-					<td><font color="#008000"><b>No Limit</b></font></td>
-					<td><font color="#008000"><b>No Limit</b></font></td>
-					<td><font color="#008000"><b>No Limit</b></font></td>
-					<td><font color="#008000"><b>Yes</b></font></td>
-					<td><font color="#008000"><b>Yes</b></font></td>
-					<td><font color="#008000"><b>Yes</b></font></td>
-					<td>
-						&nbsp;<br/>
-						<form action="https://www.paypal.com/cgi-bin/webscr" method="post">
-							<font color="#000000" size="-2">
-							<input type="hidden" name="cmd" value="_s-xclick">
-							<input type="hidden" name="hosted_button_id" value="SCVM9JKBEJXLG">
-							<input type="image" src="https://www.paypal.com/en_US/i/btn/btn_buynowCC_LG.gif" width="129" height="36" name="submit" alt="PayPal - The safer, easier way to pay online!">
-							<img alt="" border="0" src="https://www.paypal.com/en_US/i/scr/pixel.gif" width="1" height="1">
-							</font>
-						</form>
-					</td>
-				</tr>
-				<tr>
-					<td><font color="#000000"><b>Commercial<br/>Subscription</b></font></td>
+					<td><font color="#000000">&nbsp;<br/>&nbsp;<br/><b>Commercial</b></font></td>
 					<td><font color="#008000"><b>Yearly Subscription</b></font></td>
-					<td><font color="#008000"><b>No Limit</b></font></td>			
 					<td><font color="#008000"><b>No Limit</b></font></td>
 					<td><font color="#008000"><b>No Limit</b></font></td>
 					<td><font color="#008000"><b>No Limit</b></font></td>
@@ -184,32 +170,33 @@
 					<td><font color="#008000"><b>Yes</b></font></td>
 					<td><font color="#008000"><b>Yes</b></font></td>
 					<td><font color="#008000"><b>Yes</b></font></td>
+					<td><font color="#008000"><b>Yes</b></font></td>
+					<td><font color="#000000"><b>$199.95<br/>per year</b></font></td>
 					<td>
-						<p>&nbsp;</p>
+						&nbsp;<br/>&nbsp;<br/>
 						<form action="https://www.paypal.com/cgi-bin/webscr" method="post">
 							<font color="#000000" size="-2">
 							<input type="hidden" name="cmd" value="_s-xclick">
-							<input type="hidden" name="hosted_button_id" value="A3P94QHHRAXTJ">
-							<input type="image" src="https://www.paypalobjects.com/WEBSCR-640-20110429-1/en_US/i/btn/btn_buynowCC_LG.gif" width="129" height="36" name="submit" alt="PayPal - The safer, easier way to pay online!">
-							<img alt="" border="0" src="https://www.paypalobjects.com/WEBSCR-640-20110429-1/en_US/i/scr/pixel.gif" width="1" height="1">
+							<input type="hidden" name="hosted_button_id" value="TODO-COMMERCIAL">
+							<input type="image" src="https://www.paypalobjects.com/en_US/i/btn/btn_subscribeCC_LG.gif" width="122" height="47" name="submit" alt="PayPal - The safer, easier way to pay online!">
+							<img alt="" border="0" src="https://www.paypalobjects.com/en_US/i/scr/pixel.gif" width="1" height="1">
 							</font>
 						</form>
-						
 					</td>
 				</tr>
 			</tbody>
 	  </table>
 	  <div id="licensing-notice" style="margin: 16px 0; padding: 12px 16px; border: 2px solid #800000; background-color: #FFF8F0;">
 	    <h5 style="margin-top: 0;">Licensing Notice - please read before purchasing</h5>
-	    <p><b>Non-Commercial Licenses (Trial, Lite, Professional)</b><br>
+	    <p><b>Non-Commercial Licenses (Free/Trial, Lite, Professional)</b><br>
 	    These licenses are for private, personal, non-commercial use only, such as in your home or game room, where music is not
 	    performed publicly. Public performance licensing does not apply to this use. You remain responsible for lawfully obtaining
 	    all music you play with the software.</p>
-	    <p><b>Commercial and Commercial Subscription Licenses</b><br>
+	    <p><b>Commercial Licenses</b><br>
 	    Digital Jukebox Technologies, LLC (&quot;DJT&quot;) licenses the JukeANator software only. DJT does not provide, sell, grant,
-	    sublicense or broker any music, sound recordings or public performance rights, and the purchase of a Commercial or Commercial
-	    Subscription license does not include any such rights.</p>
-	    <p>By purchasing a Commercial or Commercial Subscription license, the purchaser (the &quot;Licensee&quot;) acknowledges and agrees that:</p>
+	    sublicense or broker any music, sound recordings or public performance rights, and the purchase of a Commercial
+	    license does not include any such rights.</p>
+	    <p>By purchasing a Commercial license, the purchaser (the &quot;Licensee&quot;) acknowledges and agrees that:</p>
 	    <ol>
 	      <li>The Licensee is solely responsible for obtaining, directly from the applicable performing rights organizations and any
 	      other rights holders, and for keeping current and paying for, all public performance licenses required in each location where
@@ -223,10 +210,10 @@
 	    <p style="margin-bottom: 0;">Use of the software is also governed by the <a href="/license_agreement.html">JukeANator License Agreement</a>,
 	    which must be accepted when the software is first started.</p>
 	  </div>
-	  <b>NOTE:</b>
+	  <b id="download-note">NOTE:</b>
 	  <br>
 	  <font color="#101010" size="-2">
-	  To install standalone JukeANator in demo/trial mode, download <a href="temp/kiosk.zip">kiosk.zip</a>,
+	  To install standalone JukeANator in Free/Trial mode, download <a href="temp/kiosk.zip">kiosk.zip</a>,
 	  unzip to C:\, then follow these <a href="temp/JukeANatorReadme.txt">setup instructions</a>.              
 	  </font>	        
 	</div>				    

@@ -49,6 +49,7 @@ public class ScanProgressMonitor {
   private final Consumer<Progress> listener;
   private volatile boolean stopRequested;
   private volatile boolean cancelRequested;
+  private volatile String licenseLimitNotice;
 
   /** A monitor nobody listens to or stops -- used by the plain scan entry points. */
   public ScanProgressMonitor() {
@@ -90,6 +91,17 @@ public class ScanProgressMonitor {
 
   public void report(Progress progress) {
     this.listener.accept(progress);
+  }
+
+  /**
+   * Operator message set when the license capacity cut the scanned library short, or null.
+   */
+  public String getLicenseLimitNotice() {
+    return this.licenseLimitNotice;
+  }
+
+  public void setLicenseLimitNotice(String licenseLimitNotice) {
+    this.licenseLimitNotice = licenseLimitNotice;
   }
 
   @Override

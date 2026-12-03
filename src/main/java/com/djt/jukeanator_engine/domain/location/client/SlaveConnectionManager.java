@@ -10,8 +10,10 @@ import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicReference;
+import java.util.function.Supplier;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.context.event.EventListener;
 import org.springframework.http.MediaType;
 import org.springframework.messaging.converter.JacksonJsonMessageConverter;
@@ -42,6 +44,9 @@ import com.djt.jukeanator_engine.domain.location.dto.LocationPricingConfigDto;
 import com.djt.jukeanator_engine.domain.user.config.AddFundsProperties;
 import com.djt.jukeanator_engine.domain.location.event.OwnLocationInfoUpdatedEvent;
 import com.djt.jukeanator_engine.domain.location.model.LocationEntity;
+import com.djt.jukeanator_engine.domain.license.model.LicenseFeatures;
+import com.djt.jukeanator_engine.domain.license.service.LicenseFeaturesLookup;
+import com.djt.jukeanator_engine.domain.license.service.LicenseService;
 import com.djt.jukeanator_engine.domain.location.service.LocationService;
 import com.djt.jukeanator_engine.domain.songlibrary.service.SongLibraryService;
 import com.djt.jukeanator_engine.domain.songplayer.event.AllSongsDonePlayingEvent;
@@ -128,6 +133,8 @@ public class SlaveConnectionManager {
   private final AtomicBoolean connecting = new AtomicBoolean(false);
   // See logConnectionProblem().
   private final AtomicBoolean connectionProblemLogged = new AtomicBoolean(false);
+  private final AtomicBoolean webInterfaceRefusalLogged = new AtomicBoolean(false);
+  private volatile Supplier<LicenseFeatures> licenseFeatures = () -> LicenseFeatures.UNLIMITED;
 
   public SlaveConnectionManager(AppProperties appProperties, SongQueueService songQueueService,
       SongPlayerService songPlayerService, SongLibraryService songLibraryService,
@@ -175,8 +182,10 @@ public class SlaveConnectionManager {
     taskScheduler.initialize();
     this.stompClient.setTaskScheduler(taskScheduler);
 
-    reconnectExecutor.scheduleWithFixedDelay(this::maintainConnection, 0,
-        RECONNECT_CHECK_INTERVAL_SECONDS, TimeUnit.SECONDS);
+    // First check after one interval rather than at once: the license service is injected after
+    // construction and the startup license check needs a moment (see webInterfaceLicensed()).
+    reconnectExecutor.scheduleWithFixedDelay(this::maintainConnection,
+        RECONNECT_CHECK_INTERVAL_SECONDS, RECONNECT_CHECK_INTERVAL_SECONDS, TimeUnit.SECONDS);
   }
 
   @PreDestroy
@@ -189,9 +198,36 @@ public class SlaveConnectionManager {
     }
   }
 
+  /**
+   * Slave mode carries the Web/Mobile interface, so it needs a license that includes it
+   * (Professional or Commercial). Read on every connection check, so a new license applies at once.
+   */
+  @org.springframework.beans.factory.annotation.Autowired
+  public void setLicenseService(ObjectProvider<LicenseService> licenseService) {
+    this.licenseFeatures = new LicenseFeaturesLookup(licenseService);
+  }
+
+  private boolean webInterfaceLicensed() {
+    LicenseFeatures features = licenseFeatures.get();
+    boolean licensed = features == null || features.webInterface();
+    if (!licensed && webInterfaceRefusalLogged.compareAndSet(false, true)) {
+      log.warn("Not connecting to master: the web interface (slave mode) requires a Professional "
+          + "or Commercial license. The jukebox keeps working on its own.");
+    } else if (licensed) {
+      webInterfaceRefusalLogged.set(false);
+    }
+    return licensed;
+  }
+
   private void maintainConnection() {
 
     StompSession session = currentSession.get();
+    if (!webInterfaceLicensed()) {
+      if (session != null && session.isConnected()) {
+        session.disconnect();
+      }
+      return;
+    }
     if (session != null && session.isConnected()) {
       return;
     }

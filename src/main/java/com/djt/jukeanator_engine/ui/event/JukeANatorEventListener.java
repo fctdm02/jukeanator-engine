@@ -4,6 +4,8 @@ import java.util.concurrent.atomic.AtomicInteger;
 
 import org.springframework.context.event.EventListener;
 import org.springframework.stereotype.Component;
+import com.djt.jukeanator_engine.domain.license.event.LicenseStatusChangedEvent;
+import com.djt.jukeanator_engine.domain.license.event.PlayLimitReachedEvent;
 import com.djt.jukeanator_engine.domain.songlibrary.event.AlbumMetadataChangedEvent;
 import com.djt.jukeanator_engine.domain.songlibrary.event.ScanFileSystemForSongsEvent;
 import com.djt.jukeanator_engine.domain.songlibrary.event.SongStatisticsChangedEvent;
@@ -74,6 +76,25 @@ public class JukeANatorEventListener {
     if (frame == null) return;
 
     frame.setNowPlaying(event.songQueueEntry().song());
+  }
+
+  /** Registering, expiring or demoting a license switches between commercial and free play. */
+  @EventListener
+  public void handleLicenseStatusChangedEvent(LicenseStatusChangedEvent event) {
+
+    if (frame == null) return;
+
+    frame.applyLicenseMode();
+  }
+
+  /** The Free/Trial play limit for this run was reached: tell the operator and exit. */
+  @EventListener
+  public void handlePlayLimitReachedEvent(PlayLimitReachedEvent event) {
+
+    // Without a jukebox UI (tests, master) there is nothing to close; TrialPlayLimiter logged it.
+    if (frame == null) return;
+
+    frame.showPlayLimitReachedAndExit(event.maxPlaysPerRun());
   }
 
   @EventListener

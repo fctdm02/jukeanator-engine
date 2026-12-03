@@ -18,6 +18,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
+import java.util.function.Supplier;
 import java.util.stream.Collectors;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -63,6 +64,7 @@ import com.djt.jukeanator_engine.domain.songlibrary.model.SongFileEntity;
 import com.djt.jukeanator_engine.domain.songlibrary.repository.SongLibraryObjectPersistor;
 import com.djt.jukeanator_engine.domain.songlibrary.repository.SongLibraryRepository;
 import com.djt.jukeanator_engine.domain.songlibrary.repository.SongLibraryRepositoryFileSystemImpl;
+import com.djt.jukeanator_engine.domain.license.model.LicenseFeatures;
 import com.djt.jukeanator_engine.domain.songlibrary.service.utils.AdminPasswordAuthenticator;
 import com.djt.jukeanator_engine.domain.songlibrary.service.utils.SongLibraryStructuralComparator;
 import com.djt.jukeanator_engine.domain.songlibrary.service.utils.SongScanner;
@@ -90,6 +92,8 @@ public class SongLibraryServiceImpl
   private volatile Integer searchResultPageSize;
   private final boolean isMaster;
   private final boolean jpaRepositoryType;
+  private volatile Supplier<LicenseFeatures> licenseFeaturesSupplier =
+      () -> LicenseFeatures.UNLIMITED;
 
   // This instance's own initial guess at its locationId (app.location-id) -- passed to
   // LocationService.getOrCreateOwnLocation() the first time this instance ever boots, so a slave's
@@ -1059,6 +1063,8 @@ public class SongLibraryServiceImpl
 
       // Last chance to cancel: from here on the scanned library replaces the current one.
       monitor.throwIfCancelled();
+      applyLicenseCapacity(scannedRoot, monitor);
+
       // (getAlbums()/getSongs() aren't populated until initialize(), hence getAllAlbums().)
       List<AlbumFolderEntity> scannedAlbums = scannedRoot.getAllAlbums();
       int scannedSongCount =
@@ -1119,6 +1125,35 @@ public class SongLibraryServiceImpl
           "Could not scan file system for songs in: " + scanPath
               + " with acceptedSongFileExtensions: " + songScanner.getAcceptedSongFileExtensions(),
           e);
+    }
+  }
+
+  /**
+   * Sets where the license features come from (standalone and slave modes only). Left unset, as on
+   * master and in plain unit tests, no capacity limit applies.
+   */
+  public void setLicenseFeaturesSupplier(Supplier<LicenseFeatures> licenseFeaturesSupplier) {
+    this.licenseFeaturesSupplier =
+        licenseFeaturesSupplier != null ? licenseFeaturesSupplier : () -> LicenseFeatures.UNLIMITED;
+  }
+
+  /** Trims a scanned tree to the license's album and song capacity, telling the operator if so. */
+  private void applyLicenseCapacity(RootFolderEntity scannedRoot, ScanProgressMonitor monitor) {
+
+    LicenseFeatures features = this.licenseFeaturesSupplier.get();
+    if (features == null || (features.maxAlbums() == null && features.maxSongs() == null)) {
+      return;
+    }
+
+    int albumsFound = scannedRoot.getAllAlbums().size();
+    int removed = scannedRoot.truncateToCapacity(features.maxAlbums(), features.maxSongs());
+    if (removed > 0) {
+      String notice = String.format(
+          "The Free/Trial license imports at most %,d albums and %,d songs: %,d of the %,d albums "
+              + "found were imported. Purchase a license at jukeanator.com to load the full library.",
+          features.maxAlbums(), features.maxSongs(), albumsFound - removed, albumsFound);
+      log.warn(notice);
+      monitor.setLicenseLimitNotice(notice);
     }
   }
 

@@ -4,6 +4,7 @@ import java.util.List;
 import java.util.Optional;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -19,6 +20,8 @@ import org.springframework.web.cors.CorsConfiguration;
 import org.springframework.web.cors.CorsConfigurationSource;
 import org.springframework.web.cors.UrlBasedCorsConfigurationSource;
 import com.djt.jukeanator_engine.domain.common.security.JwtAuthenticationFilter;
+import com.djt.jukeanator_engine.domain.license.service.LicenseFeaturesLookup;
+import com.djt.jukeanator_engine.domain.license.service.LicenseService;
 import com.djt.jukeanator_engine.domain.location.security.LocationApiKeyAuthenticationFilter;
 
 @Configuration
@@ -33,10 +36,17 @@ public class SecurityConfig {
   // construct this bean, so this is empty and the sync routes below simply never see traffic.
   private final Optional<LocationApiKeyAuthenticationFilter> locationApiKeyFilter;
 
+  // Refuses the web interface when the license does not include it (Free/Trial, Lite). Master has
+  // no LicenseService, so there every request passes.
+  private final LicenseWebAccessFilter licenseWebAccessFilter;
+
   public SecurityConfig(JwtAuthenticationFilter jwtFilter,
-      Optional<LocationApiKeyAuthenticationFilter> locationApiKeyFilter) {
+      Optional<LocationApiKeyAuthenticationFilter> locationApiKeyFilter,
+      ObjectProvider<LicenseService> licenseService) {
     this.jwtFilter = jwtFilter;
     this.locationApiKeyFilter = locationApiKeyFilter;
+    this.licenseWebAccessFilter =
+        new LicenseWebAccessFilter(new LicenseFeaturesLookup(licenseService));
   }
 
   @Bean
@@ -190,7 +200,8 @@ public class SecurityConfig {
 
             // ── Catch-all: anything not listed above requires authentication ──
             .anyRequest().authenticated())
-        .addFilterBefore(jwtFilter, UsernamePasswordAuthenticationFilter.class);
+        .addFilterBefore(jwtFilter, UsernamePasswordAuthenticationFilter.class)
+        .addFilterBefore(licenseWebAccessFilter, JwtAuthenticationFilter.class);
 
     locationApiKeyFilter.ifPresent(
         filter -> http.addFilterAfter(filter, JwtAuthenticationFilter.class));

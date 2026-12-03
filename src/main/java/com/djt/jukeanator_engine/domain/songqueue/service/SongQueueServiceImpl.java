@@ -15,6 +15,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
+import java.util.function.Supplier;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.context.ApplicationEventPublisher;
@@ -55,6 +56,8 @@ import com.djt.jukeanator_engine.domain.songqueue.event.MultipleSongsAddedToQueu
 import com.djt.jukeanator_engine.domain.songqueue.event.SongAddedToQueueEvent;
 import com.djt.jukeanator_engine.domain.songqueue.event.SongQueueChangedEvent;
 import com.djt.jukeanator_engine.domain.songqueue.event.SongQueueEmptyEvent;
+import com.djt.jukeanator_engine.domain.license.model.LicenseFeatures;
+import com.djt.jukeanator_engine.domain.songqueue.exception.QueueFullException;
 import com.djt.jukeanator_engine.domain.songqueue.exception.SongNotEligibleException;
 import com.djt.jukeanator_engine.domain.songqueue.exception.SongQueueServiceException;
 import com.djt.jukeanator_engine.domain.songqueue.mapper.SongQueueMapper;
@@ -88,6 +91,8 @@ public class SongQueueServiceImpl
   private static final int CREED_MAX_CONSECUTIVE_PLAYS_DIVISOR = 2;
 
   private final ApplicationEventPublisher eventPublisher;
+  private volatile Supplier<LicenseFeatures> licenseFeaturesSupplier =
+      () -> LicenseFeatures.UNLIMITED;
   private final SongLibraryService songLibraryService;
   private final BackgroundMusicService backgroundMusicService;
   private final SongQueueRepository songQueueRepository;
@@ -509,6 +514,11 @@ public class SongQueueServiceImpl
 
       Instant now = Instant.now();
 
+      String queueFullReason = queueFullReason();
+      if (queueFullReason != null) {
+        return queueFullReason;
+      }
+
       AlbumFolderEntity album = songLibraryRoot.getAlbumById(albumId);
       if (album == null) {
         return "the song cannot be found";
@@ -864,6 +874,13 @@ public class SongQueueServiceImpl
     synchronized (this) {
       for (SongIdentifier songIdentifier : addMultipleSongsToQueueRequest.songIdentifiers()) {
         if (maxSongs != null && queueEntries.size() >= maxSongs) {
+          break;
+        }
+        // License queue capacity: keep what fit and report the partial add.
+        if (queueFullReason() != null) {
+          log.info("addMultipleSongsToQueue: {} -- added {} of {} songs for {}", queueFullReason(),
+              queueEntries.size(), addMultipleSongsToQueueRequest.songIdentifiers().size(),
+              username);
           break;
         }
         Integer albumId = songIdentifier.getAlbumId();
@@ -1231,8 +1248,36 @@ public class SongQueueServiceImpl
     return Integer.valueOf(songQueueRoot.getSongs().size());
   }
 
+  /**
+   * Sets where the license features come from (standalone and slave modes only). Left unset, as on
+   * master and in plain unit tests, the queue has no license capacity.
+   */
+  public void setLicenseFeaturesSupplier(Supplier<LicenseFeatures> licenseFeaturesSupplier) {
+    this.licenseFeaturesSupplier =
+        licenseFeaturesSupplier != null ? licenseFeaturesSupplier : () -> LicenseFeatures.UNLIMITED;
+  }
+
+  /**
+   * The reason a song cannot be queued because the queue is at the license capacity, or null when
+   * there is room. Caller must hold {@code this}.
+   */
+  private String queueFullReason() {
+    LicenseFeatures features = this.licenseFeaturesSupplier.get();
+    Integer maxQueueSize = features != null ? features.maxQueueSize() : null;
+    if (maxQueueSize != null && songQueueRoot.getSongs().size() >= maxQueueSize) {
+      return String.format("the queue is full (the license allows at most %,d songs)",
+          maxQueueSize);
+    }
+    return null;
+  }
+
   private SongQueueEntryDto addSongToQueue(String username, Integer albumId, Integer songId,
       Integer priority) {
+
+    String queueFullReason = queueFullReason();
+    if (queueFullReason != null) {
+      throw new QueueFullException("The song cannot be queued: " + queueFullReason + ".");
+    }
 
     try {
       AlbumFolderEntity album = songLibraryRoot.getAlbumById(albumId);

@@ -987,6 +987,13 @@ class JukeANatorUserInterfaceApplicationFunctionalTest extends AbstractServiceIn
     await(() -> isCardShowing(frame, UiComponentNames.REGISTRATION_IMPORT_BUTTON),
         "the registration card", SCAN_TIMEOUT_MS);
     assertTrue(licenseService.getStatus().isTrial(), "the test run should start unlicensed");
+
+    // Unlicensed (Free/Trial) is a free-play jukebox: no credits panel and an open ADMIN tab
+    await(() -> onEdt(frame::isFreePlayMode), "free-play mode while unlicensed");
+    assertFalse(onEdt(() -> SwingTestSupport.find(frame, UiComponentNames.FRAME_CREDITS_PANEL,
+        JPanel.class).orElseThrow().isVisible()), "the credits panel should be hidden in free play");
+    assertTrue(onEdt(() -> frame.isAdminTabSelectable()),
+        "the ADMIN tab should be selectable in free play");
     Path licenseFile = createCommercialLicenseFile();
 
     // Import File swaps the form for an embedded file chooser
@@ -1014,6 +1021,13 @@ class JukeANatorUserInterfaceApplicationFunctionalTest extends AbstractServiceIn
     acceptLicenseAgreement(frame);
     assertTrue(licenseService.isCommercialAgreementAccepted(),
         "the Commercial Use section should be accepted");
+
+    // Commercial license plus the Commercial Use acknowledgement: credits and a hidden ADMIN tab
+    await(() -> !onEdt(frame::isFreePlayMode), "commercial mode after the Commercial license");
+    assertTrue(onEdt(() -> SwingTestSupport.find(frame, UiComponentNames.FRAME_CREDITS_PANEL,
+        JPanel.class).orElseThrow().isVisible()), "the credits panel should be shown in commercial mode");
+    assertFalse(onEdt(() -> frame.isAdminTabSelectable()),
+        "the ADMIN tab should be hidden behind the login in commercial mode");
 
     // A licensed instance then asks for the customer and location names it does not have yet
     answerLicenseDetailPrompt(frame, "Customer Name", LICENSE_CUSTOMER_NAME);
