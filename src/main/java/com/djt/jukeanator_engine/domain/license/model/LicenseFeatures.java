@@ -10,8 +10,9 @@ import com.djt.jukeanator_engine.domain.license.legacy.LicenseTier;
  * {@link LicenseTier#NC} is Professional, and {@link LicenseTier#C} (perpetual, not advertised),
  * {@link LicenseTier#CD} and {@link LicenseTier#CR} (yearly subscription) are Commercial.
  *
- * <p>Limits are applied to the <em>effective</em> tier, so an expired subscription or a revoked key
- * falls back to Free/Trial.
+ * <p>Limits are applied to the <em>effective</em> tier: a subscription without a valid
+ * {@code ExtendCode.CTL} falls back to Professional, a revoked key falls back to Free/Trial, and
+ * the {@code license.demote-to-*} testing flags can lower it further.
  *
  * @param maxAlbums most albums a library scan imports, or null for no limit
  * @param maxSongs most songs a library scan imports, or null for no limit

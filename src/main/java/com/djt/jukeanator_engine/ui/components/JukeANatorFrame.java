@@ -126,6 +126,10 @@ public class JukeANatorFrame extends JFrame {
   // ADMIN TAB
   private int preAdminTabIndex = 1; // Tracks the tab to return to when exiting Admin
   private AdminPanel adminPanel;
+  // True while Admin is open through the login card, the Escape bypass or the first-time library
+  // scan -- not merely through the open free-play tab -- so a switch to commercial mode leaves it
+  // open (e.g. a first-time scan still running or showing its result). Cleared on leaving Admin.
+  private boolean adminVisitAuthorized;
 
   // LICENSE MODE -- free play (non-commercial tiers): no credits panel, a visible ADMIN tab with no
   // login, and plays that cost nothing. Commercial mode keeps credits and the hidden, password-
@@ -584,7 +588,7 @@ public class JukeANatorFrame extends JFrame {
         // Save the current tab index before jumping to AdminPanel (index 6)
         preAdminTabIndex = contentPanelTabs.getSelectedIndex();
 
-        contentPanelTabs.setSelectedIndex(6);
+        openAuthorizedAdminVisit();
       }
     });
 
@@ -1180,6 +1184,10 @@ public class JukeANatorFrame extends JFrame {
     // of trigger.
     tabs.addChangeListener(e -> {
       int index = tabs.getSelectedIndex();
+
+      if (index != 6) {
+        adminVisitAuthorized = false;
+      }
 
       updatePointerForTab(index);
 
@@ -2246,8 +2254,10 @@ public class JukeANatorFrame extends JFrame {
         contentPanelTabs.setTabComponentAt(6,
             new JukeboxTabComponent("ADMIN", "⚙", ColorTheme.get().accentViolet));
       } else {
-        // Leaving free play: the Admin screen is password protected again.
-        if (contentPanelTabs.getSelectedIndex() == 6) {
+        // Leaving free play: the Admin screen is password protected again. An Admin visit that did
+        // not rely on free play (login, Escape bypass, first-time scan) stays open until the
+        // operator leaves it.
+        if (contentPanelTabs.getSelectedIndex() == 6 && !adminVisitAuthorized) {
           contentPanelTabs.setSelectedIndex(TAB_INDEX_HOME);
         }
         contentPanelTabs.setEnabledAt(6, false);
@@ -2509,7 +2519,7 @@ public class JukeANatorFrame extends JFrame {
 
           // Switch to the Admin panel without making the tab visible or enabled —
           // the tab header stays permanently hidden so it cannot be clicked directly.
-          contentPanelTabs.setSelectedIndex(6);
+          openAuthorizedAdminVisit();
         }), /* onDismiss */ this::hideOverlay);
 
     loginToAdminPanelCard.setOpaque(false);
@@ -2556,8 +2566,17 @@ public class JukeANatorFrame extends JFrame {
   public void promptForInitialLibraryScan() {
 
     preAdminTabIndex = contentPanelTabs.getSelectedIndex();
-    contentPanelTabs.setSelectedIndex(6);
+    openAuthorizedAdminVisit();
     adminPanel.showScanFileSystemDialog(true);
+  }
+
+  /**
+   * Selects the Admin panel for a visit that does not depend on free play (login, Escape bypass,
+   * first-time scan), so {@link #applyLicenseMode()} leaves it open when commercial mode starts.
+   */
+  private void openAuthorizedAdminVisit() {
+    contentPanelTabs.setSelectedIndex(6);
+    adminVisitAuthorized = true;
   }
 
   /**
@@ -2568,7 +2587,7 @@ public class JukeANatorFrame extends JFrame {
   public void startInitialLibraryScan(String scanPath) {
 
     preAdminTabIndex = contentPanelTabs.getSelectedIndex();
-    contentPanelTabs.setSelectedIndex(6);
+    openAuthorizedAdminVisit();
     adminPanel.startScan(scanPath, true);
   }
 

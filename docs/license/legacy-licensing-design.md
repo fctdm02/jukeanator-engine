@@ -11,7 +11,7 @@ file (`ExtendCode.CTL`), no matter how dated or insecure the scheme is. Two piec
 
 1. **Client (standalone and slave modes):** startup license check, automatic provisioning,
    manual provisioning (registration screen), subscription validation, and falling back to
-   non-commercial operation when the subscription lapses.
+   Professional (non-commercial) operation when the subscription lapses.
 2. **Server (master mode):** replace the legacy JSP website `jukeanator.com` with jukeanator-engine
    deployed as a ROOT WAR on Tomcat at www.jukeanator.com, transparent to MP3Jukeboxx installs in
    the field, and also serving new engine instances.
@@ -47,6 +47,26 @@ Legacy sources analyzed:
     mode also requires acceptance of the Commercial Use section of the license agreement.
   - "No web interface" blocks the kiosk's `/app` UI, the patron REST API and WebSocket, and
     connecting to master as a slave. Priority levels are not a license feature.
+- **Effective tier:** The licensed tier is the one the `JukeANator.CTL` matched; the effective tier
+  is what the instance runs as. The licensed tier never changes at runtime, so a perpetual (C)
+  customer stays perpetual and a subscription (CD/CR) customer stays subscription.
+  - A subscription (CD/CR) without a valid `ExtendCode.CTL` (missing, expired, no hours left, or
+    for another machine or email) runs as Professional. A valid extend code restores Commercial.
+    Commercial perpetual (C) needs no extend code.
+  - A revoked key runs as Free/Trial.
+  - Order, lowest to highest: Free/Trial, Lite, Professional, Commercial (perpetual or
+    subscription; the same features while the subscription is valid).
+- **Testing other tiers:** `license.demote-to-trial`, `license.demote-to-lite` and
+  `license.demote-to-professional` (all `false` by default) run the instance as a lower tier, so
+  every tier's limits and UI can be tested with one Commercial key.
+  - They only lower the effective tier, never raise it: `demote-to-professional` on a Lite key
+    still runs as Lite.
+  - When more than one is `true`, the lowest tier wins.
+  - The licensed tier is unchanged, so the server still sees the real license type.
+  - While one is in effect the log shows `License demoted for testing (license.demote-to-*)`.
+  - They replace `license.demote-to-non-commercial`. The legacy `DemoteToNonCommercial` property
+    is migrated to `demote-to-professional`.
+  - Code: `LicenseServiceImpl.applyDemotion`, `LicenseTier.isAbove`.
 - **Terminology:** Legacy "ASCAP mode" is called **Subscription mode** everywhere. The business no
   longer deals with ASCAP/BMI/SESAC performance licensing. Only the frozen wire command
   `command=ascap` keeps the old name.
@@ -144,6 +164,8 @@ matches whichever source the legacy install used. The registry GUID is read with
   - **003:** server reply does not cover the current quarter -> expired
   - **005:** file missing or unreadable -> expired
   - **006 / 007:** offline fallback, warning / expired -> as 555/888 and 444/999
+- "Expired" and "commercial disabled" mean the instance runs as Professional until a valid extend
+  code is in place (see "Effective tier" above).
 
 - Code: `ExtendCode`, `LegacyCtlFiles.readExtendCode` / `writeExtendCode`,
   `SubscriptionQuarter`, `LicenseServiceImpl.evaluateExtendCode`.

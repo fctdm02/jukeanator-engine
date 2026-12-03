@@ -147,3 +147,12 @@ Instances check their license at startup and then in the background (see the `li
 same places the legacy application used, so existing customers' files keep working. The license
 server is always the master instance, at `app.master-instance-url` (there is no separate license
 server setting).
+
+A subscription instance (`R`/`A`) without a valid `ExtendCode.CTL` runs as Professional until the
+subscription is renewed; a commercial perpetual (`C`) instance needs no extend code.
+
+For testing, `license.demote-to-trial`, `license.demote-to-lite` and
+`license.demote-to-professional` run an instance as a lower tier than its key, so one Commercial
+key can exercise every tier. They never raise the tier, the lowest one set wins, and the license
+type reported to the server is unchanged. Leave all three `false` on customer machines. Details:
+[license/legacy-licensing-design.md](license/legacy-licensing-design.md).

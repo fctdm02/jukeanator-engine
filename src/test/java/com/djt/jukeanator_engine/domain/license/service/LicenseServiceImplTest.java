@@ -104,12 +104,56 @@ class LicenseServiceImplTest {
   }
 
   @Test
-  void demoteToNonCommercial_disablesCommercial() throws IOException {
+  void demoteToProfessional_disablesCommercial() throws IOException {
     writeKey(LicenseTier.C);
-    properties.setDemoteToNonCommercial(true);
+    properties.setDemoteToProfessional(true);
     LicenseStatus status = service.refreshLocal();
+    assertEquals(LicenseTier.C, status.licensedTier());
     assertEquals(LicenseTier.NC, status.effectiveTier());
     assertFalse(status.commercialEnabled());
+  }
+
+  @Test
+  void demoteToTrial_runsAsFreeTrial_keepsPerpetualLicense() throws IOException {
+    writeKey(LicenseTier.C);
+    properties.setDemoteToTrial(true);
+    LicenseStatus status = service.refreshLocal();
+    assertEquals(LicenseTier.C, status.licensedTier());
+    assertEquals(LicenseTier.D, status.effectiveTier());
+    assertEquals(LicenseFeatures.FREE_TRIAL, service.getFeatures());
+  }
+
+  @Test
+  void demoteToLite_runsAsLite_keepsSubscriptionLicense() throws IOException {
+    writeKey(LicenseTier.CD);
+    writeExtendCode(CURRENT.plus(2), 3000, SID, EMAIL);
+    properties.setDemoteToLite(true);
+    LicenseStatus status = service.refreshLocal();
+    assertEquals(LicenseTier.CD, status.licensedTier());
+    assertEquals(LicenseTier.L, status.effectiveTier());
+    assertEquals(LicenseFeatures.LITE, service.getFeatures());
+  }
+
+  @Test
+  void demote_neverPromotes() throws IOException {
+    properties.setDemoteToLite(true);
+    assertEquals(LicenseTier.D, service.refreshLocal().effectiveTier());
+
+    writeKey(LicenseTier.L);
+    properties.setDemoteToLite(false);
+    properties.setDemoteToProfessional(true);
+    assertEquals(LicenseTier.L, service.refreshLocal().effectiveTier());
+  }
+
+  @Test
+  void demote_severalFlags_lowestTierWins() throws IOException {
+    writeKey(LicenseTier.C);
+    properties.setDemoteToProfessional(true);
+    properties.setDemoteToLite(true);
+    assertEquals(LicenseTier.L, service.refreshLocal().effectiveTier());
+
+    properties.setDemoteToTrial(true);
+    assertEquals(LicenseTier.D, service.refreshLocal().effectiveTier());
   }
 
   @Test
@@ -122,7 +166,7 @@ class LicenseServiceImplTest {
     assertEquals(LicenseFeatures.LITE, service.getFeatures());
 
     writeKey(LicenseTier.C);
-    properties.setDemoteToNonCommercial(true);
+    properties.setDemoteToProfessional(true);
     service.refreshLocal();
     assertEquals(LicenseFeatures.PROFESSIONAL, service.getFeatures());
     assertFalse(service.isCommercialModeEnabled());
@@ -149,20 +193,24 @@ class LicenseServiceImplTest {
   }
 
   @Test
-  void subscription_withoutExtendCode_isNotCommercial() throws IOException {
+  void subscription_withoutExtendCode_runsAsProfessional() throws IOException {
     writeKey(LicenseTier.CD);
     LicenseStatus status = service.refreshLocal();
     assertFalse(status.commercialEnabled());
     assertEquals("005", status.messageCode());
+    assertEquals(LicenseTier.CD, status.licensedTier());
+    assertEquals(LicenseTier.NC, status.effectiveTier());
+    assertEquals(LicenseFeatures.PROFESSIONAL, service.getFeatures());
   }
 
   @Test
-  void subscription_expiredQuarter_isNotCommercial() throws IOException {
+  void subscription_expiredQuarter_runsAsProfessional() throws IOException {
     writeKey(LicenseTier.CR);
     writeExtendCode(CURRENT.plus(-1), 3000, SID, EMAIL);
     LicenseStatus status = service.refreshLocal();
     assertFalse(status.commercialEnabled());
     assertEquals("999", status.messageCode());
+    assertEquals(LicenseTier.NC, status.effectiveTier());
   }
 
   @Test

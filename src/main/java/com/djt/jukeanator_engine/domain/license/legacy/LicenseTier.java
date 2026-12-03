@@ -79,6 +79,15 @@ public enum LicenseTier {
   }
 
   /**
+   * True when this tier has more functionality than {@code other}. Lower wire codes mean more
+   * functionality: Free/Trial, then Lite, then Professional, then Commercial (perpetual or
+   * subscription).
+   */
+  public boolean isAbove(LicenseTier other) {
+    return wireCode < other.wireCode;
+  }
+
+  /**
    * Maps a database letter to a tier. Unknown letters map to {@link #L}, matching the legacy
    * server's {@code else} branch when it builds a license key.
    */

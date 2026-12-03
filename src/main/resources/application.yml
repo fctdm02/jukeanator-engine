@@ -178,7 +178,9 @@ license:   # legacy license key (JukeANator.CTL) and subscription (ExtendCode.CT
   auto-provision-passcode: ~
   heartbeat-interval: 6h   # how often to report in to the license server
   revalidation-hour: 6   # local hour of the daily subscription re-check
-  demote-to-non-commercial: false   # true = always run non-commercial (bill acceptor and card reader disabled)
+  demote-to-trial: false   # testing: run as Free/Trial; never raises the tier, licensed tier unchanged
+  demote-to-lite: false   # testing: run as Lite; never raises the tier, licensed tier unchanged
+  demote-to-professional: false   # testing: run as Professional (no bill acceptor or card reader); never raises the tier
   time-zone: ~   # zone for subscription quarter math; blank = system default
 
 license-server:   # master mode only: www.jukeanator.com license server and public website

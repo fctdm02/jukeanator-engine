@@ -523,7 +523,7 @@ public final class LegacyInstallMigrator {
     putNonBlank(license, "location-name", properties, "LocationName");
     putNonBlank(license, "auto-provision-email", properties, "AutoProvisionEmail");
     putNonBlank(license, "auto-provision-passcode", properties, "AutoProvisionPasscode");
-    putBoolean(license, "demote-to-non-commercial", properties, "DemoteToNonCommercial");
+    putBoolean(license, "demote-to-professional", properties, "DemoteToNonCommercial");
 
     Map<String, Map<String, String>> sections = new LinkedHashMap<>();
     sections.put("user-interface", ui);

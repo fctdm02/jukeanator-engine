@@ -683,12 +683,12 @@ public class LicenseServiceImpl implements LicenseService {
         setMessage("010", "This license has been revoked. " + SUPPORT, false);
       }
     }
-    if (licensedTier.isSubscription() && subscriptionExpired) {
-      effective = LicenseTier.D;
-    }
-    if (properties.isDemoteToNonCommercial() && effective.isCommercial()) {
+    if (licensedTier.isSubscription() && subscriptionExpired && effective.isAbove(LicenseTier.NC)) {
+      // A subscription without a valid ExtendCode.CTL keeps running as Professional.
       effective = LicenseTier.NC;
     }
+    LicenseTier undemoted = effective;
+    effective = applyDemotion(effective);
     boolean registrationNeeded = licensedTier == LicenseTier.D
         || (licensedTier.isSubscription() && trimToNull(properties.getCustomerEmail()) == null);
 
@@ -706,6 +706,10 @@ public class LicenseServiceImpl implements LicenseService {
     LicenseStatus previous = status;
     status = next;
     if (!next.equals(previous)) {
+      if (effective != undemoted && previous.effectiveTier() != effective) {
+        log.info("License demoted for testing (license.demote-to-*): {} -> {}",
+            undemoted.getDisplayName(), effective.getDisplayName());
+      }
       if (previous.commercialEnabled() != next.commercialEnabled()) {
         log.info("License: {} -> commercial operation {}", next.describe(),
             next.commercialEnabled() ? "ENABLED" : "DISABLED");
@@ -713,6 +717,22 @@ public class LicenseServiceImpl implements LicenseService {
       events.publishEvent(new LicenseStatusChangedEvent(previous, next));
     }
     return next;
+  }
+
+  /**
+   * Applies the {@code license.demote-to-*} testing flags: the lowest requested tier wins, and a
+   * flag never raises the tier above what the license allows.
+   */
+  private LicenseTier applyDemotion(LicenseTier effective) {
+    LicenseTier target = null;
+    if (properties.isDemoteToTrial()) {
+      target = LicenseTier.D;
+    } else if (properties.isDemoteToLite()) {
+      target = LicenseTier.L;
+    } else if (properties.isDemoteToProfessional()) {
+      target = LicenseTier.NC;
+    }
+    return target != null && effective.isAbove(target) ? target : effective;
   }
 
   private void clearSubscriptionState() {

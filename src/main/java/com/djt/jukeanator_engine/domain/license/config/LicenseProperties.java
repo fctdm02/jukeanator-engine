@@ -61,8 +61,20 @@ public class LicenseProperties {
   /** Local hour (0-23) of the daily subscription re-check. */
   private int revalidationHour = 6;
 
-  /** Force non-commercial operation regardless of the installed license. */
-  private boolean demoteToNonCommercial = false;
+  /*
+   * Testing aids: run with the features of a lower tier than the installed license. They only
+   * lower the effective tier, never raise it, and the licensed tier (perpetual or subscription) is
+   * unchanged. When several are set, the lowest tier wins.
+   */
+
+  /** Run as Free/Trial. */
+  private boolean demoteToTrial = false;
+
+  /** Run as Lite. */
+  private boolean demoteToLite = false;
+
+  /** Run as Professional (bill acceptor and card reader disabled). */
+  private boolean demoteToProfessional = false;
 
   /** Zone for subscription quarter math; blank = system default. */
   private String timeZone;
@@ -169,12 +181,28 @@ public class LicenseProperties {
     this.revalidationHour = revalidationHour;
   }
 
-  public boolean isDemoteToNonCommercial() {
-    return demoteToNonCommercial;
+  public boolean isDemoteToTrial() {
+    return demoteToTrial;
   }
 
-  public void setDemoteToNonCommercial(boolean demoteToNonCommercial) {
-    this.demoteToNonCommercial = demoteToNonCommercial;
+  public void setDemoteToTrial(boolean demoteToTrial) {
+    this.demoteToTrial = demoteToTrial;
+  }
+
+  public boolean isDemoteToLite() {
+    return demoteToLite;
+  }
+
+  public void setDemoteToLite(boolean demoteToLite) {
+    this.demoteToLite = demoteToLite;
+  }
+
+  public boolean isDemoteToProfessional() {
+    return demoteToProfessional;
+  }
+
+  public void setDemoteToProfessional(boolean demoteToProfessional) {
+    this.demoteToProfessional = demoteToProfessional;
   }
 
   public String getTimeZone() {
