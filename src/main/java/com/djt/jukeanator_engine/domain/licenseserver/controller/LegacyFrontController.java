@@ -93,8 +93,9 @@ public class LegacyFrontController {
       case "getjukeanatorbuildsize" -> writeText(response, legacyJarBuildSize());
       case "getengineversion" -> writeText(response, engineVersion());
       case "feedback" -> feedback(request, response);
-      default -> response.sendRedirect(PAGE_COMMANDS.contains(command) ? "/" + command + ".html"
-          : "/");
+      // Permanent, so search engines replace the old FrontController links with the pages.
+      default -> movedPermanently(response,
+          PAGE_COMMANDS.contains(command) ? "/" + command + ".html" : "/");
     }
   }
 
@@ -104,6 +105,10 @@ public class LegacyFrontController {
     String p = page.toLowerCase(Locale.ROOT);
     String target = PAGE_COMMANDS.contains(p) ? "/" + p + ".html"
         : "feedback".equals(p) ? "/contact.html" : "/";
+    movedPermanently(response, target);
+  }
+
+  private static void movedPermanently(HttpServletResponse response, String target) {
     response.setStatus(HttpServletResponse.SC_MOVED_PERMANENTLY);
     response.setHeader("Location", target);
   }

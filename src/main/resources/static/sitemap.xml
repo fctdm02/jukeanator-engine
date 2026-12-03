@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Public website pages, at their canonical https://www addresses. Keep in step with the
+     <link rel="canonical"> tags when a page is added or removed. -->
+<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
+  <url><loc>https://www.jukeanator.com/</loc></url>
+  <url><loc>https://www.jukeanator.com/features.html</loc></url>
+  <url><loc>https://www.jukeanator.com/screenshots.html</loc></url>
+  <url><loc>https://www.jukeanator.com/photos.html</loc></url>
+  <url><loc>https://www.jukeanator.com/conversionkits.html</loc></url>
+  <url><loc>https://www.jukeanator.com/order.html</loc></url>
+  <url><loc>https://www.jukeanator.com/comparison_matrix.html</loc></url>
+  <url><loc>https://www.jukeanator.com/licensing.html</loc></url>
+  <url><loc>https://www.jukeanator.com/download.html</loc></url>
+  <url><loc>https://www.jukeanator.com/windows_setup.html</loc></url>
+  <url><loc>https://www.jukeanator.com/linux_setup.html</loc></url>
+  <url><loc>https://www.jukeanator.com/howto.html</loc></url>
+  <url><loc>https://www.jukeanator.com/performing_upgrade.html</loc></url>
+  <url><loc>https://www.jukeanator.com/faq.html</loc></url>
+  <url><loc>https://www.jukeanator.com/contact.html</loc></url>
+  <url><loc>https://www.jukeanator.com/license_agreement.html</loc></url>
+  <url><loc>https://www.jukeanator.com/terms_and_conditions.html</loc></url>
+  <url><loc>https://www.jukeanator.com/privacy_policy.html</loc></url>
+  <url><loc>https://www.jukeanator.com/return_policy.html</loc></url>
+</urlset>

@@ -1,7 +1,8 @@
 #!/usr/bin/perl
 # Minimal Markdown to HTML for the setup guides: ##/### headings (with ids and a table of
 # contents), paragraphs, single-level - and 1. lists, fenced code, inline code, **bold**, *italic*,
-# [links](url) and bare URLs. Fills TITLE, DESCRIPTION, INTRO, TOC and BODY in a template.
+# [links](url) and bare URLs. Fills TITLE, DESCRIPTION, PAGE (the output file name, for the
+# canonical link), INTRO, TOC and BODY in a template.
 # Run through generate.sh, which feeds it the output of adapt.pl.
 # Usage: perl md2html.pl in.md template.html out.html "Title" "Description"
 use strict;
@@ -111,7 +112,9 @@ close $th;
 $html =~ s/\r\n/\n/g;
 my ($first) = grep { $body[$_] =~ /class="guide-section"/ } 0 .. $#body;
 my @intro = splice(@body, 0, $first);
-my %fill = (TITLE => esc($title), DESCRIPTION => esc($desc), INTRO => join("\n", @intro),
+my ($page) = $out =~ m{([^/\\]+)$};
+my %fill = (TITLE => esc($title), DESCRIPTION => esc($desc), PAGE => esc($page),
+  INTRO => join("\n", @intro),
   TOC => join("\n", @toc), BODY => join("\n", @body));
 $html =~ s/\{\{(\w+)\}\}/exists $fill{$1} ? $fill{$1} : die "Unknown placeholder $1\n"/ge;
 $html =~ s/\n/\r\n/g;
