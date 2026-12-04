@@ -4,7 +4,7 @@ This guide sets up a Linux Mint PC to run JukeANator as a standalone or slave ju
 
 The sections below are in the order they are normally done:
 
-1. Prerequisite: Java 25
+1. Prerequisite: Java 21 or later
 2. Prerequisite: media player
 3. Install JukeANator
 4. ELO ET2002L touchscreen (only if this touchscreen is used)
@@ -13,13 +13,13 @@ The sections below are in the order they are normally done:
 7. Auto-Start JukeANator at Power-On
 8. Network Security (before connecting to a location's Wi-Fi)
 
-## Prerequisite: Java 25
+## Prerequisite: Java 21 or later
 
-The application needs a **Java 25** runtime (64-bit). The instructions below install the distribution's OpenJDK 25 package. A full JRE is needed, not a "headless" one, because the kiosk UI uses Swing.
+The application needs a **Java 21 or later** runtime (64-bit). The instructions below install the distribution's OpenJDK 25 package (the current long-term support release); OpenJDK 21 works the same way. A full JRE is needed, not a "headless" one, because the kiosk UI uses Swing.
 
 There are two ways to provide Java:
 
-- **Installed Java (described below):** install Java 25 once and make it the default. Then remove the `export PATH="$PWD/jdk-25.0.2/bin:$PATH"` line from `go.sh` (see "Install JukeANator").
+- **Installed Java (described below):** install Java 21 or later once and make it the default. Then remove the `export PATH="$PWD/jdk-25.0.2/bin:$PATH"` line from `go.sh` (see "Install JukeANator").
 - **Bundled JDK:** unzip a JDK 25 (the Eclipse Temurin `.tar.gz` for Linux x64, from https://adoptium.net/temurin/releases/?version=25) next to the WAR and keep that line in `go.sh`. The archive unpacks to a versioned folder such as `jdk-25.0.2+10`; rename it to `jdk-25.0.2`, or change the folder name in the script to match. Nothing has to be installed or made the default.
 
 ### Step 1: Install
@@ -31,7 +31,7 @@ sudo apt update
 sudo apt install openjdk-25-jre
 ```
 
-If `apt` reports that the package cannot be found (older Mint releases may not include Java 25), use the bundled JDK described above instead.
+If `apt` reports that the package cannot be found (older Mint releases may not include Java 25), install `openjdk-21-jre` instead, or use the bundled JDK described above.
 
 ### Step 2: Make it the default and verify
 
@@ -39,7 +39,7 @@ If `apt` reports that the package cannot be found (older Mint releases may not i
 java -version
 ```
 
-`java -version` must report version 25. If it reports an older version, choose Java 25 from the list this command shows (type its number and press Enter):
+`java -version` must report version 21 or later. If it reports an older version, choose Java 21 or later from the list this command shows (type its number and press Enter):
 
 ```
 sudo update-alternatives --config java
@@ -140,7 +140,7 @@ while true; do
 done
 ```
 
-Then make it executable with `chmod +x go.sh`. Remove the `export PATH=...` line if Java 25 is installed rather than bundled (see "Prerequisite: Java 25").
+Then make it executable with `chmod +x go.sh`. Remove the `export PATH=...` line if Java is installed rather than bundled (see "Prerequisite: Java 21 or later").
 
 The script restarts JukeANator if it stops unexpectedly:
 
@@ -687,7 +687,7 @@ Switch the PC off at the wall or cabinet switch, then switch it on again. Withou
 
 ## Network Security
 
-At a location the jukebox is usually on the bar's Wi-Fi, often an open guest network shared with anyone nearby. The jukebox never needs to accept a connection from that network: it only makes outgoing connections, the same way a web browser does: to the master (`app.master-instance-url`, which is also the license server), and, while the song scanner runs, to the song metadata services (see "Kiosk Mode Settings", Step 5). Patrons use the Web/Mobile UI on the master, not on the jukebox. The steps below make the PC accept nothing from the network. Do them before the jukebox is connected to a location's Wi-Fi.
+At a location the jukebox is usually on the bar's Wi-Fi, often an open guest network shared with anyone nearby. The jukebox never needs to accept a connection from that network: it only makes outgoing connections, the same way a web browser does: to the master (`app.master-instance-url`, which is also the license server), and, while the song scanner runs, to the song metadata services (see "Kiosk Mode Settings", Step 5). Patrons use the JukeANator Mobile App, which connects to the master, not to the jukebox. The steps below make the PC accept nothing from the network. Do them before the jukebox is connected to a location's Wi-Fi.
 
 ### Step 1: Turn on the firewall
 
@@ -710,7 +710,7 @@ server:
   address: 127.0.0.1
 ```
 
-The jukebox screen talks to the application inside the same program, so nothing else needs port 8080. The templates [docs/application-slave-mode.yml](docs/application-slave-mode.yml) and [docs/application-standalone-mode.yml](docs/application-standalone-mode.yml) already contain these lines. Leave them out only for a standalone jukebox whose Web/Mobile UI must be opened from phones on the location's own network.
+The jukebox screen talks to the application inside the same program, so nothing else needs port 8080. The templates [docs/application-slave-mode.yml](docs/application-slave-mode.yml) and [docs/application-standalone-mode.yml](docs/application-standalone-mode.yml) already contain these lines. Leave them out only for a standalone jukebox whose Web Interface must be opened from phones or computers on the local network.
 
 ### Step 3: Check that MySQL is local-only (only if MySQL is installed)
 

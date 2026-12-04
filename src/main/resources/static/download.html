@@ -35,7 +35,7 @@
           <span class="icon-bar"></span>
           <span class="icon-bar"></span>
         </button>
-        <a class="brand" href="/"><img class="responsive-image" src="/assets/img/jukeanator_logo_100x24.gif" width="100" height="24" alt="JukeANator Logo"></a>
+        <a class="brand" href="/"><img class="responsive-image" src="/assets/img/jukeanator_logo_nav.png" srcset="/assets/img/jukeanator_logo_nav.png 1x, /assets/img/jukeanator_logo_nav@2x.png 2x" width="100" height="24" alt="JukeANator Logo"></a>
         <div class="nav-collapse collapse">
           <ul class="nav">
             <li><a href="/">Home</a></li>
@@ -95,14 +95,16 @@
 
         <h3>What you need</h3>
         <ul class="steps">
-          <li><b>Java 25</b> (64-bit). The free Eclipse Temurin build from
+          <li><b>Java 21 or later</b> (64-bit; Java 25, the current long-term support release, is recommended). The free Eclipse Temurin build from
             <a href="https://adoptium.net/temurin/releases/?version=25" target="_blank" rel="noopener">Adoptium</a> works on every platform.
             A full JRE or JDK is needed, not a &quot;headless&quot; one.</li>
           <li><b>A media player:</b> <a href="https://www.videolan.org/vlc/" target="_blank" rel="noopener">VLC media player</a> 3.x
             (64-bit) on any platform, or <a href="https://www.winamp.com/" target="_blank" rel="noopener">Winamp</a> on Windows.</li>
-          <li><b>Your music</b> in a folder on the computer (MP3 and the other formats your media player supports).</li>
-          <li>A touchscreen is optional. JukeANator works just as well with a mouse, and patrons and guests can also pick
-            songs from their phones with the web interface (Professional and Commercial licenses).</li>
+          <li><b>Your music</b> in a folder on the computer, as MP3, FLAC or WAV files (see
+            <a href="/howto.html">Organizing Your Music</a>).</li>
+          <li>A touchscreen is optional. JukeANator works just as well with a mouse, and guests can also pick songs from
+            their phones or computers with the Web Interface (Professional and Commercial licenses). At commercial
+            locations, patrons use the JukeANator Mobile App (Commercial Subscription license).</li>
         </ul>
 
         <h3>Setup guides</h3>
@@ -126,7 +128,7 @@
           <div class="span4">
             <div class="os-card">
               <h4>macOS</h4>
-              <p>Install Java 25 (choose <b>macOS</b> and your Mac's architecture, <b>aarch64</b> for Apple silicon or
+              <p>Install Java 21 or later (choose <b>macOS</b> and your Mac's architecture, <b>aarch64</b> for Apple silicon or
                 <b>x64</b> for Intel, on the <a href="https://adoptium.net/temurin/releases/?version=25" target="_blank" rel="noopener">Adoptium</a> page)
                 and <a href="https://www.videolan.org/vlc/download-macosx.html" target="_blank" rel="noopener">VLC for Mac</a>,
                 then start JukeANator from Terminal as shown below. The Linux guide's launch script works on a Mac as well.</p>
@@ -136,7 +138,7 @@
 
         <h3>Quick start</h3>
         <ol class="steps">
-          <li>Install Java 25 and VLC (or Winamp on Windows), as listed above.</li>
+          <li>Install Java 21 or later and VLC (or Winamp on Windows), as listed above.</li>
           <li>Create a folder for JukeANator (for example <code>C:\kiosk\jukeanator</code> on Windows or
             <code>~/kiosk/jukeanator</code> on Linux and macOS) and save the download in it.</li>
           <li>Open a Command Prompt (Windows) or Terminal (Linux, macOS) in that folder and start it:

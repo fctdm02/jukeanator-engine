@@ -1522,20 +1522,20 @@
 
   // ── Sub-screens: Terms and Conditions / Privacy Policy ──────────────────
   // The wording matches the website's /terms_and_conditions.html and /privacy_policy.html (only
-  // the sections that apply to the Web/Mobile app); keep the two in step when either changes.
+  // the sections that apply to the Mobile App); keep the two in step when either changes.
   // Links to the other legal screen carry data-nav and are wired by renderLegal().
 
   const TERMS_HTML = `
-    <p><i>Effective November 25, 2026</i></p>
-    <p>These Terms and Conditions apply to the JukeANator Web/Mobile app provided by Digital Jukebox Technologies, LLC
+    <p><i>Effective December 4, 2026</i></p>
+    <p>These Terms and Conditions apply to the JukeANator Mobile App (on iPhone and Android, or in a web browser at www.jukeanator.com) provided by Digital Jukebox Technologies, LLC
     (&quot;DJT&quot;, &quot;we&quot;).</p>
 
-    <h5>Web/Mobile App Accounts</h5>
+    <h5>Mobile App Accounts</h5>
     <p>You must provide accurate information when you create an account and verify your email address before signing in. You are
     responsible for keeping your password confidential and for all activity under your account.</p>
 
     <h5>Credits</h5>
-    <p>Credits are purchased in the Web/Mobile app for one jukebox location, the location selected in the app at the time of purchase,
+    <p>Credits are purchased in the Mobile App for one jukebox location, the location selected in the app at the time of purchase,
     and can be used only to queue songs on that location's JukeANator jukebox. They cannot be used at any other location. Credits
     have no cash value, cannot be transferred to another account and are non-refundable, except as required by law or where a charge was
     made in error. The jukebox owner sets the songs available, the credit cost of each play and whether requests are accepted, and a
@@ -1543,7 +1543,7 @@
     email support (at) jukeanator.com.</p>
 
     <h5>Acceptable Use</h5>
-    <p>You may not misuse the website, the Web/Mobile app or the jukeboxes, including by attempting to bypass location checks or credit
+    <p>You may not misuse the website, the Mobile App or the jukeboxes, including by attempting to bypass location checks or credit
     charges, interfering with their operation, or accessing another person's account.</p>
 
     <h5>Payments</h5>
@@ -1551,25 +1551,25 @@
     <a href="#" data-nav="privacy">Privacy Policy</a>.</p>
 
     <h5>Copyright and Trademark Notice</h5>
-    <p>Unless otherwise specified, all materials appearing on this website and in the Web/Mobile app, including the text, design, logos,
+    <p>Unless otherwise specified, all materials appearing on this website and in the Mobile App, including the text, design, logos,
     graphics, icons and images, as well as the selection, assembly and arrangement thereof, are the sole property of Digital Jukebox
     Technologies, LLC, Copyright &copy;2004-2026, ALL RIGHTS RESERVED. No materials may be copied, reproduced, modified, republished,
     uploaded, posted, transmitted or distributed in any form or by any means without our prior written permission. All rights not expressly
     granted herein are reserved. Album cover art and song information remain the property of their respective owners.</p>
 
     <h5>Other Conditions</h5>
-    <p>We may change this website, the Web/Mobile app and these Terms and Conditions at any time; the effective date above shows when they
+    <p>We may change this website, the Mobile App and these Terms and Conditions at any time; the effective date above shows when they
     were last changed. These Terms and Conditions are governed by the laws of the State of Michigan, United States. Questions may be sent to
     support (at) jukeanator.com.</p>`;
 
   const PRIVACY_HTML = `
-    <p><i>Effective November 25, 2026</i></p>
+    <p><i>Effective December 4, 2026</i></p>
     <p>This Privacy Policy describes how Digital Jukebox Technologies, LLC (&quot;DJT&quot;, &quot;we&quot;) collects, uses and protects
-    personal information when you use the www.jukeanator.com website, the JukeANator Web/Mobile app and JukeANator jukeboxes.</p>
+    personal information when you use the www.jukeanator.com website, the JukeANator Mobile App (on iPhone and Android, or in a web browser at www.jukeanator.com) and JukeANator jukeboxes.</p>
 
     <h5>Information We Collect</h5>
     <ul>
-      <li><b>Account information (Web/Mobile app):</b> first name, last name, email address and password. Passwords are stored only in
+      <li><b>Account information (Mobile App):</b> first name, last name, email address and password. Passwords are stored only in
       encrypted (hashed) form.</li>
       <li><b>App activity:</b> your credit balance and credit purchases at each jukebox location, the songs you queue, your play and
       search history and your playlists, so the app can show them back to you.</li>
@@ -1592,17 +1592,17 @@
 
     <h5>Payments</h5>
     <p>Payments are processed by PayPal, including Braintree (a PayPal service) for credit and debit card, PayPal, Venmo, Google Pay and
-    Apple Pay payments in the Web/Mobile app. You provide your payment details directly to the payment processor; DJT does not receive or
+    Apple Pay payments in the Mobile App. You provide your payment details directly to the payment processor; DJT does not receive or
     store your full card number. The payment processor's privacy policy applies to the information you provide to it.
     If you choose to save a card for your next purchase, Braintree stores it for you: the app shows only its type, last four digits
     and expiry date, you can remove it at any time from the Payment Methods screen, and closing your account deletes your saved cards.</p>
 
     <h5>Cookies and Local Storage</h5>
-    <p>The Web/Mobile app stores your sign-in token, email address and recent searches on your device so that you stay signed in. We do
+    <p>The Mobile App stores your sign-in token, email address and recent searches on your device so that you stay signed in. We do
     not use advertising or tracking cookies.</p>
 
     <h5>Access, Correction and Deletion</h5>
-    <p>You can view and update your account information in the Web/Mobile app under <b>Manage Account</b>, and you can delete your account
+    <p>You can view and update your account information in the Mobile App under <b>Manage Account</b>, and you can delete your account
     there with <b>Delete Account</b>. For any other request, or for questions about this policy, email support (at) jukeanator.com. See
     also the <a href="#" data-nav="terms">Terms and Conditions</a>.</p>
 
@@ -1641,7 +1641,7 @@
     contentPanel.innerHTML = `
       <div class="centered-view">
         <div class="auth-box">
-          <div class="auth-logo"><img src="${API_BASE}/images/JukeANatorLogo.png" alt="JukeANator"></div>
+          <div class="auth-logo"><img src="${API_BASE}/images/JukeANatorLogoOutlined.png" alt="JukeANator"></div>
           <h1>Login</h1>
           <form id="loginForm">
             ${notice ? `<div class="notice-msg" id="loginNotice">${escHtml(notice)}</div>` : ''}
@@ -1717,7 +1717,7 @@
     contentPanel.innerHTML = `
       <div class="centered-view">
         <div class="auth-box">
-          <div class="auth-logo"><img src="${API_BASE}/images/JukeANatorLogo.png" alt="JukeANator"></div>
+          <div class="auth-logo"><img src="${API_BASE}/images/JukeANatorLogoOutlined.png" alt="JukeANator"></div>
           <h1>Check Your Email</h1>
           ${notice ? `<div class="notice-msg">${escHtml(notice)}</div>` : ''}
           <p class="verify-email-text">We sent a verification link to
@@ -1782,7 +1782,7 @@
     contentPanel.innerHTML = `
       <div class="centered-view">
         <div class="auth-box">
-          <div class="auth-logo"><img src="${API_BASE}/images/JukeANatorLogo.png" alt="JukeANator"></div>
+          <div class="auth-logo"><img src="${API_BASE}/images/JukeANatorLogoOutlined.png" alt="JukeANator"></div>
           <h1>Create Account</h1>
           <form id="registerForm" autocomplete="off">
             <div class="error-msg" id="registerError" ${errorMessage ? '' : 'hidden'}>${escHtml(errorMessage || '')}</div>
@@ -3718,7 +3718,7 @@
 
   function locationLogoSrc(location) {
     return location && location.logoName
-      ? `${API_BASE}/images/${location.logoName}` : `${API_BASE}/images/JukeANatorLogo.png`;
+      ? `${API_BASE}/images/${location.logoName}` : `${API_BASE}/images/JukeANatorLogoOutlined.png`;
   }
 
   function locationButtonInnerHtml() {
@@ -3727,7 +3727,7 @@
     const arrow = locationPickable() ? '<span class="location-arrow">&#8964;</span>' : '';
     return `
       <img class="location-logo" src="${locationLogoSrc(loc)}" alt=""
-        onerror="this.src='${API_BASE}/images/JukeANatorLogo.png'">
+        onerror="this.src='${API_BASE}/images/JukeANatorLogoOutlined.png'">
       <span class="location-name">${escHtml(name)}</span>
       ${arrow}`;
   }
@@ -3824,7 +3824,7 @@
     const listHtml = state.locations.map((loc, i) => `
       <div class="select-playlist-row" data-index="${i}">
         <div class="select-playlist-thumb">
-          <img src="${locationLogoSrc(loc)}" alt="" onerror="this.src='${API_BASE}/images/JukeANatorLogo.png'"
+          <img src="${locationLogoSrc(loc)}" alt="" onerror="this.src='${API_BASE}/images/JukeANatorLogoOutlined.png'"
             style="width:100%;height:100%;object-fit:contain;">
         </div>
         <div class="select-playlist-name">${escHtml(loc.name)}${loc.online === false

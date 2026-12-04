@@ -41,7 +41,7 @@
           <span class="icon-bar"></span>
           <span class="icon-bar"></span>
         </button>
-        <a class="brand" href="/"><img class="responsive-image" src="/assets/img/jukeanator_logo_100x24.gif" width="100" height="24" alt="JukeANator Logo"></a>
+        <a class="brand" href="/"><img class="responsive-image" src="/assets/img/jukeanator_logo_nav.png" srcset="/assets/img/jukeanator_logo_nav.png 1x, /assets/img/jukeanator_logo_nav@2x.png 2x" width="100" height="24" alt="JukeANator Logo"></a>
         <div class="nav-collapse collapse">
           <ul class="nav">
             <li><a href="/">Home</a></li>
@@ -85,7 +85,7 @@
         <div class="guide-toc">
           <h5>Contents</h5>
           <ol>
-<li><a href="#prerequisite-java-25">Prerequisite: Java 25</a></li>
+<li><a href="#prerequisite-java-21-or-later">Prerequisite: Java 21 or later</a></li>
 <li><a href="#prerequisite-media-player">Prerequisite: media player</a></li>
 <li><a href="#install-jukeanator">Install JukeANator</a></li>
 <li><a href="#elo-et2002l-touchscreen">ELO ET2002L touchscreen</a></li>
@@ -95,21 +95,21 @@
 <li><a href="#network-security">Network Security</a></li>
           </ol>
         </div>
-<h3 class="guide-section" id="prerequisite-java-25">Prerequisite: Java 25 <a class="top-link" href="#top">&uarr; top</a></h3>
-<p>The application needs a <b>Java 25</b> runtime (64-bit). The instructions below install the distribution's OpenJDK 25 package. A full JRE is needed, not a &quot;headless&quot; one, because the kiosk UI uses Swing.</p>
+<h3 class="guide-section" id="prerequisite-java-21-or-later">Prerequisite: Java 21 or later <a class="top-link" href="#top">&uarr; top</a></h3>
+<p>The application needs a <b>Java 21 or later</b> runtime (64-bit). The instructions below install the distribution's OpenJDK 25 package (the current long-term support release); OpenJDK 21 works the same way. A full JRE is needed, not a &quot;headless&quot; one, because the kiosk UI uses Swing.</p>
 <p>There are two ways to provide Java:</p>
 <ul>
-<li><b>Installed Java (described below):</b> install Java 25 once and make it the default. Then remove the <code>export PATH=&quot;$PWD/jdk-25.0.2/bin:$PATH&quot;</code> line from <code>go.sh</code> (see &quot;Install JukeANator&quot;).</li>
+<li><b>Installed Java (described below):</b> install Java 21 or later once and make it the default. Then remove the <code>export PATH=&quot;$PWD/jdk-25.0.2/bin:$PATH&quot;</code> line from <code>go.sh</code> (see &quot;Install JukeANator&quot;).</li>
 <li><b>Bundled JDK:</b> unzip a JDK 25 (the Eclipse Temurin <code>.tar.gz</code> for Linux x64, from <a href="https://adoptium.net/temurin/releases/?version=25" target="_blank" rel="noopener">https://adoptium.net/temurin/releases/?version=25</a>) next to the WAR and keep that line in <code>go.sh</code>. The archive unpacks to a versioned folder such as <code>jdk-25.0.2+10</code>; rename it to <code>jdk-25.0.2</code>, or change the folder name in the script to match. Nothing has to be installed or made the default.</li>
 </ul>
-<h4 id="prerequisite-java-25-step-1-install">Step 1: Install</h4>
+<h4 id="prerequisite-java-21-or-later-step-1-install">Step 1: Install</h4>
 <p>Install OpenJDK 25 from the Mint repositories (<code>openjdk-25-jre</code> is the full JRE; do not use <code>openjdk-25-jre-headless</code> on its own):</p>
 <pre>sudo apt update
 sudo apt install openjdk-25-jre</pre>
-<p>If <code>apt</code> reports that the package cannot be found (older Mint releases may not include Java 25), use the bundled JDK described above instead.</p>
-<h4 id="prerequisite-java-25-step-2-make-it-the-default-and-verify">Step 2: Make it the default and verify</h4>
+<p>If <code>apt</code> reports that the package cannot be found (older Mint releases may not include Java 25), install <code>openjdk-21-jre</code> instead, or use the bundled JDK described above.</p>
+<h4 id="prerequisite-java-21-or-later-step-2-make-it-the-default-and-verify">Step 2: Make it the default and verify</h4>
 <pre>java -version</pre>
-<p><code>java -version</code> must report version 25. If it reports an older version, choose Java 25 from the list this command shows (type its number and press Enter):</p>
+<p><code>java -version</code> must report version 21 or later. If it reports an older version, choose Java 21 or later from the list this command shows (type its number and press Enter):</p>
 <pre>sudo update-alternatives --config java</pre>
 <p>Then run <code>java -version</code> again.</p>
 <h3 class="guide-section" id="prerequisite-media-player">Prerequisite: media player <a class="top-link" href="#top">&uarr; top</a></h3>
@@ -167,7 +167,7 @@ while true; do
   echo &quot;$(date '+%F %T') JukeANator exited with code $code, restarting in 10 seconds&quot; &gt;&gt; logs/restarts.log
   sleep 10
 done</pre>
-<p>Then make it executable with <code>chmod +x go.sh</code>. Remove the <code>export PATH=...</code> line if Java 25 is installed rather than bundled (see &quot;Prerequisite: Java 25&quot;).</p>
+<p>Then make it executable with <code>chmod +x go.sh</code>. Remove the <code>export PATH=...</code> line if Java is installed rather than bundled (see &quot;Prerequisite: Java 21 or later&quot;).</p>
 <p>The script restarts JukeANator if it stops unexpectedly:</p>
 <ul>
 <li><b>Exit code 0 ends the script.</b> JukeANator exits with code 0 only when it is meant to stop: <b>Exit</b> on the Admin screen, a declined license agreement, the Free/Trial play limit, or a cancelled first-time music scan.</li>
@@ -465,7 +465,7 @@ X-GNOME-Autostart-Delay=10</pre>
 <li><b>If JukeANator stopped around the time updates were installed,</b> <code>/var/log/apt/history.log</code> lists every package installation with its date and time. If updates were installed when nobody was doing maintenance, turn off automatic updates (Step 5 under &quot;Kiosk Mode Settings&quot;).</li>
 </ul>
 <h3 class="guide-section" id="network-security">Network Security <a class="top-link" href="#top">&uarr; top</a></h3>
-<p>At a location the jukebox is usually on the bar's Wi-Fi, often an open guest network shared with anyone nearby. The jukebox never needs to accept a connection from that network: it only makes outgoing connections, the same way a web browser does: to the master (<code>app.master-instance-url</code>, which is also the license server), and, while the song scanner runs, to the song metadata services (see &quot;Kiosk Mode Settings&quot;, Step 5). Patrons use the Web/Mobile UI on the master, not on the jukebox. The steps below make the PC accept nothing from the network. Do them before the jukebox is connected to a location's Wi-Fi.</p>
+<p>At a location the jukebox is usually on the bar's Wi-Fi, often an open guest network shared with anyone nearby. The jukebox never needs to accept a connection from that network: it only makes outgoing connections, the same way a web browser does: to the master (<code>app.master-instance-url</code>, which is also the license server), and, while the song scanner runs, to the song metadata services (see &quot;Kiosk Mode Settings&quot;, Step 5). Patrons use the JukeANator Mobile App, which connects to the master, not to the jukebox. The steps below make the PC accept nothing from the network. Do them before the jukebox is connected to a location's Wi-Fi.</p>
 <h4 id="network-security-step-1-turn-on-the-firewall">Step 1: Turn on the firewall</h4>
 <p>Linux Mint includes the <code>ufw</code> firewall but leaves it off. Turn it on so it blocks every incoming connection and allows outgoing ones:</p>
 <pre>sudo ufw default deny incoming
@@ -476,7 +476,7 @@ sudo ufw enable</pre>
 <p>By default the application listens on every network connection (port 8080). Add these lines to the end of the external <code>application.yml</code> (in <code>--app.config-dir</code>), then restart the application:</p>
 <pre>server:
   address: 127.0.0.1</pre>
-<p>The jukebox screen talks to the application inside the same program, so nothing else needs port 8080. Leave them out only for a standalone jukebox whose Web/Mobile UI must be opened from phones on the location's own network.</p>
+<p>The jukebox screen talks to the application inside the same program, so nothing else needs port 8080. Leave them out only for a standalone jukebox whose Web Interface must be opened from phones or computers on the local network.</p>
 <h4 id="network-security-step-3-check-that-mysql-is-local-only-only-if-mysql-is-installed">Step 3: Check that MySQL is local-only (only if MySQL is installed)</h4>
 <p>On Linux Mint, MySQL accepts connections from this PC only by default. Check it:</p>
 <pre>sudo ss -tlnp | grep -E ':3306|:33060'</pre>

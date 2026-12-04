@@ -88,7 +88,7 @@ The WAR is still uploaded, installed and restarted, because the website pages ar
 
 # Running the Application
 
-The application needs a Java 25 runtime and a media player (VLC, or Winamp on Windows). Installing both is described in [WindowsConfig.md](WindowsConfig.md) and [LinuxConfig.md](LinuxConfig.md). The environment variables it reads (`DISCOGS_CONSUMER_KEY`, `DISCOGS_CONSUMER_SECRET`, `JWT_SECRET`, and the database variables when MySQL is used) are described there and in [MasterConfig.md](MasterConfig.md).
+The application needs a Java 21 or later runtime and a media player (VLC, or Winamp on Windows). Installing both is described in [WindowsConfig.md](WindowsConfig.md) and [LinuxConfig.md](LinuxConfig.md). The environment variables it reads (`DISCOGS_CONSUMER_KEY`, `DISCOGS_CONSUMER_SECRET`, `JWT_SECRET`, and the database variables when MySQL is used) are described there and in [MasterConfig.md](MasterConfig.md).
 
 ## From the source tree
 

@@ -1,0 +1,265 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>JukeANator Digital Jukebox Brochure</title>
+<!--
+  Source of the tri-fold marketing brochure published as src/main/resources/static/digital-jukebox.pdf.
+  Regenerate the PDF with tools/brochure/generate.sh (see that script for details).
+
+  Layout: US Letter landscape, two pages, three equal panels per page.
+  Page 1 (outside): inside flap | back cover | front cover.
+  Page 2 (inside):  left | middle | right.
+  Print double-sided, flipping on the short edge, then fold the right panel (front cover) in last.
+-->
+<style>
+  @page { size: 11in 8.5in; margin: 0; }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; padding: 0; }
+  body {
+    font-family: Arial, Helvetica, sans-serif;
+    font-size: 9.6pt;
+    line-height: 1.32;
+    color: #222;
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
+  }
+  .page {
+    width: 11in;
+    height: 8.5in;
+    display: flex;
+    page-break-after: always;
+    break-after: page;
+    overflow: hidden;
+  }
+  .page:last-child { page-break-after: auto; break-after: auto; }
+  .panel {
+    width: calc(11in / 3);
+    height: 8.5in;
+    padding: 0.42in 0.36in 0.36in 0.36in;
+    display: flex;
+    flex-direction: column;
+  }
+  h2 {
+    color: #c8102e;
+    font-size: 14.5pt;
+    font-weight: bold;
+    margin: 0 0 0.06in 0;
+  }
+  h2 + p, h2 + ul { margin-top: 0; }
+  h3 {
+    color: #c8102e;
+    font-size: 11pt;
+    margin: 0.12in 0 0.03in 0;
+  }
+  p { margin: 0 0 0.09in 0; }
+  ul { margin: 0 0 0.1in 0; padding-left: 0.17in; }
+  li { margin-bottom: 0.055in; }
+  li::marker { color: #c8102e; }
+  .section { margin-bottom: 0.12in; }
+  .shot {
+    width: 100%;
+    border: 2px solid #c8102e;
+    border-radius: 4px;
+    display: block;
+  }
+  .caption { font-size: 7.6pt; color: #666; text-align: center; margin-top: 0.03in; }
+
+  /* Front cover */
+  .cover {
+    text-align: center;
+    padding-top: 0.55in;
+  }
+  .cover .logo { width: 100%; display: block; margin: 0 auto 0.04in auto; }
+  .cover .subtitle {
+    color: #c8102e;
+    font-size: 13pt;
+    letter-spacing: 0.06in;
+    text-transform: uppercase;
+    margin-bottom: 0.3in;
+  }
+  .cover .tagline {
+    color: #222;
+    font-size: 17pt;
+    font-style: italic;
+    font-weight: bold;
+    margin: 0.32in 0 0.05in 0;
+  }
+  .cover .tagline2 { font-size: 13pt; font-style: italic; color: #c8102e; margin-bottom: 0.22in; }
+  .cover .blurb { font-size: 10.5pt; line-height: 1.4; font-style: italic; }
+  .cover .blurb b { color: #c8102e; }
+  .cover .footer { margin-top: auto; font-size: 9pt; color: #555; }
+
+  /* Back cover */
+  .back { text-align: center; }
+  .back .company {
+    color: #c8102e;
+    font-size: 15pt;
+    letter-spacing: 0.035in;
+    margin: 0.06in 0 0.06in 0;
+  }
+  .back .motto { font-style: italic; letter-spacing: 0.015in; margin-bottom: 0.3in; }
+  .back .big { font-size: 12.5pt; font-weight: bold; }
+  .back .contact p { margin-bottom: 0.16in; }
+  .back .qr { width: 1.35in; display: block; margin: 0.05in auto 0.05in auto; }
+  .back .mi { width: 0.75in; display: block; margin: auto auto 0 auto; }
+  .back .small { font-size: 8pt; color: #555; }
+  .back .trial {
+    border: 2px solid #c8102e;
+    border-radius: 6px;
+    padding: 0.12in 0.14in;
+    margin-bottom: 0.26in;
+  }
+  .back .trial .big { color: #c8102e; }
+
+  .notice { font-size: 8.3pt; color: #444; }
+  .notice h3 { font-size: 10pt; }
+</style>
+</head>
+<body>
+
+<!-- ======================= PAGE 1: OUTSIDE ======================= -->
+<div class="page">
+
+  <!-- Inside flap (folds in first; seen when the cover is opened) -->
+  <div class="panel">
+    <div class="section">
+      <h2>CD Jukebox Look and Feel</h2>
+      <p>
+        JukeANator turns a music collection into a classic, bar-style jukebox. Its screens keep the simplicity of a CD jukebox,
+        with large touch-friendly buttons and an on-screen keyboard, and add the search, browsing and queue management of a
+        modern digital jukebox. No keyboard or mouse is ever needed.
+      </p>
+    </div>
+    <div class="section">
+      <h2>Any Screen, Any Computer</h2>
+      <ul>
+        <li>Runs on <b>Windows, Linux and macOS</b> using ordinary, off-the-shelf hardware</li>
+        <li>Adapts to <b>landscape or portrait</b> monitors, from full HD widescreens down to older 1024 x 768 touch screens</li>
+        <li>Works with pulse <b>bill and coin acceptors</b> and <b>card readers</b> through a standard keyboard encoder</li>
+      </ul>
+    </div>
+    <div class="section">
+      <h2>Getting a JukeANator Jukebox</h2>
+      <ul>
+        <li>Purchase a <b>ready-to-install</b> JukeANator digital jukebox</li>
+        <li>Purchase a JukeANator <b>conversion kit</b> and retrofit an existing CD or internet jukebox</li>
+        <li>Purchase just the <b>software</b> and build your own jukebox with your own computer, touch screen, bill acceptor,
+          bezel and marquee</li>
+      </ul>
+    </div>
+    <img class="shot" style="width:82%;margin:auto auto 0 auto;" src="../../src/main/resources/static/images/screenshots/jukeanator_search_640x480_thumb.jpg" alt="JukeANator Search screen">
+    <div class="caption">Search finds artists, albums and songs as you type</div>
+  </div>
+
+  <!-- Back cover (middle panel) -->
+  <div class="panel back">
+    <div class="trial">
+      <div class="big">Try It Free</div>
+      <p style="margin:0.06in 0 0 0;">
+        The Free/Trial version never expires. Download it, point it at your own music, and see for yourself.
+      </p>
+    </div>
+    <div class="contact">
+      <p>Download, order and learn more at:<br><span class="big">www.jukeanator.com</span></p>
+      <p>Questions? Email:<br><span class="big">support@jukeanator.com</span></p>
+    </div>
+    <p style="margin-bottom:0.02in;">Patrons: scan to get the<br><b>JukeANator Mobile App</b></p>
+    <img class="qr" src="../../src/main/resources/static/images/jukeanator-app-qr.png" alt="QR code for www.jukeanator.com/get-app">
+    <p class="small">www.jukeanator.com/get-app</p>
+    <div class="company">Digital Jukebox<br>Technologies, LLC</div>
+    <div class="motto">Making owner/operator friendly<br>digital jukeboxes since 2000</div>
+    <img class="mi" src="../../src/main/resources/static/made-in-michigan-logo_sm.jpg" alt="Made in Michigan">
+  </div>
+
+  <!-- Front cover (right panel) -->
+  <div class="panel cover">
+    <img class="logo" src="jukeanator-logo-on-white.png" alt="JukeANator">
+    <div class="subtitle">Digital Jukebox</div>
+    <img class="shot" src="../../src/main/resources/static/images/screenshots/jukeanator_home_640x480_thumb.jpg" alt="JukeANator Home screen">
+    <div class="tagline">&ldquo;The Best of Both Worlds&rdquo;</div>
+    <div class="tagline2">Hybrid Digital Jukebox</div>
+    <div class="blurb">
+      JukeANator stand-alone jukeboxes combine the business model of CD jukeboxes with the flexibility and power of
+      computer-based internet jukeboxes.<br><br>
+      The end result is <b>more money and more control</b> in your hands!
+    </div>
+    <div class="footer">For bars, venues, game rooms and homes</div>
+  </div>
+</div>
+
+<!-- ======================= PAGE 2: INSIDE ======================= -->
+<div class="page">
+
+  <!-- Inside left -->
+  <div class="panel">
+    <h2>Better than CD Jukeboxes</h2>
+    <ul>
+      <li>Break the <b>&ldquo;100 CD&rdquo; limit</b>! Put as many albums on the jukebox as you like, including singles and
+        local bands</li>
+      <li>Increased revenue through <b>Priority Play</b>, where patrons pay a little more to hear their songs next</li>
+      <li>Patrons can <b>search</b> for music, see what is <b>Hot Here</b> or browse by <b>genre</b></li>
+      <li>Easy to add, remove and rotate albums: the jukebox simply shows whatever music is on its hard drive, and cover
+        art and album details are filled in automatically</li>
+      <li><b>Background music</b> playlists keep the room from going quiet, with smart additions from the same artists and
+        albums</li>
+      <li><b>Fair play rules</b> limit repeats of the same song and runs of the same artist</li>
+      <li>Songs with <b>explicit lyrics</b> can be limited to the hours you choose</li>
+      <li>Far less maintenance, with <b>virtually no moving parts</b>, and it restarts itself automatically if anything
+        goes wrong</li>
+    </ul>
+    <img class="shot" src="../../src/main/resources/static/images/screenshots/jukeanator_hot_here_640x480_thumb.jpg" alt="JukeANator Hot Here screen">
+    <div class="caption">Hot Here shows what your own customers play most</div>
+  </div>
+
+  <!-- Inside middle -->
+  <div class="panel">
+    <h2>Better than Internet Jukeboxes</h2>
+    <ul>
+      <li>Own the jukebox outright: <b>no leasing</b></li>
+      <li>You purchase the content yourself, so <b>no share of your revenue</b> goes to a music service or operator</li>
+      <li><b>No music service contracts</b> where a share of the gross revenue, or an expensive weekly fee, goes to a third
+        party</li>
+      <li><b>Complete control</b> over the songs and albums available on the jukebox, with no third-party advertising</li>
+      <li>Complete control over <b>song pricing</b>, bonus credits and free play</li>
+      <li>Patrons never pay extra to &ldquo;download&rdquo; a song that is already on the jukebox</li>
+      <li>Have <b>all</b> the tracks on every album, not just the one or two deemed &ldquo;popular&rdquo;</li>
+      <li><b>Songs play in full</b>, never cut off partway through</li>
+      <li>The music <b>keeps playing</b> even when the internet is down</li>
+    </ul>
+    <img class="shot" src="../../src/main/resources/static/images/screenshots/jukeanator_queue_640x480_thumb.jpg" alt="JukeANator Queue screen">
+    <div class="caption">The Queue screen, with paid Priority Play</div>
+  </div>
+
+  <!-- Inside right -->
+  <div class="panel">
+    <h2>Operator/Owner Friendly</h2>
+    <p>
+      JukeANator has been in constant development since 2000, and many of its features came from jukebox operators and bar
+      owners. The Commercial Subscription license is a fixed yearly fee, never a share of your earnings, and adds:
+    </p>
+    <ul>
+      <li>Cash, coin and <b>card reader</b> payments, with configurable credits per dollar</li>
+      <li>The <b>JukeANator Mobile App</b>, so patrons can pick songs and add credits from their seats</li>
+      <li>A <b>financial ledger</b> of cash, card and mobile revenue, including the owner/operator split</li>
+      <li>A password-protected Admin screen with an <b>activity log</b></li>
+    </ul>
+    <h3>At Home and in the Game Room</h3>
+    <p>
+      The Free/Trial, Lite and Professional licenses run as a free-play jukebox for parties and game rooms, and Professional
+      adds a Web Interface for picking songs from any browser on your network.
+    </p>
+    <div class="notice">
+      <h3>Public Performance Licensing</h3>
+      <p>
+        Digital Jukebox Technologies, LLC licenses software only and does not provide music or public performance licenses.
+        Playing music in a bar, venue or other place open to the public generally requires public performance licenses, which
+        commercial operators are solely responsible for obtaining directly from the applicable performing rights organizations
+        (in the U.S., ASCAP, BMI and SESAC, since the Jukebox License Office closed in 2025) and any other rights holders. See the License Agreement at www.jukeanator.com.
+      </p>
+    </div>
+  </div>
+</div>
+
+</body>
+</html>

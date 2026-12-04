@@ -6,7 +6,7 @@
   <link rel="canonical" href="https://www.jukeanator.com/features.html">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <meta name="keywords" content="home jukebox software, digital jukebox software, game room jukebox, touchscreen jukebox, party jukebox, mp3 jukebox, CD jukebox conversion, jukebox retrofit, commercial digital jukebox">
-  <meta name="description" content="JukeANator is digital jukebox software for your home, game room and parties, with a classic CD jukebox look, touchscreen support and a phone web app. Commercial licenses are also available.">
+  <meta name="description" content="JukeANator is digital jukebox software for your home, game room and parties, with a classic CD jukebox look, touchscreen support, a web interface and a mobile app for commercial locations. Commercial licenses are also available.">
   <meta name="robots" content="index,follow">
   <meta name="author" content="Digital Jukebox Technologies, LLC">
   <meta name="google-site-verification" content="eZjzOxTxNk-QosX2KyCbY5LeHJQKK282nPkh28p4Y6Q">
@@ -29,7 +29,7 @@
           <span class="icon-bar"></span>
           <span class="icon-bar"></span>
         </button>
-        <a class="brand" href="/"><img class="responsive-image" src="/assets/img/jukeanator_logo_100x24.gif" width="100" height="24" alt="JukeANator Logo"></a>
+        <a class="brand" href="/"><img class="responsive-image" src="/assets/img/jukeanator_logo_nav.png" srcset="/assets/img/jukeanator_logo_nav.png 1x, /assets/img/jukeanator_logo_nav@2x.png 2x" width="100" height="24" alt="JukeANator Logo"></a>
         <div class="nav-collapse collapse">
           <ul class="nav">
             <li><a href="/">Home</a></li>
@@ -65,417 +65,232 @@
   <div class="container">
 
 <div class="row-fluid">
-	<div class="span12">
-	
-      <h4>Features</h4>		
-      <img src="/images/jukeanator_small.gif" width="87" height="16" border="0" alt="JukeANator Digital Jukebox">
-      was designed from the ground up to have the same look and feel as a bar-style CD
-      jukebox, yet also have many advanced features for navigation, selection and content
-      management.
-      <p>
-      In a nutshell, what separates <img src="/images/jukeanator_small.gif" width="87" height="16" border="0" alt="JukeANator Digital Jukebox">
-      from the internet/downloading jukeboxes is:
-      <ul>
-        <li>As the owner/operator of the jukebox, since you are responsible for purchasing 100% of the content, you get 100% of the revenue.<br>&nbsp;<br></li>  <!--See this chart for a breakdown on Return On Investment(ROI), vs. other types of jukeboxes...-->
-        <li>Since it's "Standalone", there is no expensive internet connection to maintain...<br>&nbsp;<br></li>
-        <li>You do not have to pay fees to remove music from one location and add it to another (you can "rotate" content just like you could with vinyl/CD jukeboxes)...<br>&nbsp;<br></li>
-        <li>You can tailor the music <b>completely</b> for a given location, no payola schemes where Top 40 music is forced into the jukebox rotation...<br>&nbsp;<br></li>
-        <li>You do not have to worry about the jukebox manufacturer/distributor pushing their own advertisements onto your jukeboxes (I've heard many complaints from locations where liquor that isn't served is advertised prominently on the internet/downloading jukeboxes)...<br>&nbsp;<br></li>        
-        <li>Content-wise, your customers would probably rather choose from, say, 400 locally stored albums at 3-4 credits per dollar, versus 2 credits per dollar for "locally cached" music and 6-8 credits for music that has to be "downloaded"...  What they don't tell you is 
-        they arbitrarily choose 2-3GB of music as "local" and everything else as "downloadable".  In other words, if you have to search for a song and pay 7 credits to "download" it, you'll find out that the next time you want to play that song, you will still need to pay
-        7 credits and have it be "downloaded" again, even though, that song is most likely already available on that jukeboxe's hard drive)!!  Total scam!  If you as a customer, are subsidizing the location to add music (just like buying $.99 downloads online, you would think
-        that the bar would have that song "in the bank" going forward, but that's not how it works with the downloaders...<br>&nbsp;<br></li>
-        <li>One of the biggest complaints (of which there are many) that I hear about the downloaders is that only the top 2-3 popular tracks from a given CD are included locally (which makes you have to pay 7 credits to hear your favorite song)
-        Now, who ever heard of including 2-3 tracks from Pink Floyd's "The Dark Side of the Moon"???  With JukeANator, since you can purchase a whole CD online for only a few dollars more than cherry-picking a handful of songs, then give your patrons the choice 
-        to pick which tracks they want to hear. 
-        <br>&nbsp;<br></li>
-      </ul>
-      
-      <p>
-        <img src="/images/icon_new.gif" alt="JukeANator Digital Jukebox New Feature">
-        <font size="-1"><b>Linux and Mac OS-X Support</b></font><br>
-        JukeANator is capable of running under Linux and Mac OS-X, provided that the appropriate Java Runtime Environment (JRE) from Oracle, formerly Sun, has been installed on the machine including the Java Media Framework.
-        JukeANator can be extended via the ISongPlayer or IVideoSongPlayer java interfaces (using dependency injection in JukeANator.properties),
-        to use any user-defined song player (if native, then can be interfaced through JNI, or otherwise) 
-        <p>
-      
-        <img src="/images/icon_new.gif" alt="JukeANator Digital Jukebox New Feature">
-        <font size="-1"><b>Automatic Cover Art Extraction from iTunes</b>
-        </font>
-        <br>
-        When performing a disk scan, any iTunes songs with the cover art embedded in them will be extracted and used for the cover art.
-        <p>
+  <div class="span12">
 
-        <img src="/images/icon_new.gif" alt="JukeANator Digital Jukebox New Feature">
-        <font size="-1"><b>Automatic Cover Art Retrieval from Amazon.com</b>
-        </font>
-        <br>
-        When performing a disk scan, if any cover art isn't present (any valid JPEG file), then an attempt is made to retrieve the cover art
-from Amazon.com using either the CD artist/title embedded in an ID3 tag (or via the names of the parent folders).  Well, this feature has
-been around for a long time, but I've enhanced it with the ID3 support as of late...
-        <p>
+    <h4>Features</h4>
+    <p>
+      JukeANator turns your own music collection into a classic, bar-style jukebox. It keeps the simplicity of a CD jukebox,
+      adds the search, browsing and queue management of a modern digital jukebox, and runs on ordinary, off-the-shelf
+      hardware, whether that is a desktop computer, a game room cabinet, a retrofitted CD jukebox or a commercial jukebox in a bar.
+    </p>
 
-        <img src="/images/icon_new.gif" alt="JukeANator Digital Jukebox New Feature">
-        <font size="-1"><b>Dual Display ScreenSaver</b>
-        </font>
-        <br>
-        A new screensaver option for dual display systems shows the main screen saver on the (presumably) primary touch screen display and 
-        a (presumably an HDTV or non touch screen display) cover art taking up the whole display on the secondary display.
-        <p>
+    <h4>Why JukeANator?</h4>
+    <ul>
+      <li><b>You own the music, and you keep the revenue.</b> There is no music subscription, no weekly service fee and no
+        revenue share with a manufacturer or distributor. Every dollar the jukebox earns belongs to the owner and operator.</li>
+      <li><b>Complete control of the content.</b> Play the music that suits your home or your location. Nothing is forced into
+        rotation, and no third-party advertising is ever shown on the screen.</li>
+      <li><b>Whole albums, not just the hits.</b> Load complete albums so patrons can choose any track, not only the two or three
+        most popular songs from each one.</li>
+      <li><b>Rotate music freely.</b> Add, remove or move albums between jukeboxes at any time, at no charge, just as you could
+        with CD and vinyl jukeboxes.</li>
+      <li><b>Songs play in full.</b> Long tracks are never cut off partway through.</li>
+      <li><b>The music keeps playing without the internet.</b> The library is stored on the jukebox itself, so an internet outage
+        never silences it.</li>
+    </ul>
 
-        <img src="/images/icon_new.gif" alt="JukeANator Digital Jukebox New Feature">
-        <font size="-1"><b>Pulse Bill Acceptor Support</b>
-        </font>
-        <br>
-        When used in conjunction with a keyboard encoder, JukeANator can interface with <b>any</b> +12v pulse-based coin/bill acceptor.
-        <p>
+    <h4>Any Screen, Any Computer</h4>
+    <p>
+      <b>Windows, Linux and macOS</b><br>
+      JukeANator is written in Java, so one download runs on Windows, Linux and macOS. Songs are played with VLC on every
+      operating system, or with Winamp on Windows. See the <a href="/download.html">Download</a> page for setup guides.
+    </p>
+    <p>
+      <b>Landscape or Portrait</b><br>
+      The screens automatically adapt to the shape of the display. A widescreen monitor gets the landscape layout, and a monitor
+      rotated on its side gets a portrait layout designed for tall, jukebox-style cabinets.
+    </p>
+    <p>
+      <b>Many Screen Resolutions</b><br>
+      The layout scales to the resolution of the display, from full HD (1920 x 1080) widescreen monitors down to older
+      1024 x 768 and 1280 x 1024 touch screens, so an existing jukebox cabinet or monitor can be reused.
+    </p>
+    <p>
+      <b>Built for Touch Screens</b><br>
+      Large buttons, wide touch-friendly scroll bars and a full on-screen keyboard mean no physical keyboard or mouse is ever
+      needed. The mouse pointer can be hidden, and an optional touch indicator shows where the screen was touched, which helps
+      with older touch screens.
+    </p>
+    <p>
+      <b>Off-the-Shelf Hardware</b><br>
+      Use your own computer, monitor and speakers, retrofit an existing CD jukebox with a
+      <a href="/conversionkits.html">conversion kit</a>, or build a custom cabinet. Bill acceptors, coin acceptors and card
+      readers connect through a standard keyboard encoder.
+    </p>
 
+    <h4>Finding and Choosing Music</h4>
+    <p>
+      <b>Home Screen</b><br>
+      The whole library is laid out as a grid of album covers, sorted by artist or album title, with a letter bar for jumping
+      straight to any part of the alphabet. Tap an album to see its track listing, then tap a song to queue it.
+    </p>
+    <p>
+      <b>Legacy CD Jukebox View</b><br>
+      For a classic look, the Legacy view shows each album's cover art beside its complete track listing, so a song can be picked
+      with a single tap. The operator chooses which view the jukebox starts in, and it returns to that view after a period of
+      inactivity.
+    </p>
+    <p>
+      <b>Popularity Indicators</b><br>
+      Bars next to each song show how often it has been played, which takes the guesswork out of choosing a song from an album
+      you don't know well.
+    </p>
+    <p>
+      <b>Search</b><br>
+      Type part of an artist, album or song name and results appear as you type, side by side in separate Artists, Albums and
+      Songs columns. Tap an artist to see all of their albums, tap an album to see its tracks, or tap a song to play it.
+    </p>
+    <p>
+      <b>Hot Here</b><br>
+      Shows the artists, albums and songs that are most popular at this location, sortable by popularity or by name. It is the
+      quickest way for a patron to find a crowd favorite.
+    </p>
+    <p>
+      <b>Genres</b><br>
+      Every genre in the library is shown as a large, easy-to-tap tile. Tapping a genre shows its artists, albums and songs. Genres
+      come from how the music is organized on disk or from the songs' own tags, so the operator decides how the library is grouped.
+    </p>
+    <p>
+      <b>Song Numbers</b><br>
+      Every song is automatically given a unique number based on its genre, artist and album, so songs can also be chosen by
+      number, just like a traditional CD jukebox, with no labels to print or discs to renumber.
+    </p>
 
-        <img src="/images/icon_new.gif" alt="JukeANator Digital Jukebox New Feature">
-        <font size="-1"><b>Keyboard Mappings</b>
-        </font>
-        <br>
-        JukeANator can be configured to map all UI actions as keystrokes (which can be used to use physical buttons instead of a touch screen)
-        <p>
+    <h4>The Song Queue</h4>
+    <p>
+      <b>Queue and Play History</b><br>
+      The Queue screen shows the songs that will play next, in order, with each song's cover art, artist and priority. A
+      "Show History" switch lists the songs that have already played and when, so that great song from a few minutes ago is easy
+      to find.
+    </p>
+    <p>
+      <b>Song Priority</b><br>
+      Songs can be added at a higher priority so they play ahead of other selections. At home, this means the song you want next
+      really does play next. On a commercial jukebox, "Priority Play" lets patrons spend extra credits to jump ahead, which
+      increases revenue.
+    </p>
+    <p>
+      <b>Fair Play Rules</b><br>
+      The operator can set how long must pass before the same song can be played again, and how many songs in a row may be by the
+      same artist, so one patron cannot monopolize the jukebox.
+    </p>
+    <p>
+      <b>Explicit Lyrics Schedule</b><br>
+      Songs with explicit lyrics can be allowed at all times, or only during set hours, such as after 9:00 PM.
+    </p>
+    <p>
+      <b>Great for Parties and DJs</b><br>
+      From the Admin screen you can skip, pause or play any song immediately, move songs up or down, remove songs, shuffle or
+      flush the queue, lock it, queue an entire album at once, and load or save playlists.
+    </p>
 
-        <img src="/images/icon_new.gif" alt="JukeANator Digital Jukebox New Feature">
-        <font size="-1"><b>Spanish</b>
-        </font>
-        <br>
-        JukeANator is available with support for Spanish and can be extended (both text and graphics) to any Country/Language combination.
-        <p>
+    <h4>Background Music and Random Play</h4>
+    <p>
+      <b>Never a Silent Room</b><br>
+      When nobody has picked a song, JukeANator keeps the music going from a background music playlist that you choose, while
+      always keeping a minimum number of songs in the queue. Patron selections still play first.
+    </p>
+    <p>
+      <b>Smart Background Music</b><br>
+      During the hours you choose, background music can be broadened with popular songs by the same artists and from the same
+      albums, plus a share from your favorite albums. Every song in the rotation plays before any song repeats.
+    </p>
+    <p>
+      <b>Line-In Audio</b><br>
+      As an alternative to background music, the jukebox can play an external audio source, such as a TV or a satellite radio,
+      through its line-in input whenever the queue is empty, and switch back as soon as a song is selected.
+    </p>
 
+    <h4>Web Interface and Mobile App</h4>
+    <p>
+      <b>Web Interface</b><br>
+      With a Professional or Commercial license, you can browse the music library, see what is playing now and manage the song
+      queue on your own jukebox from any web browser on your network, using a phone, tablet or computer.
+    </p>
+    <p>
+      <b>Mobile App: Patrons Pick Songs From Their Seats</b><br>
+      With the JukeANator Mobile App, patrons at bars and venues can browse the music library, see what is playing now, queue songs,
+      build their own playlists and add credits to their account, all from their phone. It also runs in any phone's web browser,
+      with no download required. The Mobile App connects patrons to commercial jukeboxes through www.jukeanator.com, so it is
+      available only for jukeboxes running a <a href="/order.html">Commercial Subscription</a> license. Go to
+      <a href="/get-app">www.jukeanator.com/get-app</a> or scan the QR code on the <a href="/">Home</a> page.
+    </p>
+    <p>
+      <b>Separate Mobile Pricing</b><br>
+      The operator can set a different price for songs selected from the Mobile App than for songs selected at the jukebox.
+    </p>
 
-        <img src="/images/icon_new.gif" alt="JukeANator Digital Jukebox New Feature">
-        <font size="-1"><b>Video/Karaoke</b>
-        </font>
-        <br>
-        JukeANator can be configured to play video/karaoke content, preferably on a dual display system.
-        (for commercial use, you must secure the appropriate rights)
-        <p>
+    <h4>Music Library Management</h4>
+    <p>
+      <b>No Special Preparation</b><br>
+      Copy your MP3, FLAC and WAV files into genre, artist and album folders and the jukebox finds them, including compilation
+      and multi-disc albums. Rescan the library from the Admin screen whenever music is added or removed.
+    </p>
+    <p>
+      <b>Automatic Cover Art and Song Information</b><br>
+      Cover art is taken from an image in the album's folder or from the art embedded in the songs. Album and song details can
+      also be looked up automatically from online music databases such as Discogs and MusicBrainz.
+    </p>
+    <p>
+      <b>Album Editor</b><br>
+      Correct an album's artist, title, songs or other details at any time from the Admin screen.
+    </p>
+    <p>
+      <b>Unlimited Library</b><br>
+      With a Lite, Professional or Commercial license, there is no limit on the number of albums or songs. Break the "100 CD" limit
+      of a traditional CD jukebox.
+    </p>
 
-        <img src="/images/icon_new.gif" alt="JukeANator Digital Jukebox New Feature">
-        <font size="-1"><b>Dynamic Song Player</b>
-        </font>
-        <br>
-        JukeANator can be configured to play multiple proprietary song types.  That is, you can have Windows Media, iTunes/QuickTime content
-        mixed together along with standard MP3s and JukeANator will automatically switch the song player that supports that song type.
-        <p>
+    <h4>Home and Game Room Use</h4>
+    <p>
+      <b>Free Play</b><br>
+      With the Free/Trial, Lite and Professional licenses, the jukebox runs in free play mode: there are no credits, and every song
+      selection is free. The Free/Trial version never expires, so you can try JukeANator with your own music before you buy.
+    </p>
+    <p>
+      <b>Screen Saver and Hibernation</b><br>
+      An optional screen saver shows the cover art of the song that is playing, and the jukebox can be scheduled to hibernate
+      overnight.
+    </p>
 
-        <img src="/images/icon_new.gif" alt="JukeANator Digital Jukebox New Feature">
-        <font size="-1"><b>Video/Advertisment Screen Saver</b>
-        </font>
-        <br>
-        JukeANator can be configured to have a screen saver that will play either videos or static images that are user-provided.
-        (for commercial use, you must secure the appropriate rights)
-        <p>
+    <h4>Commercial Use</h4>
+    <p>
+      <b>Cash, Card and Mobile Payments</b><br>
+      With a <a href="/order.html">Commercial Subscription license</a>, JukeANator accepts pulse bill acceptors and coin acceptors and supports
+      card readers such as the Nayax VPOS Touch, as well as credits added through the Mobile App.
+    </p>
+    <p>
+      <b>Flexible Pricing</b><br>
+      Set the number of credits per dollar, bonus credits for $5 and $10 purchases, and the extra cost of Priority Play. Patrons can
+      also spend credits to move or remove songs in the queue, with the cost of each action shown before anything is spent.
+    </p>
+    <p>
+      <b>Financial Ledger</b><br>
+      Every cash, card and mobile purchase is recorded. The ledger calculates the split between the location owner and the operator
+      and can email a summary of each period's earnings.
+    </p>
+    <p>
+      <b>Secure Admin Screen</b><br>
+      The Admin screen is protected by a login, and an activity log records what has happened on the jukebox. Credits can be added
+      or removed by hand when needed.
+    </p>
+    <p>
+      <b>Your Location's Branding</b><br>
+      Each jukebox displays the location's own name and logo.
+    </p>
+    <p>
+      <b>Built to Keep Running</b><br>
+      With very few moving parts, a JukeANator jukebox needs far fewer service calls than a CD jukebox. Songs that cannot be played
+      are skipped automatically, a media player that stops responding is restarted, and the jukebox itself restarts automatically
+      if it ever closes unexpectedly.
+    </p>
+    <p>
+      Commercial operators are solely responsible for obtaining any public performance licenses required for the music they play
+      (see the <a href="/license_agreement.html">License Agreement</a>). For a cost comparison against CD jukeboxes and downloading
+      digital jukeboxes, see the <a href="/comparison_matrix.html">Jukebox Cost Comparison Matrix</a>.
+    </p>
 
-        <img src="/images/icon_new.gif" alt="JukeANator Digital Jukebox New Feature">
-        <font size="-1"><b>Configurable Screens</b>
-        </font>
-        <br>
-        JukeANator can be configured to selectively hide/show all screens/buttons on the UI.
-        <p>
-
-
-        <font size="-1"><b>
-          CD Panel Display</b>
-        </font>
-        <br>
-        Songs are displayed in CD Panels, that contain the CD Cover Art, Artist, and Genre,
-        as well as the songs themselves in their original track ordering.  The net effect
-        is that you have a traditional cover art/song listing association that helps many
-        people to know songs and new play indicators for individual songs to further remind
-        you of which songs off a particular CD are most popular.
-        <p>
-          <font size="-1"><b>
-            Song Play/Usage Indicators</b>
-          </font>
-          <br>
-          There can be an icon next to a song that indicates its level of
-          "popularity"
-          or
-          whether or not it is queued to be played or is the currently playing song.
-          There can be from one to three green bars next to a song to denote how popular this
-          song is, that is, how many times it has been played.  This is made possible by
-          keeping statistics on all song plays.  In addition, there is also a
-          "randomlyPlayed"
-          flag that is set whenever a song is played at random.  What this means is that song
-          will not be randomly selected again until
-          <i>
-            all
-          </i>
-          songs have been played or if
-          the user wishes to reset the song statistics in the Admin screen.
-          <p>
-            <font size="-1"><b>
-              CD Jukebox Look and Feel</b>
-            </font>
-            <br>
-            The user interface looks and acts like a bar-style CD jukebox.  There is a familiar
-            control panel at the bottom of the screen with buttons to allow the user to browse
-            through pages of 4 CDs at a time.  Extensive usability testing was performed with
-            many different age ranges and backgrounds of people to ensure ease of use.
-            <p>
-              <font size="-1"><b>
-                Navigation</b>
-              </font>
-              <br>
-              You can browse 4 CDs (cover art
-              <i>
-                and
-              </i>
-              track listing) at a time with no need
-              to constantly click on a cover art to see the song listings like other digital jukeboxes.
-              Unlike physical flap-based CD jukeboxes, you can jump from the top to the bottom
-              or from one style of music to the next.  You can even jump to the page that contains
-              the CD panel of the song that is currently being played or to the song that is queued
-              up next.  There
-              's even a history, or
-              "back"
-              button that allows you to backtrack the screens
-              allowing you to retrace your steps of up to ten screens (including jumps, searches and
-              views on the popularity screens)
-              <p>
-                <font size="-1"><b>
-                  Song Selection</b>
-                </font>
-                <br>
-                All CDs in the digital jukebox are automatically assigned a number based up how it fits in the
-                genre/artist/cd title ordering scheme.  This CD number, combined with the track number
-                of a song, creates a unique number that is used to identify the song.  Like conventional
-                CD jukeboxes, this number can be used to select a song from the control panel regardless
-                of which CD panels are being displayed, but since CD numbers can change whenever new
-                CDs are added to the system, it is easier just to select a song to be queued by either
-                single-clicking on it and pressing
-                "Enter"
-                , or simply by double-clicking on it.
-                You can also add songs into the song queue by loading playlists
-                or entire CDs at a time by using the special
-                "00"
-                track number (or by
-                double-clicking on a CD
-                's cover art)
-                <p>
-                  <font size="-1"><b>
-                    Search</b>
-                  </font>
-                  <br>
-                  You can search on keywords by Artist, Song Title, CD Title, or everything.  Songs that
-                  have exact matches will appear at the top of the search results, followed by songs that
-                  have partial matches that match the beginning of the word (e.g.
-                  "Aero"
-                  will match
-                  for
-                  "Aerosmith"
-                  ), followed by songs that have partial matches that occur anywhere in
-                  the word (e.g.
-                  "smit"
-                  would also match for
-                  "Aerosmith"
-                  ).
-                  Next to the search results list is a CD Panel display that will show the CD panel for
-                  the currently selected song from the search results.  This is to allow you to see
-                  the cover art and other song listings from that CD.  You can use either your keyboard
-                  or the on-screen keyboard to enter in the search keywords.  The on-scren keyboard is
-                  necessary for keyboard/mouse-less
-                  "kiosk"
-                  operation, such as for a party or in a custom
-                  jukebox cabinet in a bar.
-                  <p>
-                    <font size="-1"><b>
-                      Comprehensive CD/Song Popularity</b>
-                    </font>
-                    <br>
-                    Every time a song is intentionally played, it
-                    's play count is incremented.  If a song
-                    is played at random by the random play feature, then that is kept track of too.  Songs
-                    are contained by a CD Title, which has an age associated with it.  What all this means
-                    is that all the statistics compiled by the digital jukebox are conveyed back to the user in
-                    the interface in two basic ways:  One, every song has a usage icon that will reflect
-                    it
-                    's play count by way of zero to three green bars next to it.  Two, the
-                    "Popular"
-                    screen
-                    can show displays of the Top 50 and Top 100 songs or CDs in the system.
-                    <p>
-                      <font size="-1"><b>
-                        Power Ranking Display</b>
-                      </font>
-                      <br>
-                      Since the age of songs/CDs is kept, ratings by
-                      "Power"
-                      can also be shown.
-                      If two songs both have 10 plays, but one has been in the system half as long
-                      as the other, then the newer song will have a higher power ranking.
-                      Basically, his feature allows you to see what is
-                      "hot"
-                      and getting the
-                      most plays in the shortest amount of time.
-                      <p>
-                        <font size="-1"><b>
-                          New CDs Display</b>
-                        </font>
-                        <br>
-                        Another feature related to keeping the age of songs/CDs is the ability to show
-                        listings of newly added CDs to the system.  These new CDs are also visually
-                        denoted by having a red CD panel border (instead of white).
-                        <p>
-                          <font size="-1"><b>
-                            Explicit CDs Display</b>
-                          </font>
-                          <br>
-                          CDs that have been tagged as having explicit lyrics will be shown with a
-                          blue CD panel border.  Combined with the
-                          "allow explicit lyrics"
-                          setting
-                          from the admin screen, this means that you don
-                          't have to worry about
-                          songs being played at random with explicit lyrics in case you have children
-                          or are in more formal company.  This also allows the bar owner to decide when
-                          to allow these types of CDs to be played.
-                          <p>
-                            <font size="-1"><b>
-                              Recently Played Songs Display</b>
-                            </font>
-                            <br>
-                            As songs are played, a listing of the songs that have been played (in the order
-                            in which they were played) is kept in the Popular screen when the view is set to
-                            "Song"
-                            and the display is set to
-                            "Recent"
-                            .  This feature allows you to go to the
-                            digital jukebox to see what a particular song was named or what CD it was from in case
-                            you liked the song and didn
-                            't know anything about it.
-                            <p>
-                              <font size="-1"><b>
-                                Style/Genre Listings</b>
-                              </font>
-                              <br>
-                              Because CDs are stored under a top-level genre folder, it is possible to
-                              to keep like music together.  This way, you don
-                              't have to wade through
-                              fifty Country CDs if you are in the mood to hear 80
-                              's music.  From the
-                              Style screen, you can see a listing of all the styles of music in the system
-                              and be able to jump from any one style to another just like like that.  While
-                              browsing CDs from the style screen, you can use the
-                              "next by style"
-                              button
-                              to jump from the artists whose names begin with
-                              "A"
-                              to the artists whose names
-                              begin with
-                              "B"
-                              , so if you are viewing your Hard Rock collection, you can skip over
-                              your entire AC/DC and Aerosmith collection if you are in the mood to play
-                              Black Sabbath songs.
-                              <p>
-                                <font size="-1"><b>
-                                  Song Queue Administration</b>
-                                </font>
-                                <br>
-                                Like a normal bar style jukebox, you have the song Jukebox, which is a collection
-                                of songs
-                                <b><i>
-                                  available
-                                </i>
-                                </b>to be played and the song Queue, which is a dynamic
-                                collection of songs that are
-                                <b><i>
-                                  going
-                                </i>
-                                </b>to be played.  This queue is an ordered list of
-                                prioritized songs.  You can adjust the
-                                current priority so that any new songs that are selected will automatically be placed into
-                                the queue higher than lower priority songs.  There are features for rejecting the current
-                                song, removing all songs, playing any song immediately, changing the order of the songs, removing
-                                unwanted songs, loading a playlist of songs into the queue or saving the queue as a playlist. You
-                                can perform many of these functions on multiple songs at once too.  There is even a feature for
-                                moving selected group of songs all the way to the top of the queue or all the way to the bottom
-                                with one right-click of the mouse.
-                                <p>
-                                  <font size="-1"><b>
-                                    Random Play</b>
-                                  </font>
-                                  <br>
-                                  As mentioned above, whenever a song is picked to play at random, that song is flagged as having
-                                  been played and will not be picked randomly again until either
-                                  <i>
-                                    all
-                                  </i>
-                                  songs have been played
-                                  at random or until the random play statistics have been reset.  This is the original feature that
-                                  drove the development of JukeANator.  You can also specify a minimum number of songs to keep in
-                                  the song queue.  Whenever the queue size gets below this number, songs are picked at random and
-                                  are placed into the queue at the lowest priority.  If you pick additional songs on your own, they
-                                  will automatically be ordered higher in the queue because they will have a higher priority.  You
-                                  can specify whether or not you want entire CDs to be added, or whether or not you only want songs
-                                  added randomly that are from the same genre as the currently playing song.
-                                  <p>
-                                    <font size="-1"><b>
-                                      Home/Free Play Mode (non-commercial)</b>
-                                    </font>
-                                    <br>
-                                    With the Free/Trial, Lite and Professional (non-commercial) licenses, there is no concept of credits and selections
-                                    remaining: you have an unlimited number of selections. There are no restrictions on accessing the Admin
-                                    screen, and a mini-control panel by the selection entry field lets you quickly pause/reject the current
-                                    song or adjust the current priority. The current priority defaults to 1. When you increment it to 2 or
-                                    higher, any future songs you add will be added in front of lower priority songs. For private use, it is not
-                                    required to have copyright information displayed on screen. It is the private user's responsibility to
-                                    have the rights to the songs, such as by owning the physical audio CDs or having legally obtained digital
-                                    downloads.
-                                    <p>
-                                      <font size="-1"><b>
-                                        Commercial Mode</b>
-                                      </font>
-                                      <br>
-                                      With a Commercial license, JukeANator can also be used in a commercial
-                                      setting. It supports pulse bill acceptors and coin acceptors (via keyboard encoder) and credit card
-                                      readers, with configurable credits per $1, $2 or $5. The admin screen is hidden behind a userid/password
-                                      login, and patrons see a "selections remaining" field instead of the mini-control panel. An optional
-                                      "Song Priority" dialog lets patrons use additional credits to hear their song next. Commercial operators
-                                      are solely responsible for obtaining any public performance licenses required for the music they play
-                                      (see the <a href="/license_agreement.html">License Agreement</a>).
-                                      <p>
-                                        <font size="-1"><b>
-                                          Multiple Song Format Support</b>
-                                        </font>
-                                        <br>
-                                        You can choose between Winamp (the default), Windows Media Player 10 Series, or Quicktime to play
-                                        your digital songs (Real Player support may be added in the future).  So, if you buy digital songs
-                                        that are in WMA format with digital rights management, then you can use change the song player to
-                                        be Windows Media Player to
-                                        play those protected format songs, along with your normal MP3s (if you have them).  Conversely,
-                                        if you have a library of iTunes songs that are in the AAC protected format, then you can change the
-                                        song player to be QuickTime in order to play those protected format songs.  Or, if you wish to
-                                        use native Java libraries to play your MP3s, then you can specify JMF (Java Media Framework).
-                                        <p>
-                                          <font size="-1"><b>
-                                            Duplicate Song Display</b>
-                                          </font>
-                                          <br>
-                                          In the Admin screen, there is a button for showing the duplicate song finder that will allow you to
-                                          delete duplicate songs in order to make more space on your hard drive. For example, you may have a
-                                          "Greatest Hits"
-                                          CD by an artist and then have other CDs by that artist that have the exact same songs,
-                                          in this case, you may decide to delete the duplicates as you know where the other locations of the
-                                          duplicate songs are.
-                                          <p>
-                                            <font size="-1"><b>
-                                              Dud Song/CD Display</b>
-                                            </font>
-                                            <br>
-                                            In the Admin screen, there is a button for showing the full statistics on either all individual songs
-                                            or by CD, in which you can see how many plays a song/CD has, how old it is, and how much space it is
-                                            taking up on your hard drive.  You can choose to either delete whole or individual songs that you deem
-                                            are either too unpopular (i.e. duds) or are taking up too much space.  You can also choose to
-                                            "ignore"
-                                            CDs so that they still exist on disk, but do not appear in the digital jukebox.  This comes in handy when you
-                                            have seasonal music, such as Christmas Music.  It follows that there is an ignored CD displayer that
-                                            will allow you to un-ignore CDs.
-	</div>				    
+  </div>
 </div>
 
     <div class="row-fluid">

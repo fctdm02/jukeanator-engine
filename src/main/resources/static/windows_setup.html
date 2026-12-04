@@ -41,7 +41,7 @@
           <span class="icon-bar"></span>
           <span class="icon-bar"></span>
         </button>
-        <a class="brand" href="/"><img class="responsive-image" src="/assets/img/jukeanator_logo_100x24.gif" width="100" height="24" alt="JukeANator Logo"></a>
+        <a class="brand" href="/"><img class="responsive-image" src="/assets/img/jukeanator_logo_nav.png" srcset="/assets/img/jukeanator_logo_nav.png 1x, /assets/img/jukeanator_logo_nav@2x.png 2x" width="100" height="24" alt="JukeANator Logo"></a>
         <div class="nav-collapse collapse">
           <ul class="nav">
             <li><a href="/">Home</a></li>
@@ -85,7 +85,7 @@
         <div class="guide-toc">
           <h5>Contents</h5>
           <ol>
-<li><a href="#prerequisite-java-25">Prerequisite: Java 25</a></li>
+<li><a href="#prerequisite-java-21-or-later">Prerequisite: Java 21 or later</a></li>
 <li><a href="#prerequisite-media-player">Prerequisite: media player</a></li>
 <li><a href="#install-jukeanator">Install JukeANator</a></li>
 <li><a href="#elo-et2002l-touchscreen">ELO ET2002L touchscreen</a></li>
@@ -95,16 +95,16 @@
 <li><a href="#network-security">Network Security</a></li>
           </ol>
         </div>
-<h3 class="guide-section" id="prerequisite-java-25">Prerequisite: Java 25 <a class="top-link" href="#top">&uarr; top</a></h3>
-<p>The application needs a <b>Java 25</b> runtime (64-bit). The instructions below install Eclipse Temurin 25 (a free OpenJDK build from Adoptium). A full JRE is needed, not a &quot;headless&quot; one, because the kiosk UI uses Swing.</p>
+<h3 class="guide-section" id="prerequisite-java-21-or-later">Prerequisite: Java 21 or later <a class="top-link" href="#top">&uarr; top</a></h3>
+<p>The application needs a <b>Java 21 or later</b> runtime (64-bit). The instructions below install Eclipse Temurin 25 (a free OpenJDK build from Adoptium, and the current long-term support release); Temurin 21 works the same way. A full JRE is needed, not a &quot;headless&quot; one, because the kiosk UI uses Swing.</p>
 <p>There are two ways to provide Java:</p>
 <ul>
-<li><b>Installed Java (described below):</b> install Java 25 once and make it the default. Then remove the <code>set path=jdk-25.0.2\bin;%PATH%</code> line from <code>GO.CMD</code> (see &quot;Install JukeANator&quot;).</li>
+<li><b>Installed Java (described below):</b> install Java 21 or later once and make it the default. Then remove the <code>set path=jdk-25.0.2\bin;%PATH%</code> line from <code>GO.CMD</code> (see &quot;Install JukeANator&quot;).</li>
 <li><b>Bundled JDK:</b> unzip a JDK 25 (the Temurin <code>.zip</code>, from the download page below) next to the WAR and keep that line in <code>GO.CMD</code>. The archive unpacks to a versioned folder such as <code>jdk-25.0.2+10</code>; rename it to <code>jdk-25.0.2</code>, or change the folder name in the script to match. Nothing has to be installed or made the default.</li>
 </ul>
-<h4 id="prerequisite-java-25-step-1-download">Step 1: Download</h4>
+<h4 id="prerequisite-java-21-or-later-step-1-download">Step 1: Download</h4>
 <p>Open <a href="https://adoptium.net/temurin/releases/?version=25" target="_blank" rel="noopener">https://adoptium.net/temurin/releases/?version=25</a> and choose <b>Operating System:</b> Windows, <b>Architecture:</b> x64, <b>Package Type:</b> JRE. Download the <b>.msi</b> installer.</p>
-<h4 id="prerequisite-java-25-step-2-install">Step 2: Install</h4>
+<h4 id="prerequisite-java-21-or-later-step-2-install">Step 2: Install</h4>
 <p>Run the <code>.msi</code>. On the <b>Custom Setup</b> page, make sure these features are set to <b>Will be installed on local hard drive</b>:</p>
 <ul>
 <li><b>Add to PATH</b> (on by default)</li>
@@ -112,11 +112,11 @@
 <li><b>Associate .jar</b> (optional)</li>
 </ul>
 <p>Finish the installer. It installs to a versioned folder such as <code>C:\Program Files\Eclipse Adoptium\jre-25.0.2.10-hotspot</code>.</p>
-<h4 id="prerequisite-java-25-step-3-make-it-the-default-and-verify">Step 3: Make it the default and verify</h4>
+<h4 id="prerequisite-java-21-or-later-step-3-make-it-the-default-and-verify">Step 3: Make it the default and verify</h4>
 <p>Open a <b>new</b> Command Prompt and run:</p>
 <pre>java -version
 where java</pre>
-<p><code>java -version</code> must report version 25. If it reports an older version, another Java is earlier in the <code>PATH</code>. <code>where java</code> lists them in the order Windows uses them. To fix it, press <code>Win+R</code>, run <code>rundll32 sysdm.cpl,EditEnvironmentVariables</code>, select <b>Path</b> under <b>System variables</b>, click <b>Edit</b>, and move the <code>Eclipse Adoptium\jre-25...\bin</code> entry to the top with <b>Move Up</b>. Also check that <code>JAVA_HOME</code> points to the Temurin 25 folder (without <code>\bin</code>). Open a new Command Prompt and check again.</p>
+<p><code>java -version</code> must report version 21 or later. If it reports an older version, another Java is earlier in the <code>PATH</code>. <code>where java</code> lists them in the order Windows uses them. To fix it, press <code>Win+R</code>, run <code>rundll32 sysdm.cpl,EditEnvironmentVariables</code>, select <b>Path</b> under <b>System variables</b>, click <b>Edit</b>, and move the <code>Eclipse Adoptium\jre-25...\bin</code> entry to the top with <b>Move Up</b>. Also check that <code>JAVA_HOME</code> points to the Temurin 25 folder (without <code>\bin</code>). Open a new Command Prompt and check again.</p>
 <h3 class="guide-section" id="prerequisite-media-player">Prerequisite: media player <a class="top-link" href="#top">&uarr; top</a></h3>
 <p>The application needs a media player installed before it can play songs. It is chosen with <code>song-player.player-type</code> in the external <code>application.yml</code>:</p>
 <ul>
@@ -173,7 +173,7 @@ if %errorlevel% equ 0 goto :eof
 echo %date% %time% JukeANator exited with code %errorlevel%, restarting in 10 seconds&gt;&gt; logs\restarts.log
 timeout /t 10 /nobreak &gt; nul
 goto start</pre>
-<p>The first line switches to the folder containing <code>GO.CMD</code>, so it also works when started from a shortcut or the Startup folder. Remove the second line if Java 25 is installed rather than bundled (see &quot;Prerequisite: Java 25&quot;).</p>
+<p>The first line switches to the folder containing <code>GO.CMD</code>, so it also works when started from a shortcut or the Startup folder. Remove the second line if Java is installed rather than bundled (see &quot;Prerequisite: Java 21 or later&quot;).</p>
 <p>The script restarts JukeANator if it stops unexpectedly:</p>
 <ul>
 <li><b>Exit code 0 ends the script.</b> JukeANator exits with code 0 only when it is meant to stop: <b>Exit</b> on the Admin screen, a declined license agreement, the Free/Trial play limit, or a cancelled first-time music scan.</li>
@@ -359,7 +359,7 @@ powercfg /query SCHEME_CURRENT SUB_SLEEP STANDBYIDLE</pre>
 <li><b>If Windows Update restarted the PC,</b> check the update policies in &quot;Kiosk Mode Settings&quot;, Step 8. With them set, Windows Update never restarts the PC on its own. Active hours alone are not enough, because Windows still restarts outside them.</li>
 </ul>
 <h3 class="guide-section" id="network-security">Network Security <a class="top-link" href="#top">&uarr; top</a></h3>
-<p>At a location the jukebox is usually on the bar's Wi-Fi, often an open guest network shared with anyone nearby. The jukebox never needs to accept a connection from that network: it only makes outgoing connections, the same way a web browser does: to the master (<code>app.master-instance-url</code>, which is also the license server), and, while the song scanner runs, to the song metadata services (see &quot;Kiosk Mode Settings&quot;, Step 8). Patrons use the Web/Mobile UI on the master, not on the jukebox. The steps below make the PC accept nothing from the network. Do them before the jukebox is connected to a location's Wi-Fi.</p>
+<p>At a location the jukebox is usually on the bar's Wi-Fi, often an open guest network shared with anyone nearby. The jukebox never needs to accept a connection from that network: it only makes outgoing connections, the same way a web browser does: to the master (<code>app.master-instance-url</code>, which is also the license server), and, while the song scanner runs, to the song metadata services (see &quot;Kiosk Mode Settings&quot;, Step 8). Patrons use the JukeANator Mobile App, which connects to the master, not to the jukebox. The steps below make the PC accept nothing from the network. Do them before the jukebox is connected to a location's Wi-Fi.</p>
 <h4 id="network-security-step-1-mark-the-wi-fi-network-as-public">Step 1: Mark the Wi-Fi network as Public</h4>
 <p>Windows treats a <b>Public</b> network as untrusted: network discovery and file and printer sharing are off, and Windows Firewall blocks incoming connections. In <b>Settings</b>, then <b>Network &amp; internet</b>, then <b>Wi-Fi</b>, click the network's properties and set <b>Network profile type</b> to <b>Public network</b>. Do this for every Wi-Fi network the jukebox joins. To check it, run this in PowerShell; every network must show <code>Public</code>:</p>
 <pre>Get-NetConnectionProfile | Select-Object Name, NetworkCategory</pre>
@@ -367,7 +367,7 @@ powercfg /query SCHEME_CURRENT SUB_SLEEP STANDBYIDLE</pre>
 <p>By default the application listens on every network connection (port 8080). Add these lines to the end of the external <code>application.yml</code> (in <code>--app.config-dir</code>), then restart the application:</p>
 <pre>server:
   address: 127.0.0.1</pre>
-<p>The jukebox screen talks to the application inside the same program, so nothing else needs port 8080. Leave them out only for a standalone jukebox whose Web/Mobile UI must be opened from phones on the location's own network.</p>
+<p>The jukebox screen talks to the application inside the same program, so nothing else needs port 8080. Leave them out only for a standalone jukebox whose Web Interface must be opened from phones or computers on the local network.</p>
 <h4 id="network-security-step-3-make-mysql-local-only-only-if-mysql-is-installed">Step 3: Make MySQL local-only (only if MySQL is installed)</h4>
 <p>The MySQL installer listens on every network connection and adds firewall rules (<code>Port 3306</code> and <code>Port 33060</code>) that allow incoming connections on all networks, including public ones. Skip this step if the application stores its data as files (no MySQL).</p>
 <p>Open the MySQL settings file in Notepad as Administrator. It is <code>my.ini</code> in <code>C:\ProgramData\MySQL\MySQL Server 8.4</code> (or <code>MySQL Server 8.0</code> for an older install; <code>C:\ProgramData</code> is hidden, so type the path into the address bar). Under the <code>[mysqld]</code> line, add:</p>
