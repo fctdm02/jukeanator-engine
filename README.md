@@ -13,6 +13,17 @@ This file is for developers: building the application with Maven, running it fro
 - [MasterConfig.md](MasterConfig.md): the MySQL database and master mode setup.
 - [docs/MobileApp.md](docs/MobileApp.md): how the iOS/Android app wraps the Web/Mobile UI (see also "Mobile App Packaging/Deployment" below).
 
+# Setting Up a Development PC
+
+Configure git once per PC so that `git pull` rebases local commits onto the remote branch, and sets uncommitted changes aside and restores them afterwards instead of refusing to pull:
+
+```
+git config --global pull.rebase true
+git config --global rebase.autoStash true
+```
+
+Without `rebase.autoStash`, a rebasing `git pull` fails with "cannot pull with rebase: You have unstaged changes" whenever the working tree has any uncommitted edits, even ones unrelated to the incoming commits. If the restored changes conflict with the pulled commits, git reports it and keeps them in the stash list (`git stash list`) until the conflict is resolved.
+
 # Building the Application
 
 Build the WAR from the project directory with the Maven wrapper (no separate Maven install is needed). On Linux:

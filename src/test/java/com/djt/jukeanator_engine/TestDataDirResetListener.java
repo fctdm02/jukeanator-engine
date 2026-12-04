@@ -54,6 +54,15 @@ public class TestDataDirResetListener implements LauncherSessionListener {
     } catch (IOException e) {
       throw new UncheckedIOException("Could not reset test data dir: " + TEST_DATA_DIR, e);
     }
+
+    // Before any Spring context starts, so the guard can put back the pristine fixture.
+    CdStatsFixtureGuard.capture();
+  }
+
+  /** Undoes any change to the preserved CDStats.TXT fixture; see {@link CdStatsFixtureGuard}. */
+  @Override
+  public void launcherSessionClosed(LauncherSession session) {
+    CdStatsFixtureGuard.restore();
   }
 
   private static void deleteRecursively(Path path) throws IOException {

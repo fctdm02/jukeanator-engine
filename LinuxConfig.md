@@ -587,6 +587,40 @@ Reboot to confirm the PC goes straight to the desktop. The account keeps its pas
 - **Wi-Fi:** open the network's settings, and on the **Details** tab tick **Make available to other users**. The password is then stored system-wide instead of in the keyring.
 - **Keyring in general:** open **Passwords and Keys** (Seahorse), right-click the **Login** keyring, choose **Change Password**, enter the current password, and leave the new password blank. The keyring then never needs unlocking. Saved passwords are then stored unencrypted on disk, which is acceptable for a PC in a locked cabinet.
 
+### Step 5: Stop automatic updates
+
+Unlike Windows, Linux Mint never restarts the PC by itself to finish an update. It can, however, install updates automatically in the background. That can replace Java, VLC or system libraries while JukeANator is using them, which can make the running application fail at any time, and a new kernel or driver only takes effect at the next reboot, when nobody is there to check that the jukebox still works. On a jukebox, updates are therefore installed by hand.
+
+**Why this is acceptable on a jukebox PC.** A jukebox PC is an embedded appliance that runs one application. Nobody browses the web, reads email or opens downloaded files on it, which is how most PCs are attacked, and "Network Security" below makes it accept no incoming connections at all. Its only network traffic is outgoing HTTPS (port 443) that the application itself starts:
+
+- **To the master** (`app.master-instance-url`, for example `https://www.jukeanator.com`): the slave's WebSocket (STOMP) connection to its master, and, for both standalone and slave jukeboxes, provisioning a license key or extend code with the license server. Automatic downloads of new application WARs, when added, will also come from the master.
+- **To the song metadata services**, while the song scanner runs: MusicBrainz (`musicbrainz.org`), the Cover Art Archive (`coverartarchive.org`) and Discogs (`api.discogs.com`), for album details and cover art.
+
+With so little exposure, an update that breaks the jukebox in the middle of a busy night does more harm than waiting a few weeks for a security update. So the updates are installed by hand during a maintenance visit instead (see "Maintenance visits" below).
+
+**Turn off automatic updates.** Open **Update Manager** (**Menu**, then **Update Manager**), then **Edit**, then **Preferences**, and on the **Automation** tab turn off **Apply updates automatically**. Leave **Remove obsolete kernels and dependencies** off as well, so a working kernel is never removed. Automatic updates are off on a new Linux Mint install, so this normally only confirms the setting.
+
+Some installs also have Ubuntu's `unattended-upgrades` package, which installs security updates by itself. Check for it:
+
+```
+apt-config dump | grep -E 'Periodic::(Update-Package-Lists|Unattended-Upgrade)'
+```
+
+If it prints `APT::Periodic::Unattended-Upgrade "1";`, turn it off by creating the file with `sudo xed /etc/apt/apt.conf.d/99-jukebox-no-auto-upgrades`, putting these two lines in it, and saving:
+
+```
+APT::Periodic::Update-Package-Lists "0";
+APT::Periodic::Unattended-Upgrade "0";
+```
+
+Run the check again; both values must now be `"0"`. To undo it later, delete the file with `sudo rm /etc/apt/apt.conf.d/99-jukebox-no-auto-upgrades`.
+
+**Maintenance visits.** Turning off automatic updates also stops security fixes, so install them by hand every month or two, at a time the location is closed:
+
+- Open **Update Manager**, click **Refresh**, then **Install Updates**, and enter the account's password when asked.
+- Reboot afterwards (Update Manager shows a reboot notice when a new kernel was installed).
+- Check that the PC comes back by itself to JukeANator full screen (see "Verify" under "Auto-Start JukeANator at Power-On").
+
 ### Verify
 
 Reboot, then run:
@@ -649,10 +683,11 @@ Switch the PC off at the wall or cabinet switch, then switch it on again. Withou
 - **Check the system journal.** In a terminal, `last -x reboot shutdown | head` lists recent restarts and shutdowns. `journalctl --list-boots` lists each boot; `journalctl -b -1 -e` shows the end of the previous boot. If it ends with normal shutdown messages, the PC was shut down or restarted on purpose; if it just stops, the power was cut or the PC froze.
 - **Check for restarts and crash reports.** `logs/restarts.log` lists every automatic restart and its exit code. Any `logs/hs_err_pid*.log` file is a Java crash report; keep it for support.
 - **If the PC restarted but JukeANator did not come back,** check the automatic sign-in (Step 4 under "Kiosk Mode Settings") and the autostart entry (Step 3 above), then repeat the test under "Verify".
+- **If JukeANator stopped around the time updates were installed,** `/var/log/apt/history.log` lists every package installation with its date and time. If updates were installed when nobody was doing maintenance, turn off automatic updates (Step 5 under "Kiosk Mode Settings").
 
 ## Network Security
 
-At a location the jukebox is usually on the bar's Wi-Fi, often an open guest network shared with anyone nearby. The jukebox never needs to accept a connection from that network: it only makes outgoing connections, to the master (`app.master-instance-url`, which is also the license server), the same way a web browser does. Patrons use the Web/Mobile UI on the master, not on the jukebox. The steps below make the PC accept nothing from the network. Do them before the jukebox is connected to a location's Wi-Fi.
+At a location the jukebox is usually on the bar's Wi-Fi, often an open guest network shared with anyone nearby. The jukebox never needs to accept a connection from that network: it only makes outgoing connections, the same way a web browser does: to the master (`app.master-instance-url`, which is also the license server), and, while the song scanner runs, to the song metadata services (see "Kiosk Mode Settings", Step 5). Patrons use the Web/Mobile UI on the master, not on the jukebox. The steps below make the PC accept nothing from the network. Do them before the jukebox is connected to a location's Wi-Fi.
 
 ### Step 1: Turn on the firewall
 
@@ -728,7 +763,7 @@ The application reconnects to the master on its own after the connection drops.
 
 ### Step 7: Keep up with security updates
 
-On a public network, install security updates regularly with **Update Manager** (**Menu**, then **Update Manager**), at least every month or two during a maintenance visit.
+"Kiosk Mode Settings", Step 5 stops automatic updates. On a public network, installing security updates by hand with **Update Manager** every month or two matters more (see "Maintenance visits" there).
 
 ### Verify
 

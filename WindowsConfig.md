@@ -321,7 +321,16 @@ Windows periodically shows full-screen "Let's finish setting up your device" pag
 
 ### Step 8: Stop automatic updates and restarts
 
-Windows 11 has no switch in Settings that turns updates off permanently, but on **Windows 11 Pro** (and Enterprise or Education) the Windows Update policies can. With these settings Windows never downloads, installs or restarts for updates on its own; updates are installed only when someone clicks **Check for updates** in **Settings**, then **Windows Update**. In an Administrator Command Prompt:
+By default, Windows 11 installs updates on its own and then restarts the PC whenever it is outside **Active hours**. Active hours cover at most 18 hours a day, so a jukebox open late, or one that is left on overnight, is eventually restarted without warning. The restart ends JukeANator in the middle of whatever it is doing (see "If JukeANator is found not running" for how to recognise one afterwards: Event 1074 from `MoUsoCoreWorker.exe` or `TrustedInstaller.exe`). Setting Active hours alone does not prevent it.
+
+**Why this is acceptable on a jukebox PC.** A jukebox PC is an embedded appliance that runs one application. Nobody browses the web, reads email or opens downloaded files on it, which is how most PCs are attacked, and "Network Security" below makes it accept no incoming connections at all. Its only network traffic is outgoing HTTPS (port 443) that the application itself starts:
+
+- **To the master** (`app.master-instance-url`, for example `https://www.jukeanator.com`): the slave's WebSocket (STOMP) connection to its master, and, for both standalone and slave jukeboxes, provisioning a license key or extend code with the license server. Automatic downloads of new application WARs, when added, will also come from the master.
+- **To the song metadata services**, while the song scanner runs: MusicBrainz (`musicbrainz.org`), the Cover Art Archive (`coverartarchive.org`) and Discogs (`api.discogs.com`), for album details and cover art.
+
+With so little exposure, a surprise restart in the middle of a busy night does more harm than waiting a few weeks for a security update. So the updates are installed by hand during a maintenance visit instead (see "Maintenance visits" below).
+
+**Turn off automatic updates and restarts.** Windows 11 has no switch in Settings that turns updates off permanently, but on **Windows 11 Pro** (and Enterprise or Education) the Windows Update policies can. With these settings Windows never downloads, installs or restarts for updates on its own; updates are installed only when someone clicks **Check for updates** in **Settings**, then **Windows Update**. In an Administrator Command Prompt:
 
 ```
 reg add "HKLM\SOFTWARE\Policies\Microsoft\Windows\WindowsUpdate\AU" /v NoAutoUpdate /t REG_DWORD /d 0 /f
@@ -338,11 +347,31 @@ What they do:
 
 To block updates completely instead of only notifying, change the first command to `/d 1` (`NoAutoUpdate 1`). The same settings are in the Group Policy Editor (`Win+R`, then `gpedit.msc`) under **Computer Configuration**, then **Administrative Templates**, then **Windows Components**, then **Windows Update**.
 
-Restart the PC. The Windows Update page in **Settings** then shows **Some update policies are managed by your organization**, which confirms the policies are active. Also, in **Settings**, then **Windows Update**, then **Advanced options**, turn off **Get me up to date** and **Receive updates for other Microsoft products**, and turn off **Get the latest updates as soon as they're available** on the main Windows Update page.
+Restart the PC. The Windows Update page in **Settings** then shows **Some update policies are managed by your organization**, which confirms the policies are active. Also, in **Settings**, then **Windows Update**, then **Advanced options**, turn off **Get me up to date** (it lets Windows restart outside Active hours) and **Receive updates for other Microsoft products**, and turn off **Get the latest updates as soon as they're available** on the main Windows Update page.
+
+To check the policies at any time, run:
+
+```
+reg query "HKLM\SOFTWARE\Policies\Microsoft\Windows\WindowsUpdate\AU"
+```
+
+It must list `NoAutoUpdate 0x0`, `AUOptions 0x2` and `NoAutoRebootWithLoggedOnUsers 0x1`.
+
+An update that was already installed before these policies were set can still be waiting for a restart. Restart the PC once after setting them, so nothing is left pending.
+
+To undo all of the above and return to Windows' normal automatic updates, run in an Administrator Command Prompt, then restart:
+
+```
+reg delete "HKLM\SOFTWARE\Policies\Microsoft\Windows\WindowsUpdate" /f
+```
 
 **Windows 11 Home** may ignore these policies. On Home, use **Pause updates** (up to 5 weeks at a time) on the Windows Update page and set **Active hours** under **Advanced options** to cover the hours the jukebox is in use, or upgrade the PC to Pro.
 
-Turning off automatic updates also stops security fixes, so install them by hand during a maintenance visit every month or two (Microsoft Defender virus definitions keep updating on their own and never need a restart).
+**Maintenance visits.** Turning off automatic updates also stops security fixes, so install them by hand every month or two, at a time the location is closed (Microsoft Defender virus definitions keep updating on their own and never need a restart):
+
+- Open **Settings**, then **Windows Update**, click **Check for updates**, and install what it offers.
+- When it asks, click **Restart now**.
+- Check that the PC comes back by itself to JukeANator full screen (see "Verify" under "Auto-Start JukeANator at Power-On").
 
 ### Verify
 
@@ -396,11 +425,11 @@ Switch the PC off at the wall or cabinet switch, then switch it on again. Withou
 - **Check Windows' System log.** Open **Event Viewer** (press `Win+R`, run `eventvwr.msc`), then **Windows Logs**, then **System**, choose **Filter Current Log** and enter `1074,6008,41` as the Event IDs. Event 1074 names the program or user that shut down or restarted Windows, for example Windows Update (`TrustedInstaller.exe` or `MoUsoCoreWorker.exe`). Events 6008 and 41 mean Windows did not shut down cleanly, for example after a power cut.
 - **Check for restarts and crash reports.** `logs\restarts.log` lists every automatic restart and its exit code. Any `logs\hs_err_pid*.log` file is a Java crash report; keep it for support.
 - **If Windows restarted but JukeANator did not come back,** check the auto sign-in (Step 6 under "Kiosk Mode Settings") and the Startup shortcut (Step 3 above), then repeat the test under "Verify".
-- **To keep Windows Update from restarting the PC during opening hours,** open **Settings**, then **Windows Update**, then **Advanced options**, and set **Active hours** to cover the hours the location is open (up to 18 hours). Windows does not restart for updates during active hours.
+- **If Windows Update restarted the PC,** check the update policies in "Kiosk Mode Settings", Step 8. With them set, Windows Update never restarts the PC on its own. Active hours alone are not enough, because Windows still restarts outside them.
 
 ## Network Security
 
-At a location the jukebox is usually on the bar's Wi-Fi, often an open guest network shared with anyone nearby. The jukebox never needs to accept a connection from that network: it only makes outgoing connections, to the master (`app.master-instance-url`, which is also the license server), the same way a web browser does. Patrons use the Web/Mobile UI on the master, not on the jukebox. The steps below make the PC accept nothing from the network. Do them before the jukebox is connected to a location's Wi-Fi.
+At a location the jukebox is usually on the bar's Wi-Fi, often an open guest network shared with anyone nearby. The jukebox never needs to accept a connection from that network: it only makes outgoing connections, the same way a web browser does: to the master (`app.master-instance-url`, which is also the license server), and, while the song scanner runs, to the song metadata services (see "Kiosk Mode Settings", Step 8). Patrons use the Web/Mobile UI on the master, not on the jukebox. The steps below make the PC accept nothing from the network. Do them before the jukebox is connected to a location's Wi-Fi.
 
 ### Step 1: Mark the Wi-Fi network as Public
 
