@@ -162,3 +162,343 @@ Other consoles used later in this checklist:
 - [ ] If rejected under the Payments policy, appeal citing the physical-services exception and the points in 1a; if rejected under Minimum Functionality, list the native features the build uses.
 - [ ] After approval, set `mobile-app.android-store-url` in the production `application.yml` and restart, so the `/get-app` QR codes send Android phones to Google Play.
 - [ ] Every web UI change reaches app users only through a new app build and review.
+
+---
+
+## Part 3: Dev env setup (Windows PC)
+
+A one-time setup for a Windows PC that has never built this project's Android app before. The PC that actually built the app in beta already has all of this in place (the keystore path in Part 2's "Build" section, `C:\Users\jukeanator\keystores\...`, is on that machine) — this section is for a replacement PC, a second developer, or rebuilding after a reinstall. The iPhone equivalent, for an Apple Silicon or Intel Mac, is [apple-appstore-submission-checklist.md](apple-appstore-submission-checklist.md).
+
+### 1. Install git
+
+Download **Git for Windows** from [git-scm.com](https://git-scm.com/download/win) and run the installer with the default options (they include Git Bash, which the commands below assume). Verify from Git Bash:
+
+```
+git --version
+```
+
+### 2. Create SSH keys for GitHub
+
+The repo's remote is SSH (`git@github.com:fctdm02/jukeanator-engine.git`), so this PC needs its own key added to the `fctdm02` GitHub account. From Git Bash:
+
+```
+ssh-keygen -t ed25519 -C "tmyers1@yahoo.com"
+```
+
+Accept the default location and set a passphrase. To have Windows remember it across reboots, run this once in an **elevated** PowerShell (not Git Bash):
+
+```
+Get-Service ssh-agent | Set-Service -StartupType Automatic
+Start-Service ssh-agent
+```
+
+Then, back in Git Bash:
+
+```
+ssh-add ~/.ssh/id_ed25519
+clip < ~/.ssh/id_ed25519.pub
+```
+
+Paste the copied key at GitHub, Settings > SSH and GPG keys > New SSH key. Confirm and clone:
+
+```
+ssh -T git@github.com
+git clone git@github.com:fctdm02/jukeanator-engine.git
+```
+
+### 3. Configure git (identity and a few defaults)
+
+Match the identity the existing commits use (`git log` shows `Tom Myers <tmyers1@yahoo.com>`):
+
+```
+git config --global user.name "Tom Myers"
+git config --global user.email "tmyers1@yahoo.com"
+```
+
+A few defaults worth setting on a new machine:
+
+```
+git config --global init.defaultBranch main
+git config --global pull.rebase false
+git config --global core.autocrlf true
+```
+
+`core.autocrlf true` is the Windows-specific one here (with no equivalent in the Mac setup): it converts line endings to CRLF on checkout and back to LF on commit, which keeps a repo that's also touched from Mac/Linux machines from showing every line as changed.
+
+### 4. Install Android Studio
+
+Android's equivalent of Xcode: download **Android Studio** from [developer.android.com/studio](https://developer.android.com/studio) and run the installer with the default options. Unlike the iOS side, this one install gives everything needed — it bundles its own JDK and installs the Android SDK, platform tools (`adb`) and an emulator through its own setup wizard on first launch. (This is a different, unrelated JDK from the Java 25 in [WindowsConfig.md](../WindowsConfig.md) — that one runs the jukebox *server* `.war` file on a kiosk PC; Android Studio's bundled JDK only builds the app and is never used to run the server.)
+
+After setup, open **SDK Manager** (Tools menu, or the welcome screen) and confirm the SDK Platform matching `targetSdkVersion` 36 (`mobile/android/variables.gradle`) is installed, along with SDK Platform-Tools.
+
+### 5. Install Node.js and npm
+
+Capacitor's CLI and this project's `mobile` scripts need Node (current LTS, version 22 or newer, per [MobileApp.md](MobileApp.md)). Download the Windows installer (the `.msi`) from [nodejs.org](https://nodejs.org) and run it with the default options:
+
+```
+node -v
+npm -v
+```
+
+### 6. Install Capacitor and the Android native project
+
+Capacitor is an npm dependency already declared in `mobile/package.json` (`@capacitor/core`, `@capacitor/android`, `@capacitor/cli`), not a separate install:
+
+```
+cd mobile
+npm install
+npx cap add android
+```
+
+That generates `mobile/android`, already committed to the repo on the existing build machine — on a fresh clone it's already there, so this step is usually just `npm install` followed by opening it (`npm run android`, per [MobileApp.md](MobileApp.md)'s "Day-to-day workflow"), not `cap add` again.
+
+### 7. Install fastlane, and automate Play Console uploads
+
+[fastlane](https://fastlane.tools) does the same job here as on iOS (see the matching section in the Apple checklist): it automates building and uploading a release, replacing the manual Android Studio "Generate Signed App Bundle" steps in Part 2's "Build" section with one command once it's set up. It needs Ruby, which Git for Windows includes, so no separate install for that:
+
+```
+gem install fastlane -NV
+```
+
+Set it up from `mobile/android`:
+
+```
+cd mobile/android
+fastlane init
+```
+
+For Android, `fastlane init` asks for the package name (`com.jukeanator.app`) and a **Google Play service account JSON key** rather than an Apple ID — create one in the Google Cloud project linked to the Play Console (APIs & Services > Credentials > Create Service Account), grant it access under Play Console, Users and Access, and download its JSON key. Keep that file out of git, the same way the Apple checklist keeps the App Store Connect `.p8` key out of git.
+
+A `supply` lane in `mobile/android/fastlane/Fastfile` uploads a signed bundle straight to a track:
+
+```ruby
+default_platform(:android)
+
+platform :android do
+  lane :internal do
+    upload_to_play_store(track: "internal", aab: "app/release/app-release.aab")
+  end
+end
+```
+
+`fastlane internal` then pushes a build to the Internal testing track in one command, instead of the manual upload in Part 2's "Build" section.
+
+### 8. Everything else
+
+- **A code editor.** Not required, but [Visual Studio Code](https://code.visualstudio.com) is a common choice for editing the shared web UI (`src/main/resources/static/app`) alongside Android Studio for the native project and signing.
+- **The upload keystore** (Part 2, "Build") is specific to the one PC that created it and is intentionally outside git — a replacement or second PC needs a copy of `jukeanator-upload.jks` and its password from the backup copy and password manager noted there, not a newly generated keystore (a different upload key would need Google support to reset).
+- **An Android phone for testing**, with the Google account that's on the "JukeANator testers" internal testing list (Part 2, "Test on real Android phones"), and USB debugging turned on (Settings > About phone, tap Build number 7 times, then Settings > Developer options > USB debugging) to run builds from Android Studio directly.
+- **Java and Maven** (building the Spring Boot server itself, `pom.xml` at the repo root) are not needed just to build the Android app against the production server — only install them if this PC will also run the backend locally; see the repo's [README.md](../README.md).
+
+---
+
+## Part 4: Android App Links and push notifications setup
+
+The two "to build" capabilities flagged in Part 1b: opening the email verification link in the app instead of the browser, and "Your song is up next" / "Your song is playing now" notifications.
+
+### 1. Android App Links
+
+Goal: tapping the verification link opens the app directly, the same outcome as Universal Links on iOS, but verified differently — Android checks a **Digital Asset Links** file against the APK's own signing certificate, rather than a Team ID.
+
+- [ ] Get the app's signing certificate SHA-256 fingerprints. Because Play App Signing is enabled (Part 2, "Build"), the certificate installed on patrons' phones is Google's own re-signing key, not the upload key — so the assetlinks.json file needs **both** fingerprints: the one Play Console shows under Setup > App integrity > App signing ("App signing key certificate"), and the upload key's own, from:
+  ```
+  keytool -list -v -keystore C:\Users\jukeanator\keystores\jukeanator-upload.jks -alias upload
+  ```
+- [ ] Host `https://www.jukeanator.com/.well-known/assetlinks.json`, reachable without signing in — this is the exact gap Part 1b already flags ("which `SecurityConfig` does not yet allow without signing in"), so that server change needs to land alongside this file:
+  ```json
+  [{
+    "relation": ["delegate_permission/common.handle_all_urls"],
+    "target": {
+      "namespace": "android_app",
+      "package_name": "com.jukeanator.app",
+      "sha256_cert_fingerprints": [
+        "PLAY_APP_SIGNING_FINGERPRINT",
+        "UPLOAD_KEY_FINGERPRINT"
+      ]
+    }
+  }]
+  ```
+- [ ] Add the intent filter to `mobile/android/app/src/main/AndroidManifest.xml` (Capacitor does not add this automatically, unlike enabling a capability in Xcode):
+  ```xml
+  <intent-filter android:autoVerify="true">
+    <action android:name="android.intent.action.VIEW" />
+    <category android:name="android.intent.category.DEFAULT" />
+    <category android:name="android.intent.category.BROWSABLE" />
+    <data android:scheme="https" android:host="www.jukeanator.com" android:pathPrefix="/app" />
+  </intent-filter>
+  ```
+- [ ] Handle it in the app with the Capacitor App plugin (`App.addListener('appUrlOpen', ...)`), the same listener used on the iOS side, so one piece of app code covers both platforms' verification-link handling.
+- [ ] Verify with `adb shell pm get-app-links com.jukeanator.app` on a test device after installing — it should report the domain as verified.
+
+### 2. Push notifications (Firebase Cloud Messaging)
+
+This is the canonical setup — the Apple checklist's Part 4 recommends routing iOS through the same Firebase project rather than building a separate direct-to-APNs sender, so this Firebase project ends up serving both apps from one server-side integration.
+
+- [ ] Create a project at the [Firebase console](https://console.firebase.google.com) (owner: `tom.myers@jukeanator.com`, the same account used for the Play Console, per Part 2).
+- [ ] Add an Android app to it with package name `com.jukeanator.app`, and download `google-services.json` into `mobile/android/app/`.
+- [ ] Install the plugin and sync:
+  ```
+  cd mobile
+  npm install @capacitor/push-notifications
+  npx cap sync android
+  ```
+- [ ] Declare `POST_NOTIFICATIONS` in `AndroidManifest.xml` and request it at runtime — required from Android 13 (API 33) on; earlier versions don't need the runtime prompt. Part 2's "App features" checklist already flags this permission.
+- [ ] In the app, register for a token only when running natively (`Capacitor.isNativePlatform()`), send it to the server, and store it against the user and location — the same pattern already used for the native-vs-browser split in the voice search plugin.
+- [ ] Server sender: send through Firebase Cloud Messaging using a service account key from this same Firebase project. When the iOS app is built, upload the APNs `.p8` key (from the Apple checklist's Part 4) to this project's Cloud Messaging settings so the one server integration reaches both platforms.
+- [ ] Wire the send into the point where a queued song reaches the front of a jukebox's queue or starts playing — the same live queue events behind the real-time UI.
+- [ ] Test on a real Android phone; emulator push delivery through Google Play services can be unreliable depending on the system image used.
+- [ ] Once both are live, update Part 1b's "to build" labels and the write-up, and check off the matching lines in Part 2's "App features" checklist.
+
+---
+
+## Part 5: Play Store screenshots and video setup
+
+Part 2's "Store listing" checklist names what's needed; this is how to actually produce it.
+
+### 1. Screenshots and graphics
+
+- **Phone screenshots** (at least 2, up to 8): capture from the Android Studio emulator, matching whatever device profile is handy — the emulator toolbar's camera icon saves a PNG at the emulator's exact resolution, no cropping needed. For a real device instead: `adb exec-out screencap -p > screenshot.png`.
+- **To show the geo-fenced location notice without being at a venue**, use the emulator's Extended Controls > Location tab to set a custom latitude/longitude matching the demo venue, the same trick as the iOS Simulator's Location menu in the Apple checklist.
+- **Shots to take** (from Part 2): the venue picker, the location notice on the Add Funds screen (naming the venue), the live queue, and now playing — the same list used for the iPhone screenshots, since it's the same UI.
+- **App icon** (512×512, 32-bit PNG) and **feature graphic** (1024×500, the banner shown at the top of the listing and in some Play Store promotional placements — this one has no iOS equivalent). Both come from the same source art already used for the native app icon in [MobileApp.md](MobileApp.md)'s "App icon and splash screen" section.
+- **Optional:** fastlane's Android actions can also drive screenshot capture across devices/locales automatically (`fastlane supply` with a `screenshots` folder), but for a handful of hand-picked shots the emulator's own screenshot button is simpler.
+
+### 2. The reviewer video, and an optional promo video
+
+The same demo video from the Apple checklist's Part 5 (venue selection, buying credits, picking a song, the jukebox queueing and playing it) is reused here — **one recording session covers both submissions.**
+
+- Google Play's App access declaration (Part 2, "Play Console: App content") takes a **link**, not a direct attachment like Apple's App Review notes — upload the recording to YouTube as **unlisted** (findable only with the link, not search or the channel page) and put that link in the App access write-up from Part 1a.
+- Optionally, a separate short **promo video** can be added to the public store listing itself (visible to everyone, unlike the unlisted reviewer video) — this is purely a marketing extra, not required, and would need its own, more polished edit since it's customer-facing.
+
+---
+
+## Part 6: Play Store privacy policy and Data safety setup
+
+### 1. The privacy policy page
+
+The page at [privacy_policy.html](../src/main/resources/static/privacy_policy.html) already covers account info, location for the geo-fence, voice search and where that audio goes, and Braintree/PayPal for payments — the items Part 2's "Server (production)" checklist calls for. Keep two things in sync with it:
+
+- [ ] When push notifications (Part 4) ship, add a line covering the device push token.
+- [ ] Before submitting, read it against the Data safety answers below — a mismatch between the two is a common cause of a policy rejection, on Google Play as much as the App Store.
+
+### 2. The Data safety form
+
+Play Console, App content > Data safety. Part 2 already has the summary answer; filling the form itself means walking each category and matching it:
+
+- **Personal info** — name, email address. Collected, shared: no, linked to the user: yes.
+- **Financial info** — purchase history. Collected, linked to the user: yes. Card numbers themselves are Braintree's, not the app's, the same distinction as the Apple checklist's "Financial Info" note — decide deliberately whether a saved card's brand/last-four stored server-side counts here, rather than leaving it off by default.
+- **Location** — approximate and precise, collected only at geo-fenced locations, only at the moment a song is queued, not stored. Purpose: app functionality, not advertising or analytics.
+- **Audio** — No for the app itself: voice search audio goes to the device's own speech recognizer (Google's, on Android), not to the JukeANator server, so this isn't data the app collects, only data the OS's recognizer may process.
+- Everything else (Health and fitness, Messages, Photos and videos, Web browsing, App activity shared with third parties, etc.) is Not collected.
+- Confirm "Data is encrypted in transit" (true — HTTPS) and the account/data deletion answer points at both the in-app Delete Account and the web page from Part 2's "Server (production)" checklist.
+
+### 3. Keep it current
+
+Like the App Privacy answers on the Apple side, this isn't fill-once — a build that starts collecting something new (a push token, a QR-scanned location id) needs the form revisited before that version goes out.
+
+---
+
+## Part 7: Content rating and export/legal declarations setup
+
+### 1. Content rating (IARC questionnaire)
+
+Google Play's rating comes from one questionnaire that then generates the actual regional labels (ESRB in the US, PEGI in Europe, USK in Germany, and others) automatically — the same "answer once, several labels come out" shape as Apple's Age Ratings system in the Apple checklist's Part 7, run through the International Age Rating Coalition instead. Fill it out under Play Console, App content > Content rating.
+
+The two questions actually relevant here, matching Part 2's note:
+
+- **Alcohol, tobacco or drug references** — venues are bars, restaurants and pool halls, named in the app itself: answer honestly rather than defaulting to "none".
+- **Mature or suggestive content, via the music library** — the catalog isn't filtered for explicit lyrics, so this should reflect that rather than assuming a clean rating; revisit it if content filtering is ever added as a feature.
+- Everything else the questionnaire asks (violence, sexual content, gambling, user-generated content, shared location with other users) is No.
+- Target audience and content: Part 2 already sets this to 18 and over, which keeps the Families policy (extra rules for apps that target children) out of scope entirely.
+
+### 2. Export and legal declarations
+
+Unlike Apple's per-upload export compliance question, this was a one-time checkbox already accepted when the app was created (Part 2, "Accounts": "Declarations accepted: Developer Program Policies, Play App Signing Terms of Service, US export laws."). There's nothing further to configure here unless the app starts shipping its own custom cryptography beyond standard HTTPS, which would be a reason to revisit it — the same condition that would reopen the question on the Apple side.
+
+---
+
+## Part 8: Play Console agreements, payments profile, and banking/tax setup
+
+Part 2's "Accounts" section shows this is already mostly done (dated 2026-11-26) — this section explains what each piece actually is and why, plus what's genuinely still open.
+
+### 1. What's already in place, and why
+
+- **The Payments profile**, built from the Dun & Bradstreet record, was needed to pay Google's one-time 25 USD registration fee — it's a *buyer*-side profile for that charge, not a payout setup. Because the app earns through "Other" (Braintree, outside Google Play entirely) rather than Google Play Billing, there's no revenue flowing through Google for this app, so — like Apple's Paid Applications Agreement in the Apple checklist's Part 8 — no payout bank account or tax form is needed here either, for the same underlying reason on both stores: nothing is sold through the platform's own billing system.
+- **Trader status: Trader**, under the EU Digital Services Act, already declared — the Android equivalent of the same declaration flagged as likely needed on the Apple side (Apple checklist, Part 8); here it's already done rather than still pending.
+- **Identity verification and phone verification** are both done.
+
+### 2. What's still open
+
+- [ ] Turn on 2-Step Verification for `tom.myers@jukeanator.com` (Part 2 already lists this as outstanding) — do this before relying on this account for anything else, since it's the single sign-in for the whole Play Console presence.
+- [ ] If a future unrelated feature ever needs real Google Play Billing (not song credits, which stays on Braintree per Part 1a), a Merchant account and bank details would need setting up under Payments profile then — not speculatively now.
+
+### 3. Account roles
+
+Add at least one other user under Users and permissions in Play Console, even with one person doing the work. Part 2's own account history — a personal developer account from about ten years ago, closed by Google for inactivity, never recoverable — is this checklist's own concrete example of why a single point of failure on an account that can't be transferred is a real risk.
+
+---
+
+## Part 9: Play Store listing and marketing setup
+
+Part 2's "Store listing" checklist names the fields; this is how to use them well.
+
+### 1. Name, descriptions, and graphics
+
+- **Short description** (80 characters): the one line shown before "Read more" on the listing — make it earn its space, not just restate the app name.
+- **Full description** (4000 characters): same vocabulary as Part 1a and the App access write-up — "song credits", the venue-by-venue framing, no "streaming" or "wallet".
+- **App icon** (512×512) and **feature graphic** (1024×500): covered in Part 5.
+- **Contact email, website, and support URL** (Part 2 already lists these): make sure the support URL actually resolves to something useful, the same requirement as the Apple listing.
+
+### 2. Category and pricing/distribution
+
+- Category: Music and Audio, per Part 2.
+- Price: Free.
+- **Countries:** worth narrowing deliberately to where jukeboxes actually are, the same reasoning as the Apple checklist's Part 9 — there's no benefit to a listing in a country with no venue yet, and it's one less thing to think about for Trader-status and data-protection differences across regions. Start narrow and widen as venues do.
+
+### 3. Marketing extras (optional, not needed for the first submission)
+
+- **Store listing experiments:** Play Console can A/B test different icons, graphics or descriptions against each other automatically — the Android equivalent of Apple's Product Page Optimization. Worth it once there's enough install traffic for a test to mean anything, not before the first release.
+- **Custom store listings:** different listing text or graphics for different traffic sources (for example a QR code printed on a jukebox versus organic search) — an optional later refinement.
+- **A promo video** on the public listing itself (Part 5) is separate from the unlisted reviewer video, and also optional.
+
+---
+
+## Part 10: Final submission and release checklist
+
+Submission day, pulling Parts 1 through 9 together into one pass.
+
+### 1. The day before
+
+- [ ] Accounts in order: 2-Step Verification on, Trader status and Payments profile already done (Part 2, Part 8).
+- [ ] A build tested end to end on a real Android phone through the Internal testing track (Part 2, "Test on real Android phones"), including anything from Part 4 (App Links, push) shipping in this version.
+- [ ] Screenshots, feature graphic, and the reviewer video ready (Part 5).
+- [ ] Privacy policy live and matching the Data safety answers (Part 6).
+- [ ] Content rating and target audience set (Part 7).
+- [ ] Listing text finalized (Part 9).
+- [ ] Production server deployed with whatever this version depends on: CORS for the app origin, the credits-per-location migration, production Braintree and Google Pay credentials (Part 2, "Server (production)").
+
+### 2. Build and upload
+
+- [ ] Increase `versionCode` in `mobile/android/app/build.gradle` (Play rejects a bundle whose version code was already used) and raise `versionName` as wanted.
+- [ ] Build a signed bundle per Part 2's "Build" steps, or `fastlane internal` from Part 3, section 7.
+- [ ] Upload to the **Internal testing** track first, not straight to Production — the same build then moves forward one track at a time.
+
+### 3. Promote through tracks
+
+Unlike the Apple side, where the same uploaded build is simply selected into the App Store version page, Play Console has an explicit **Promote release** action that moves the exact same AAB from one track to the next, with no re-upload:
+
+- **Internal testing** → no Google review, available to the tester list immediately (Part 2).
+- **Closed testing** (optional for this organization account, per Part 2) → a closer preview of review with a defined tester list.
+- **Production**, with a **staged rollout**: start at a modest percentage (Part 2 suggests 20 percent) rather than 100 percent immediately, watch for crashes or bad reviews, and increase the percentage over the following days — Google's equivalent of Apple's Phased Release for Automatic Updates (Apple checklist, Part 10), except here it applies to the very first release too, not just updates to an existing install base.
+
+### 4. Review and rejection handling
+
+- [ ] The first Production submission (and any submission with a policy-sensitive change) goes through Google's review before going live, even on a staged rollout.
+- [ ] If rejected under the Payments policy, appeal from the Policy status page in Play Console, citing the physical-service argument and the points in Part 1a; if rejected under Minimum Functionality, list the native features actually in the build (Part 1b). Google's appeal turnaround tends to run slower and less conversational than Apple's Resolution Center — budget more time for it, and don't treat silence after a few days as a final answer.
+
+### 5. After approval
+
+- [ ] Finish the staged rollout to 100 percent once it looks stable.
+- [ ] Set `mobile-app.android-store-url` in the production `application.yml` and restart, so the `/get-app` QR codes send Android phones to Google Play (Part 2's closing note).
+- [ ] Watch Play Console's Android vitals and user reviews for the first several days.
+- [ ] Every future web UI change reaches app users only through a new build, a version bump, and another trip through the tracks — plan changes to the shared UI accordingly, the same closing point as the Apple checklist's Part 10.

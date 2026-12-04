@@ -138,3 +138,462 @@ Edit this note so that it lists only what the submitted build actually does. A r
 - [ ] Submit for review. If rejected under 3.1.1, reply in the Resolution Center citing 3.1.3(e) and the points in 1a; if rejected under 4.2, list the native features the build uses.
 - [ ] After approval, set `mobile-app.ios-store-url` in the production `application.yml` and restart, so the `/get-app` QR codes send iPhones to the App Store.
 - [ ] Every web UI change reaches app users only through a new app build and review.
+
+---
+
+## Part 3: Dev env setup (new Mac)
+
+A one-time setup for a Mac that has never built this project before: a brand-new iMac, macOS Sonoma 14.8.4, nothing installed yet. The Android app was already built and is in beta on another machine, so this is only the iOS/Xcode side of things (background in [MobileApp.md](MobileApp.md)). "Install Xcode" below covers what was listed as two separate items, since it's one install; the extra slot is used for CocoaPods, which the iOS build needs and is easy to miss.
+
+### 1. Install Homebrew, then git
+
+A fresh macOS install has no package manager and, depending on the macOS version, no `git` on the path. Get [Homebrew](https://brew.sh) first; it makes the rest of this list (git, Node, CocoaPods) one-line installs, and it's also how most of this ecosystem expects to be installed on a Mac.
+
+```
+/bin/bash -c "$(curl -fsSL https://raw.githubusercontent.com/Homebrew/install/HEAD/install.sh)"
+```
+
+Homebrew's installer offers to install the Xcode Command Line Tools if they're missing, and accepting that gives a working `git` immediately. If it doesn't prompt, or to get the latest git:
+
+```
+brew install git
+git --version
+```
+
+### 1a. Intel Macs: without Homebrew
+
+Homebrew's own installer refuses to run on Intel with "Homebrew on macOS is only supported on Apple Silicon processors!" — current Homebrew has dropped Intel support. If this Mac's chip is Intel, not Apple Silicon (Apple menu > About This Mac shows the chip), skip Homebrew and install git, Node and CocoaPods directly instead. Everywhere below that says `brew install …`, use the matching line here instead:
+
+- **git:** installing the Xcode Command Line Tools gives a working git with no Homebrew involved:
+  ```
+  xcode-select --install
+  git --version
+  ```
+- **Node and npm:** download the macOS installer (the `.pkg`, Intel/x64 build) from [nodejs.org](https://nodejs.org) and run it, or use [nvm](https://github.com/nvm-sh/nvm) (its install script doesn't need Homebrew):
+  ```
+  curl -o- https://raw.githubusercontent.com/nvm-sh/nvm/v0.40.1/install.sh | bash
+  nvm install 22
+  node -v
+  npm -v
+  ```
+- **CocoaPods:** macOS ships Ruby, and CocoaPods installs straight from it with no Homebrew:
+  ```
+  sudo gem install cocoapods
+  pod --version
+  ```
+
+If this Intel path turns into a long chain of workarounds — some Capacitor plugins and Xcode tooling increasingly assume Apple Silicon — buying a current Apple Silicon Mac (even a base M1) and running the Homebrew path above is the simpler route; it's worth weighing against the time spent fighting the Intel path.
+
+### 2. Create SSH keys for GitHub
+
+The repo's remote is set up for SSH (`git@github.com:fctdm02/jukeanator-engine.git`), so this Mac needs its own key added to the `fctdm02` GitHub account.
+
+```
+ssh-keygen -t ed25519 -C "tmyers1@yahoo.com"
+```
+
+Accept the default file location (`~/.ssh/id_ed25519`) and set a passphrase. Then add it to the ssh-agent and the macOS keychain, so it survives reboots without re-entering the passphrase:
+
+```
+eval "$(ssh-agent -s)"
+```
+
+Add a `~/.ssh/config` with:
+
+```
+Host github.com
+  AddKeysToAgent yes
+  UseKeychain yes
+  IdentityFile ~/.ssh/id_ed25519
+```
+
+```
+ssh-add --apple-use-keychain ~/.ssh/id_ed25519
+pbcopy < ~/.ssh/id_ed25519.pub
+```
+
+Paste the copied key at GitHub, Settings > SSH and GPG keys > New SSH key. Confirm it works, then clone:
+
+```
+ssh -T git@github.com
+git clone git@github.com:fctdm02/jukeanator-engine.git
+```
+
+### 3. Configure git (identity and a few defaults)
+
+Set the same identity the existing commits use, so authorship on this Mac matches the history (`git log` shows commits as `Tom Myers <tmyers1@yahoo.com>`):
+
+```
+git config --global user.name "Tom Myers"
+git config --global user.email "tmyers1@yahoo.com"
+```
+
+A few defaults worth setting on a new machine, matching how GitHub and most tooling behave today:
+
+```
+git config --global init.defaultBranch main
+git config --global pull.rebase false
+git config --global core.editor "nano"
+```
+
+(`core.editor` only matters for commands that open an editor, like `git commit` with no `-m`; swap `nano` for `vim` or `code -w` if VS Code is installed, per item 8.)
+
+### 4. Install Xcode
+
+iOS apps can only be built, signed and uploaded from Xcode on a Mac. Install it from the Mac App Store (it's a large download, several GB, and can take a while on a new machine). The App Store will only offer an Xcode version whose minimum macOS requirement this Mac meets; if that's not the latest Xcode, update macOS first (System Settings > General > Software Update) and re-check, since Apple periodically requires a current Xcode for App Store uploads (see Part 2, "Build on the Mac").
+
+After installing, open Xcode once to accept the license and let it install its additional components, then from the terminal:
+
+```
+sudo xcode-select --switch /Applications/Xcode.app/Contents/Developer
+sudo xcodebuild -runFirstLaunch
+xcodebuild -version
+```
+
+In Xcode > Settings > Accounts, sign in with the Apple ID that will enroll in the Apple Developer Program (Part 2, "Accounts and agreements"). This is also the point to install CocoaPods, which Capacitor's iOS platform uses under the hood to manage its native dependencies (the `Podfile` inside `mobile/ios/App` once that folder exists):
+
+```
+brew install cocoapods
+pod --version
+```
+
+(On Intel, use the CocoaPods line in 1a instead.)
+
+### 5. Install Node.js and npm
+
+Capacitor's CLI and this project's `mobile` scripts need Node (current LTS, version 22 or newer, per [MobileApp.md](MobileApp.md)):
+
+```
+brew install node
+node -v
+npm -v
+```
+
+(On Intel, use the Node line in 1a instead.)
+
+If a different project on this Mac later needs an older Node version, switch to [nvm](https://github.com/nvm-sh/nvm) instead of `brew install node`; not needed for this project alone.
+
+### 6. Install Capacitor and the iOS native project
+
+Capacitor isn't a system-wide install; it's an npm dependency already declared in `mobile/package.json` (`@capacitor/core`, `@capacitor/ios`, `@capacitor/cli`). Installing it means installing the project's dependencies, then adding the iOS platform:
+
+```
+cd mobile
+npm install
+npx cap add ios
+```
+
+That generates `mobile/ios`, which should be committed to git (Capacitor's own recommendation, and what the Android side already does with `mobile/android`). From here, follow [MobileApp.md](MobileApp.md)'s "One-time setup" and "Day-to-day workflow" sections and Part 2's "Build on the Mac" checklist above (icons and splash screens, signing team, bundle ID, `Info.plist` permission strings) rather than repeating them here.
+
+### 7. Install fastlane, and set up TestFlight
+
+[fastlane](https://fastlane.tools) is a command-line tool that automates building, signing and uploading an iOS app, replacing the manual Xcode "Product > Archive > Distribute App" steps in Part 2's "Test on real iPhones" checklist with a single command. It's optional — the manual Xcode flow works fine for occasional uploads — but worth it once uploading a TestFlight build becomes a repeated thing, the way the Android beta already is.
+
+**Install it.** fastlane is a Ruby gem, so it installs the same way regardless of chip:
+
+```
+sudo gem install fastlane
+```
+
+(`brew install fastlane` also works on Apple Silicon, per Part 1 above, and keeps it updated with the rest of Homebrew; either is fine.)
+
+**Set it up for this project**, from the generated iOS project folder:
+
+```
+cd mobile/ios/App
+fastlane init
+```
+
+`fastlane init` asks for the Apple ID, the app identifier (`com.jukeanator.app`), and whether to let it manage App Store Connect metadata (decline that part — this project's listing is edited by hand per Part 2, "App Store Connect listing"). It creates `mobile/ios/App/fastlane/Appfile` and `Fastfile`; commit both, since they just record this setup, not secrets.
+
+To avoid re-entering an Apple ID password and 2FA code on every upload, use an [App Store Connect API key](https://appstoreconnect.apple.com/access/api) instead (Users and Access > Integrations > App Store Connect API > Generate a key, Developer role is enough for uploads). Download the `.p8` key once — Apple won't show it again — and point fastlane at it in `Appfile`:
+
+```ruby
+app_identifier "com.jukeanator.app"
+apple_id "tmyers1@yahoo.com"
+itc_team_id "..." # App Store Connect team ID, shown in the key's row
+```
+
+Keep the `.p8` file itself out of git (store it outside the repo, or add it to `mobile/ios/App/fastlane/.gitignore`); only its path and ID go in `Fastfile`.
+
+**Add a lane that builds and uploads to TestFlight**, in `mobile/ios/App/fastlane/Fastfile`:
+
+```ruby
+default_platform(:ios)
+
+platform :ios do
+  lane :beta do
+    build_app(scheme: "App")
+    upload_to_testflight
+  end
+end
+```
+
+Then, after a `npm run ios` sync, a build goes to TestFlight with:
+
+```
+fastlane beta
+```
+
+**Set up TestFlight itself**, in App Store Connect (My Apps > the app > TestFlight), once a first build has been uploaded (manually or via `fastlane beta`):
+
+- **Internal testing:** add people who already have a role on the App Store Connect team (up to 100) as internal testers. They get the build immediately, no Apple review needed — the fastest way to get it onto a second iPhone for Part 2's "Test on real iPhones" checklist.
+- **External testing:** create a group, add testers by email (or share a public TestFlight link, up to 10,000 testers total). The first build sent to an external group needs a one-time, lightweight "Beta App Review" from Apple (usually under a day); after that, new builds in the same group go out without review unless they change significantly. External testing needs a short "What to test" note and the Beta App Description filled in.
+- Builds expire from TestFlight after 90 days, so a beta that runs longer needs a fresh upload before then.
+
+### 8. Everything else
+
+- **A code editor.** Not required, but [Visual Studio Code](https://code.visualstudio.com) is the common choice for editing the shared web UI (`src/main/resources/static/app`) alongside Xcode for the native project and signing.
+- **An Apple ID for the iPhone used for testing**, and Developer Mode turned on on that phone (Settings > Privacy & Security > Developer Mode) the first time Xcode tries to run a build on it — iOS otherwise refuses to launch unsigned developer builds.
+- **The Apple Developer Program enrollment itself** (D-U-N-S number, the 99 USD/year organization enrollment) is a business step, not a machine-setup step; it's tracked in Part 2, "Accounts and agreements" above, and is independent of this Mac.
+- **Rosetta 2** is only needed on Apple Silicon Macs for specific Intel-only tools; nothing in this stack (Node, CocoaPods, Xcode) requires it today, so skip it unless something specific asks for it.
+- **Java and Maven** (building the Spring Boot server itself, `pom.xml` at the repo root) are not needed just to build the iOS app against the production server — only install them if this Mac will also run the backend locally; see the repo's [README.md](../README.md).
+
+---
+
+## Part 4: Universal Links and push notifications setup
+
+The two "to build" capabilities flagged in Part 1b: opening the email verification link in the app instead of Safari, and "Your song is up next" / "Your song is playing now" notifications. Both are one-time configuration in the Apple Developer portal and Xcode, plus a couple of files on the production server; neither needs anything from Part 3 beyond a working Xcode.
+
+### 1. Universal Links
+
+Goal: tapping `https://www.jukeanator.com/app/?verify=...` in the verification email opens the app directly, instead of Safari.
+
+- [ ] Apple Developer portal, Certificates, Identifiers & Profiles > Identifiers > the `com.jukeanator.app` App ID > turn on the **Associated Domains** capability.
+- [ ] Xcode, target > Signing & Capabilities > + Capability > **Associated Domains** > add `applinks:www.jukeanator.com`.
+- [ ] Host an Apple App Site Association file on the server at `https://www.jukeanator.com/.well-known/apple-app-site-association` — no file extension, served as `application/json`, no redirect, and reachable without signing in (the Android equivalent, `/.well-known/assetlinks.json`, needed the same carve-out in `SecurityConfig` per [google-appstore-submission-checklist.md](google-appstore-submission-checklist.md)):
+  ```json
+  {
+    "applinks": {
+      "details": [
+        {
+          "appIDs": ["TEAMID.com.jukeanator.app"],
+          "components": [
+            { "/": "/app/*", "comment": "Open verification and other /app/ links in the app" }
+          ]
+        }
+      ]
+    }
+  }
+  ```
+  `TEAMID` is the Apple Developer Team ID, shown on the Membership page of the developer portal.
+- [ ] In the app, listen for the link with the Capacitor App plugin (`App.addListener('appUrlOpen', ...)`) and parse the `verify` token from it, so the app finishes sign-in itself instead of showing the link in a browser.
+- [ ] Verify with Apple's [AASA validator](https://search.developer.apple.com/appsearch-validation-tool/). iOS caches the file aggressively, so a change may not take effect on a device already testing until it's reinstalled or the OS re-fetches it.
+
+### 2. Push notifications
+
+Goal: a notification when the patron's song is about to play, driven by the live queue events the server already emits (Part 1b).
+
+- [ ] Apple Developer portal, Certificates, Identifiers & Profiles > Keys > create an **APNs Auth Key** (check "Apple Push Notifications service (APNs)"). Download the `.p8` once — Apple shows it only at creation — and note its Key ID and the Team ID.
+- [ ] Xcode, target > Signing & Capabilities > + Capability > **Push Notifications**.
+- [ ] Install the plugin and sync:
+  ```
+  cd mobile
+  npm install @capacitor/push-notifications
+  npx cap sync ios
+  ```
+- [ ] In the app, request permission and register for a device token only when running in the app (`Capacitor.isNativePlatform()`), following the same native-vs-browser pattern as the speech-recognition plugin in [MobileApp.md](MobileApp.md). Send the token to the server and store it against the user and location.
+- [ ] Server sender: since the Android checklist already calls for Firebase Cloud Messaging, upload the same APNs `.p8` key to the Firebase console (Project Settings > Cloud Messaging > Apple app configuration) and send through FCM for both platforms, rather than building a separate direct-to-APNs sender for iOS alone — one server-side integration instead of two.
+- [ ] Wire the send into the point where a queued song reaches the front of a jukebox's queue or starts playing (the same live queue events behind the real-time UI).
+- [ ] Confirm the exported build's `aps-environment` entitlement is `production` for TestFlight/App Store builds (Xcode sets this automatically with automatic signing, but it's worth checking in the archived `.ipa` if notifications work in development but not on a TestFlight build).
+- [ ] Test on a real iPhone. Remote push to the Simulator is possible on current Xcode/iOS but is not a substitute for a real device here.
+- [ ] Once both are live, update Part 1b's "to build" labels and the App Review note, and check off the matching lines in Part 2's "App features" checklist.
+
+---
+
+## Part 5: App Store screenshots and video setup
+
+How to actually produce the two visual assets Part 2's "App Store Connect listing" checklist calls for: the screenshots, and the demo video. These are two different things with different requirements — don't conflate them:
+
+- **Screenshots** are public: every App Store visitor sees them on the listing.
+- **The demo video** here is the one from Part 1 — a private attachment or link for App Review only, making the 3.1.3(e)/4.2 case. It's not the optional "App Preview" marketing video that can also appear on the public listing (strict device-matched specs, up to 30 seconds, recorded from a real device over USB); that's a separate, later asset this checklist doesn't cover.
+
+### 1. Screenshots
+
+Apple's exact required sizes change periodically (the November 2026 minimum is the 6.9-inch display; confirm the current list in App Store Connect, Media Manager, before uploading, per this doc's standing note about Apple's requirements). The easiest way to get pixel-exact images with no cropping or scaling guesswork:
+
+- **From the Simulator** (no physical device needed): run the app on the specific simulated model that matches the required size (e.g. iPhone 16 Pro Max for 6.9-inch) via `npm run ios` from `mobile`, navigate to the screen, then **File > Save Screen** (or `Cmd+S`) in Simulator. It saves a PNG at the device's exact resolution directly to the Desktop — already the right size for upload, no edits needed.
+- **To show the geo-fenced location notice without being at a venue**, use the Simulator's Features > Location menu (or a custom GPX in the Xcode scheme) to set the simulated GPS position to the demo venue's coordinates, rather than waiting until there's physical access to one.
+- **Shots to take** (from Part 2): the venue picker, the location notice on the Add Funds / credits screen (naming the venue — this is also evidence for the 3.1.3(e) argument in Part 1a), the live queue, and now playing. Keep the dark UI as-is; it's accurate to how the app looks.
+- **Optional polish:** fastlane (installed in Part 3) includes `frameit`, which adds a device bezel around a screenshot — purely cosmetic, not required by Apple. For more screens or future localizations, fastlane's `snapshot` action can drive UI tests across every required device size automatically, but for a handful of hand-picked screens the Simulator's Save Screen is simpler and faster.
+
+### 2. The App Review demo video
+
+Shot list is already in Part 2: select the venue (or scan its QR code once built), buy credits (showing the location notice), pick a song, show it land in the jukebox's queue, show the jukebox playing it. About 1–2 minutes, filmed at a real venue with a real jukebox.
+
+- **Recording it:** use the iPhone's own screen recorder (Control Center > Screen Recording), with the **microphone turned on** (long-press the Screen Recording control to enable it) — this captures the phone's screen *and* the venue's ambient sound, including the jukebox actually playing the picked song, in one take. No extra equipment or app needed.
+- **Trimming and exporting:** the Photos app can trim the recording directly on the phone; for more control, AirDrop it to the Mac and use QuickTime Player (already on macOS, no install) — File > Open, then Edit > Trim, then File > Export As (1080p is more than enough; keep the file modestly sized).
+- **Attaching it:** App Store Connect's App Review Information has a notes/attachment area with its own size limit (confirm the current limit when submitting, it has changed over the versions). If the exported file doesn't fit, host it somewhere reachable without a password or sign-in — an unlisted YouTube video or a public-link Google Drive/Dropbox file both work — and put that link in the notes instead, as the draft note in Part 1a already assumes ("The attached video shows…" — swap in the link if attaching directly isn't practical).
+- **Keep it matched to the build submitted.** If a feature shown in the video (like QR scanning or push notifications from Part 4) isn't in the build being reviewed yet, cut it from the video or re-record once it is — a reviewer who can't reproduce what the video shows is a fast way to a rejection.
+
+---
+
+## Part 6: App Store privacy policy and data safety setup
+
+Apple calls this **App Privacy** (shown to customers as the "privacy nutrition label" on the listing) rather than "Data safety" — that's the Google Play name for the same idea, from [google-appstore-submission-checklist.md](google-appstore-submission-checklist.md). The two should describe the same underlying facts, so anything that changes here should change there too.
+
+### 1. The privacy policy page
+
+The page at [privacy_policy.html](../src/main/resources/static/privacy_policy.html) (`https://www.jukeanator.com/privacy_policy.html`) is already in good shape for this: it covers account info, location for the geo-fence, voice search and where that audio goes, and Braintree/PayPal for payments — the exact items Part 2's "Server (production)" checklist calls for. Two things to keep in sync with it:
+
+- [ ] When push notifications (Part 4) ship, add a line covering the device push token: that it's stored to deliver "your song is up next" notifications, and nothing more.
+- [ ] Before submitting, read it against the App Privacy answers below — Apple reviewers compare the two, and a data type declared as collected but never mentioned in the policy (or vice versa) is a common Guideline 5.1.1 rejection reason.
+
+### 2. The App Privacy questionnaire in App Store Connect
+
+My Apps > the app > **App Privacy** (left sidebar) > Get Started. For each data type actually collected, it asks whether it's linked to the user's identity and whether it's used for tracking (Apple's narrow definition: combining it with data from other companies' apps or websites, or sharing it with a data broker — JukeANator does neither, so every "used for tracking" answer here is No, and the App Tracking Transparency prompt and its `Info.plist` string are not needed).
+
+Based on what the server actually stores, matching Part 2's existing summary:
+
+- **Contact Info** — name, email address. Linked to identity: yes.
+- **Purchase History** — credit purchases, per location. Linked to identity: yes.
+- **Location** — precise location, collected only at geo-fenced locations, only at the moment a song is queued, and not stored (per the privacy policy). Linked to identity: yes. Purpose: app functionality.
+- **Identifiers** — the account/user ID. Linked to identity: yes.
+- **Audio Data** — worth a deliberate No here: voice search audio goes to Apple's own on-device/cloud speech recognizer, never to the JukeANator server (the privacy policy is explicit about this), so it is not data this app collects.
+- **Financial Info** — double-check this one rather than assuming: Braintree, not the server, holds full card numbers, but if a saved card's brand and last four digits are stored server-side for the Payment Methods screen, that's arguably "Other Financial Info" under Apple's categories and should be declared, even though it's not sensitive. Decide this deliberately rather than leaving it off by default.
+- Everything else (Health, Financial Info beyond the above, Sensitive Info, Contacts, User Content, Browsing/Search History sent off-device, Diagnostics shared with Apple, etc.) — Data Not Collected, unless something is added later that changes this.
+
+### 3. Keep it current
+
+The App Privacy answers are per-version-submission in effect — Apple expects them kept accurate as the app changes, and a build that starts collecting something new (push tokens, QR-scanned location IDs) needs the questionnaire revisited before that version goes out, not after. Add a line to Part 4 and any future native-feature work reminding to check back here.
+
+---
+
+## Part 7: Age rating and export compliance setup
+
+Two separate questionnaires in App Store Connect, both quick to fill out, both easy to get honestly wrong for a bar jukebox app. Confirm the current location and wording of each in App Store Connect before submitting, since Apple has moved both of these around between UI versions.
+
+### 1. Age rating
+
+Apple's current Age Ratings flow asks about a set of content descriptors, each rated by frequency (None / Infrequent or Mild / Frequent or Intense), and derives the public age band — plus the per-territory ratings boards it maps to (ESRB-style in the US, PEGI-style in the EU, USK in Germany, and so on) — from the combined answers. Answer it once, carefully, since everything downstream is generated from it. Set it in App Store Connect under the app's App Information / Age Rating section.
+
+The two descriptors actually relevant to this app:
+
+- **Alcohol, tobacco, or drug use or references.** Venues are bars, restaurants and pool halls, and the app names and shows them — this is at least "Infrequent/Mild", possibly more depending on how explicitly the listing or screenshots reference drinking. Part 2's listing checklist already flags this ("answer the alcohol references question honestly"); this is where that answer actually goes.
+- **Mature/suggestive themes or language, via the music library.** The patron picks from a general music library that isn't curated or filtered for explicit content — if the catalog includes tracks with explicit lyrics and there's no filter or parental control in front of it, that pushes the age band up (the old system called this "frequent/intense mature themes" territory, per Part 2's note). Decide this based on what's actually in the library today rather than defaulting to the lowest rating; if explicit-content filtering is ever added as a feature, this answer should be revisited and likely lowered.
+- Everything else Apple asks about (gambling, contests, unrestricted web access, user-generated or unmoderated content, horror/violence) is No for this app — the WebView only loads the app's own UI, and there's no chat, forum or similar between patrons.
+
+### 2. Export compliance
+
+Apple asks, on every upload, whether the app uses encryption, because of U.S. export control law (EAR) around cryptographic software — not an Apple-specific rule. The app only uses standard HTTPS/TLS through the OS's own networking (no custom or proprietary cryptography is implemented in the app itself), which qualifies for the export exemption under License Exception ENC for apps using only standard, publicly-available encryption — the same exemption essentially every app that merely talks HTTPS relies on, and it needs no annual self-classification report or filing with BIS, unlike apps that ship their own crypto implementation.
+
+Declare that once in `Info.plist`, so App Store Connect stops asking on every single upload (Part 2's "Build on the Mac" checklist already has this item):
+
+```xml
+<key>ITSAppUsesNonExemptEncryption</key>
+<false/>
+```
+
+If this is ever missing or set wrong, App Store Connect will ask the encryption question again on the next upload (Export Compliance Information) instead of using the `Info.plist` answer automatically — if that happens, answer "No" to using encryption beyond what's exempt (standard HTTPS), which is accurate as long as nothing in the app later adds its own encryption (for example, end-to-end encrypting a feature locally) without revisiting this.
+
+---
+
+## Part 8: App Store Connect agreements and banking/tax setup
+
+This section's main point is what's *not* needed. Most guides to this screen assume a paid app or one with In-App Purchase, which this one deliberately isn't — Part 1a's whole case is that song credits are paid through Braintree, outside Apple's purchase system. That choice changes what belongs here. Everything below lives in App Store Connect under Business > Agreements, Tax, and Banking.
+
+### 1. What actually applies to a free app with no In-App Purchase
+
+- [ ] **Apple Developer Program License Agreement.** Accepted automatically as part of enrolling the organization (Part 2, "Accounts and agreements"). Whoever completed that enrollment is the **Account Holder** — the one person who must personally re-accept it if Apple updates the agreement later (it prompts in App Store Connect when this happens; don't ignore that banner, nothing can be submitted while it's outstanding).
+- [ ] **Paid Applications Agreement: leave it unset.** This is the one that normally asks for banking details and a tax form (W-9 for a US entity), and it's only required for apps that charge a price or sell something through In-App Purchase. Since this app is free with no IAP, don't fill in banking or tax information just because the screen offers to collect it — there's nothing for Apple to pay out, and entering it doesn't help anything ship faster.
+- [ ] If App Store Connect ever blocks a submission citing the Paid Applications Agreement, treat that as a signal to double-check nothing slipped into using IAP (for example, Apple Pay getting flagged as a purchase mechanism even though `APPLE_PAY_ENABLED = false` per Part 1b) rather than filling out banking info to silence it.
+
+### 2. The EU "Trader" declaration (applies even though the app is free)
+
+Separately from the Paid Applications Agreement, the EU's Digital Services Act requires every developer distributing in the EU to declare **Trader** or **non-trader** status, regardless of whether the app itself charges anything through Apple — it's about whether the developer sells goods or services at all, not specifically whether Apple processes the payment. Since song credits are a real paid service, sold to whoever is in front of a jukebox, "Trader" is almost certainly the honest answer here if the app is available in EU territories at all (consistent with treating credits as a real transaction in Part 1a, not a free feature). This declaration lives on the same Agreements, Tax, and Banking page; confirm the current wording and location, since Apple added this relatively recently and has moved it since.
+
+### 3. If In-App Purchase is ever added for something else later
+
+Only relevant if a future unrelated feature (not song credits — that stays on Braintree per Part 1a) ever needs real IAP, for example a cosmetic app feature:
+
+- The Paid Applications Agreement would need signing by the Account Holder.
+- A U.S. business bank account for Digital Jukebox Technologies, LLC, added under Banking (routing and account number; name on the account must match the legal entity on file).
+- A tax form — a W-9 for a US LLC — filled out under Tax Forms.
+- None of this blocks or benefits the current submission; don't set it up speculatively.
+
+### 4. Account roles
+
+Worth adding at least one other **Admin** under Users and Access, even with one person doing the work — the Android checklist's own history (an old personal developer account that was closed for inactivity and could never be recovered, see [google-appstore-submission-checklist.md](google-appstore-submission-checklist.md)) is a reminder that a single point of failure on an account that can't be transferred is a real risk, not a hypothetical one.
+
+---
+
+## Part 9: App Store Connect listing and marketing setup
+
+Part 2's "App Store Connect listing" checklist names the fields to fill in; this fills in how to actually fill them in well, and a few optional marketing levers beyond the required minimum.
+
+### 1. Name, subtitle, keywords and description
+
+- **App name** (30 characters) and **subtitle** (30 characters, shown right under the name). Apple indexes both of these for search, along with the separate 100-character **keywords** field — so don't waste keyword characters repeating a word already in the name or subtitle, it's indexed either way. "JukeANator" as the name, with the subtitle doing the explaining ("Jukebox remote for bars & venues" or similar) uses the space better than a second generic word.
+- **Keywords:** comma-separated, invisible to the customer, 100 characters total. Think about what a patron actually searches — "jukebox", "bar jukebox", "song request", "digital jukebox", "play music bar" — rather than restating the name. Keep "streaming" out of both this field and the description, consistent with Part 1a's "wording to avoid" (App Review reads the listing too, and inconsistent wording there undercuts the 3.1.3(e) argument).
+- **Promotional text** (170 characters) is the one listing field that updates instantly with no new build and no review — a good place for something timely ("Now live at [Venue Name]") that would otherwise need a whole version bump to change.
+- **Description** (4000 characters): the full pitch, same vocabulary as Part 1a and the App Review notes — "song credits", the venue-by-venue framing, no "wallet" or "streaming".
+- **Copyright field:** the legal entity's name, e.g. "2026 Digital Jukebox Technologies, LLC" — matches what's on file from the D-U-N-S/organization enrollment in Part 2.
+- **Support URL** (required) and **marketing URL** (optional) are different fields — support needs to actually work (a page or contact that resolves), per Part 2; marketing can just point at jukeanator.com's homepage, or be left blank.
+
+### 2. Category and the app icon
+
+- Category: Music (primary), Entertainment (secondary) — already decided in Part 2.
+- The App Store listing's 1024×1024 icon is **not** a separate manual upload — since iOS 11 / Xcode 9, App Store Connect pulls it straight from the build's own App Store icon slot in the asset catalog. That's already handled by `npm run assets -- --ios` in [MobileApp.md](MobileApp.md); nothing extra to do here beyond making sure that icon has no transparency and no rounded corners baked in (Apple applies the corner mask itself — a pre-rounded icon shows a visible seam).
+
+### 3. Price and availability
+
+- Price: Free (tier 0), per Part 2.
+- Availability (which countries the app is sold in) is worth deciding deliberately rather than defaulting to every territory: the jukeboxes themselves are physical hardware in specific venues, so there's no benefit to being listed in a country with no venues yet, and narrowing to the countries that actually have (or will soon have) a jukebox sidesteps the EU Trader question from Part 8 until it's actually relevant. Start with the United States and widen later as venues do.
+
+### 4. App Review Information, beyond the notes
+
+Part 2 already covers what goes in the notes (the Part 1 write-up, demo account, video). Two details worth getting right the first time: the contact **phone number** should be one that's actually answered — reviewers occasionally call rather than email — and "Sign-in required" should be turned on with the demo account's credentials entered directly in the fields provided, not only pasted into the free-text notes, so automated and human review both find it.
+
+### 5. Marketing extras (optional, not needed for the first submission)
+
+- **In-App Events:** App Store Connect can promote time-boxed events (a livestream, a sale, a season). Nothing here fits that shape today, but a venue launch ("Now live at [Venue]") could later use it.
+- **Custom Product Pages / Product Page Optimization:** lets different ad traffic land on different screenshots or icons, or A/B-tests them automatically. Worth revisiting once there's enough install traffic to make a test meaningful — not before the first release.
+- **Apple Search Ads (Basic):** a pay-per-install, keyword-targeted ad product aimed at exactly this kind of local/venue search ("jukebox near me"). Optional, and only worth setting up after the app is live and the listing itself is settled — advertising a listing that's still changing wastes spend.
+
+### 6. "What's New" text, going forward
+
+Every future version submission needs release notes text, shown as "What's New in This Version". The very first submission can keep it minimal ("Initial release."); later ones are a good habit to write honestly (a real changelog helps TestFlight-to-production patrons understand what changed), but none of this blocks the first submission.
+
+---
+
+## Part 10: Final submission and release checklist
+
+Submission day. This assumes everything in Parts 1 through 9 has already been done at least once — it's the pass that pulls them together in order, not a restatement of their detail.
+
+### 1. The day before
+
+- [ ] Accounts and agreements in order: organization enrolled, agreements accepted (Part 2, Part 8).
+- [ ] A TestFlight build tested end to end on a real iPhone (Part 2, "Test on real iPhones"), including anything from Part 4 (Universal Links, push) that's shipping in this version.
+- [ ] Screenshots and the App Review video ready (Part 5).
+- [ ] Privacy policy live and matching the App Privacy answers (Part 6).
+- [ ] Age rating and export compliance set (Part 7).
+- [ ] Listing text — name, subtitle, keywords, description, category, price, availability — finalized (Part 9).
+- [ ] Production server deployed with whatever this version depends on: CORS for the app origin, the credits-per-location migration, production Braintree credentials (Part 2, "Server (production)").
+
+### 2. Archive, upload, and attach the build to a version
+
+- [ ] Bump the version and build number (Part 2 already flags increasing the build number on every upload).
+- [ ] Archive and upload — Xcode's Product > Archive > Distribute App, or `fastlane beta` from Part 7. **This is the same build that went to TestFlight**, not a separate production artifact: unlike Google Play's track-promotion model (internal/closed/open to Production), there's no "promote a track" step in App Store Connect. Once the uploaded build finishes processing (shown under the app's TestFlight tab, usually minutes to a few hours), go to the App Store tab, open the version (e.g. 1.0), and select that same build under "Build" — reusing the exact binary already tested, rather than uploading a new one for the submission itself.
+- [ ] App Review Information double-checked one more time (Part 9, section 4): the Part 1 notes, the demo account entered in the actual Sign-In fields (not just pasted into the notes), a phone number that's answered, and the video attached or linked.
+
+### 3. Release setting
+
+Choose how the approved build goes live, under the version's "App Store" distribution options:
+
+- **Manual release** (recommended for this first submission): once approved, it sits ready until someone hits "Release This Version" — lets release day line up with actually having `mobile-app.ios-store-url` set and the QR codes live, rather than the app going public before anything points at it.
+- **Automatic release:** goes live the moment Apple approves it, no further action.
+- **Scheduled release:** goes live at a chosen date and time.
+- [ ] **Phased Release for Automatic Updates** (optional, from the second release onward only — there's no existing install base for the first one to phase in): rolls an update out to a growing percentage of existing users over 7 days, the same idea as the staged rollout already used on the Android side (per [google-appstore-submission-checklist.md](google-appstore-submission-checklist.md)).
+
+### 4. Submit, and while it's in review
+
+- [ ] Submit for Review.
+- [ ] Review typically takes roughly a day but varies; don't schedule a launch announcement tightly against it.
+- [ ] If rejected, Part 1 exists for exactly this: reply in the Resolution Center citing 3.1.3(e) for a 3.1.1 (In-App Purchase) rejection, or listing the native features actually in the build for a 4.2 (Minimum Functionality) rejection. A metadata-only fix — wording, a screenshot, an App Review note — can usually be resubmitted without a new build; a code fix needs a new build, a version bump, and another pass through TestFlight testing first.
+
+### 5. After approval
+
+- [ ] If Manual release was chosen, hit Release This Version when actually ready.
+- [ ] Set `mobile-app.ios-store-url` in the production `application.yml` and restart, so the `/get-app` QR codes resolve to the App Store (already in Part 2; easy to forget on release day itself).
+- [ ] Watch App Store Connect's Analytics and Crashes for the first several days, the same way a new Android release would be watched.
+- [ ] Every future web UI change reaches app users only through a new build, a version bump, and another review (Part 2's closing note) — unlike the web app, it can't just be deployed; plan changes to the shared UI accordingly once the iOS app is live alongside the Android one.
