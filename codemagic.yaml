@@ -1,0 +1,63 @@
+# Codemagic CI/CD for the JukeANator iPhone app (Capacitor, mobile/ios).
+#
+# Builds the iOS app on a Codemagic macOS machine, signs it for the App Store and uploads it to
+# TestFlight. The Android app is still built locally in Android Studio.
+#
+# One-time setup in the Codemagic web UI is described in
+# docs/apple-appstore-submission-checklist.md, Part 11, section 5. Two values below must match it:
+#   - integrations.app_store_connect: the name given to the App Store Connect API key integration.
+#   - APP_STORE_APPLE_ID: the app's numeric Apple ID (App Store Connect > the app > App Information).
+#
+# Builds are started by hand from the Codemagic UI (no triggering section).
+
+workflows:
+  ios-testflight:
+    name: iOS TestFlight
+    instance_type: mac_mini_m2
+    max_build_duration: 60
+    integrations:
+      app_store_connect: JukeANator App Store Connect
+    environment:
+      ios_signing:
+        distribution_type: app_store
+        bundle_identifier: com.jukeanator.app
+      vars:
+        APP_STORE_APPLE_ID: 0000000000 # Replace with the app's numeric Apple ID.
+        XCODE_PROJECT: mobile/ios/App/App.xcodeproj
+        XCODE_SCHEME: App
+        # Server the bundled UI talks to (read by mobile/scripts/sync-web.mjs).
+        JUKEANATOR_API_BASE_URL: https://www.jukeanator.com
+      node: 22
+      xcode: latest
+    scripts:
+      - name: Install npm dependencies
+        working_directory: mobile
+        script: npm ci
+      - name: Copy the web UI and sync Capacitor
+        working_directory: mobile
+        script: |
+          npm run sync-web
+          npx cap sync ios
+      - name: Apply signing profiles to the Xcode project
+        script: xcode-project use-profiles --project "$XCODE_PROJECT"
+      - name: Set the build number
+        script: |
+          # One more than the newest build in TestFlight, or 1 for the first upload.
+          LATEST=$(app-store-connect get-latest-testflight-build-number "$APP_STORE_APPLE_ID" 2>/dev/null || echo 0)
+          BUILD_NUMBER=$((LATEST + 1))
+          echo "Build number: $BUILD_NUMBER"
+          sed -i '' "s/CURRENT_PROJECT_VERSION = [0-9]*;/CURRENT_PROJECT_VERSION = $BUILD_NUMBER;/g" \
+            "$XCODE_PROJECT/project.pbxproj"
+      - name: Build the signed .ipa
+        script: xcode-project build-ipa --project "$XCODE_PROJECT" --scheme "$XCODE_SCHEME"
+    artifacts:
+      - build/ios/ipa/*.ipa
+      - /tmp/xcodebuild_logs/*.log
+      - $HOME/Library/Developer/Xcode/DerivedData/**/Build/**/*.dSYM
+    publishing:
+      app_store_connect:
+        auth: integration
+        # Upload only: the build appears in TestFlight for internal testers without Apple review.
+        # Set to true (and add beta_groups) to also send it to external testers, which needs
+        # a Beta App Review.
+        submit_to_testflight: false

@@ -15,7 +15,7 @@ The iOS and Android apps are a Capacitor wrapper around the same Web/Mobile UI t
 
 - Node.js, current LTS release (version 22 or newer), from nodejs.org. Capacitor's CLI requires it.
 - Android: Android Studio (includes the Android SDK and an emulator). Works on Windows.
-- iOS: a Mac with Xcode. iOS apps can only be built and signed on macOS (or through a cloud build service such as Codemagic or Ionic Appflow).
+- iOS: no Mac is needed for day-to-day work. The iOS project is edited and synced on Windows, and [Codemagic](https://codemagic.io) compiles, signs and uploads it to TestFlight on its macOS machines (see "iOS builds with Codemagic" below). A Mac with Xcode is still useful for the iOS Simulator and for inspecting the app's WebView with Safari, neither of which runs on Windows.
 - The server running the CORS change in `SecurityConfig` must be deployed to production before the app can talk to it.
 
 ## One-time setup
@@ -29,11 +29,9 @@ npm run sync-web
 npx cap add android
 ```
 
-On the Mac, also run:
+The iOS project was added the same way, from Windows, on 2026-12-04 (`npx cap add ios`), and is committed as `mobile/ios`. It does not need to be added again. Capacitor 8 creates it as a Swift Package Manager project (`mobile/ios/App/CapApp-SPM/Package.swift`), so it needs neither CocoaPods nor a Mac; there is no `Podfile`.
 
-```
-npx cap add ios
-```
+On this PC, PowerShell's execution policy blocks `npm.ps1`, so run `npm.cmd` and `npx.cmd` instead of `npm` and `npx`.
 
 ## Day-to-day workflow
 
@@ -43,13 +41,17 @@ After changing the web UI, copy it into the native projects and open the IDE:
 npm run android
 ```
 
-or on the Mac:
+or on a Mac:
 
 ```
 npm run ios
 ```
 
 Both run `sync-web`, then `cap sync` (copies `www` into the native projects and updates plugins), then open Android Studio or Xcode, where the app is run on an emulator or a connected phone.
+
+Without a Mac, run `npm.cmd run sync` instead. It updates both `mobile/android` and `mobile/ios` without opening an IDE. Commit the result and push it, then start an iOS build in Codemagic.
+
+`cap sync` warns "does not have a Package.swift" for any plugin that does not support Swift Package Manager. Such a plugin is left out of the iOS build without any other error, so treat that warning as a failure: upgrade the plugin or replace it.
 
 To point a build at a different master (for example a test server), set `JUKEANATOR_API_BASE_URL` for that run. In PowerShell:
 
@@ -68,21 +70,68 @@ $env:JUKEANATOR_API_BASE_URL = 'https://test.example.com'; npm run sync
 The icon is the "J" from the JukeANator wordmark and the splash screen is the whole wordmark, both on black (the Web/Mobile UI's background). Both come from `src/main/resources/static/images/JukeANatorLogo.png`. The website's `android-chrome-*.png` and `apple-touch-icon.png` were not usable: their grey checkerboard background is painted into the image, not real transparency.
 
 - `mobile/scripts/make-icon-sources.ps1` builds the source images in `mobile/assets`: `icon-only.png` (full icon), `icon-foreground.png` and `icon-background.png` (Android adaptive icon layers), `splash.png` and `splash-dark.png`. It isolates the J by masking out the neighboring letters, with pixel coordinates specific to that logo file.
-- `npm run assets -- --android` (or `-- --ios` on the Mac) runs `@capacitor/assets`, which generates every icon and splash size into the native projects.
+- `npm run assets -- --android` or `npm run assets -- --ios` runs `@capacitor/assets`, which generates every icon and splash size into the native projects. Both work on Windows. On iOS it writes the 1024x1024 App Store icon (no transparency, as Apple requires; iOS derives the smaller sizes from it) to `mobile/ios/App/App/Assets.xcassets/AppIcon.appiconset`, and light and dark splash images to `Splash.imageset`. The iOS assets were generated on 2026-12-04.
 - Android 12 and later do not show `splash.png`; they show the app icon on the color `windowSplashScreenBackground` (set to black in `mobile/android/app/src/main/res/values/styles.xml`).
 
 To change the artwork, replace the files in `mobile/assets` (or edit and re-run the script), then run the `npm run assets` command again and rebuild the app. The command overwrites `mobile/android/app/src/main/AndroidManifest.xml` formatting; that change is harmless.
 
 ## Native features
 
-- **Geo-fence location.** The web UI reads the position with `navigator.geolocation`. In the Android app, Capacitor's WebView asks the patron for the location permissions declared in `AndroidManifest.xml`. iOS needs `NSLocationWhenInUseUsageDescription` in `Info.plist`.
-- **Voice search.** A microphone button in the search bars uses the phone's own speech recognizer through the `@capacitor-community/speech-recognition` plugin. `app.js` calls it through Capacitor's native bridge (`Capacitor.nativePromise`), because the UI loads no bundler or `@capacitor/core`, and shows the button only when the plugin is in the build. On Android the plugin adds the microphone permission itself. iOS needs `NSMicrophoneUsageDescription` and `NSSpeechRecognitionUsageDescription` in `Info.plist`. After pulling a change to `mobile/package.json`, run `npm install` in `mobile` before `npm run android`.
+- **Geo-fence location.** The web UI reads the position with `navigator.geolocation`. In the Android app, Capacitor's WebView asks the patron for the location permissions declared in `AndroidManifest.xml`. On iOS, the WebView asks for permission using the `NSLocationWhenInUseUsageDescription` text in `mobile/ios/App/App/Info.plist`.
+- **Voice search.** A microphone button in the search bars uses the phone's own speech recognizer through the `@capacitor-community/speech-recognition` plugin. `app.js` calls it through Capacitor's native bridge (`Capacitor.nativePromise`), because the UI loads no bundler or `@capacitor/core`, and shows the button only when the plugin is in the build. On Android the plugin adds the microphone permission itself. On iOS, the permission prompts use the `NSMicrophoneUsageDescription` and `NSSpeechRecognitionUsageDescription` texts in `Info.plist`; without them iOS would close the app the first time the microphone is tapped. The plugin was upgraded from 7.0.1 to 8.0.0 on 2026-12-04, because 7.x does not support Swift Package Manager and was left out of the iOS build. The methods and events `app.js` uses did not change. The Android release in Google Play internal testing (1.0, `versionCode` 1, 2026-11-26) was built with 7.0.1, so the next Android upload is the first Android build with 8.0.0. After pulling a change to `mobile/package.json`, run `npm install` in `mobile` before `npm run android`.
+
+## iOS project settings
+
+These were set by hand in `mobile/ios/App/App/Info.plist`, which `cap sync` does not overwrite:
+
+- `NSLocationWhenInUseUsageDescription`: "JukeANator uses your location to confirm you are at the venue when you queue a song on its jukebox."
+- `NSMicrophoneUsageDescription`: "JukeANator uses the microphone for voice search, so you can say the song or artist you are looking for."
+- `NSSpeechRecognitionUsageDescription`: "JukeANator uses speech recognition to turn your voice search into text. Your voice is not sent to JukeANator."
+- `ITSAppUsesNonExemptEncryption` is `false`: the app uses only standard HTTPS, so App Store Connect does not ask the export-compliance question on every upload.
+
+Add a usage text for every new permission a feature needs, in the same plain style, before the build that uses it: `NSCameraUsageDescription` for QR code scanning, and a mention of nearby venues in the location text once the location picker is sorted by distance. Do not add a text for a feature that is not in the build; App Review can question it.
+
+The version shown to users (`MARKETING_VERSION`, now 1.0) is in `mobile/ios/App/App.xcodeproj/project.pbxproj`, in two places (Debug and Release). Change both before a release with a new version number. The build number is set automatically by Codemagic.
+
+## iOS builds with Codemagic
+
+[codemagic.yaml](../codemagic.yaml) at the repository root defines one workflow, `ios-testflight`, which is started by hand in the Codemagic web UI. On a Codemagic Mac it:
+
+- runs `npm ci` in `mobile`, because the Swift package for the speech-recognition plugin is read from `mobile/node_modules`;
+- copies the web UI into `mobile/www` (with `JUKEANATOR_API_BASE_URL` from the YAML, production by default) and runs `npx cap sync ios`;
+- applies the App Store signing for `com.jukeanator.app`, using the certificate and provisioning profile stored in Codemagic;
+- sets the build number to one more than the newest build in TestFlight, by editing `CURRENT_PROJECT_VERSION` in the project file (the project is not set up for Apple's `agvtool`);
+- builds the signed `.ipa` and uploads it to App Store Connect, where it appears in TestFlight for internal testers.
+
+Codemagic builds what is on GitHub, so commit and push before starting a build.
+
+### One-time setup before the first build
+
+Apple side, all in a browser (click by click in [apple-appstore-submission-checklist.md](apple-appstore-submission-checklist.md), Part 12):
+
+- Enroll in the Apple Developer Program (99 USD per year) as the organization Digital Jukebox Technologies, L.L.C., using the D-U-N-S number already used for Google Play. First check that Apple's D-U-N-S lookup tool finds the company under its exact legal name. Enroll with an Apple Account for `tom.myers@jukeanator.com` that has two-factor authentication on. Apple verifies the company, often with a phone call, which usually takes a few business days.
+- Register the App ID `com.jukeanator.app` (Certificates, Identifiers & Profiles, Identifiers).
+- Create the app record in App Store Connect (Apps, New App) and note its numeric Apple ID (App Information).
+- Create an App Store Connect API key for Codemagic (Users and Access, Integrations, App Store Connect API) with App Manager access. Note the Key ID and Issuer ID, and download the `.p8` file. Apple allows the download only once, so store the file outside git, next to the Android upload keystore.
+
+Codemagic side (click by click in the same checklist, Part 11, section 5):
+
+- Commit and push `codemagic.yaml`, `mobile/ios` and the `mobile/package.json` and `package-lock.json` changes.
+- Sign up at codemagic.io with GitHub, giving the Codemagic GitHub App access to `jukeanator-engine` only. The free plan needs no credit card.
+- Add the repository as an application and choose `codemagic.yaml` as its configuration.
+- Integrations, Developer Portal: upload the API key with its Key ID and Issuer ID, named `JukeANator App Store Connect`. This name must match `integrations.app_store_connect` in `codemagic.yaml`.
+- Code signing identities: generate an Apple Distribution certificate from that integration, then fetch the App Store provisioning profile for `com.jukeanator.app`. If none exists yet, create it at developer.apple.com first.
+- Replace `0000000000` in `APP_STORE_APPLE_ID` in `codemagic.yaml` with the app's numeric Apple ID, and push.
+- Start a build of the "iOS TestFlight" workflow on `main`. When App Store Connect has processed it, add internal testers in TestFlight and install the app with the TestFlight app on an iPhone.
+
+Testing without a Mac: Windows has no iOS Simulator, so iOS testing is done on a real iPhone with the TestFlight app. Most of the UI can be checked first in a desktop browser, since it is the same Web/Mobile UI. Only the native parts (voice search, the permission prompts, payment methods in the WebView, safe areas around the notch) need the iPhone.
 
 ## Still to do
 
-- iOS icons and splash screens: on the Mac, `npm run assets -- --ios` after `npx cap add ios`.
-- Native plugins: a barcode scanner for jukebox QR codes, and push notifications. The geo-fence already works in the Android app through the WebView's location access (`AndroidManifest.xml` declares the location permissions); iOS needs `NSLocationWhenInUseUsageDescription` in `Info.plist` after `npx cap add ios`.
+- Before the next Android upload (`versionCode` 2), retest voice search on Android with plugin 8.0.0: `npm.cmd run sync`, then Sync Project with Gradle Files in Android Studio, then run it on the phone. Deferred while the iPhone app is the priority; the internal testing release already out uses 7.0.1 and is not affected.
+- First iOS build: complete the one-time setup in "iOS builds with Codemagic" above (Apple enrollment in checklist Part 12, then Codemagic in Part 11, section 5), then test the TestFlight build on an iPhone.
+- Native plugins: a barcode scanner for jukebox QR codes, and push notifications. The geo-fence already works in the Android app through the WebView's location access (`AndroidManifest.xml` declares the location permissions); on iOS it uses the `Info.plist` location text and has not been tested on an iPhone yet.
 - Store submission: see [apple-appstore-submission-checklist.md](apple-appstore-submission-checklist.md) and [google-appstore-submission-checklist.md](google-appstore-submission-checklist.md).
 - Verify each Add Funds payment method inside the app's WebView: card entry (Hosted Fields) first; PayPal, Venmo and Google Pay may need native plugins.
-- Store accounts: Apple Developer Program and Google Play Console.
+- Store accounts: Apple Developer Program enrollment (Google Play Console is done, as an organization account created 2026-11-26).
 - Once the store listings exist, set `mobile-app.ios-store-url` and `mobile-app.android-store-url` in the production `application.yml` so the `/get-app` QR code sends phones to the stores.

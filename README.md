@@ -225,7 +225,7 @@ The app is built with the server URL `https://www.jukeanator.com` and the app ID
 
 ## Installation/Setup
 
-This covers the Windows PC used to build the Android app. The iPhone app can only be built on a Mac (see step 7 of "End-to-End Steps" below).
+This covers the Windows PC used to build the Android app and to prepare the iPhone app. The iPhone app is compiled, signed and uploaded by the cloud build service Codemagic, so no Mac is needed (see step 7 of "End-to-End Steps" below).
 
 ### Step 1: Install Node.js
 
@@ -277,6 +277,8 @@ npm run sync-web
 npx cap add android
 ```
 
+The iOS project, `mobile/ios`, was generated the same way with `npx cap add ios` on 2026-12-04 and is committed, so it does not need to be added again. After cloning, `npm install` in `mobile` is enough.
+
 ### Step 4: Open the project in Android Studio
 
 From the `mobile` folder:
@@ -321,6 +323,8 @@ After any change to the web UI under `src/main/resources/static/app`, run `npm r
 $env:JUKEANATOR_API_BASE_URL = 'https://test.example.com'; npm run sync
 ```
 
+`npm run android` and `npm run sync` also update the iOS project in `mobile/ios`. To publish a web UI change to the iPhone app, commit and push `mobile/ios` after the sync, then start an iOS build in Codemagic (step 7). If the sync prints "does not have a Package.swift" for a plugin, that plugin is left out of the iOS build; upgrade or replace it.
+
 ## End-to-End Steps
 
 The complete path from the current state to both apps being available in the stores. Steps marked "done" are already in the code base.
@@ -339,10 +343,13 @@ The complete path from the current state to both apps being available in the sto
 
 - Follow "Installation/Setup" above.
 - Test every screen against production: browsing, search, sign up, sign in, queueing songs, playlists, live queue updates, and the location picker.
+- Done 2026-11-26: release 1 (1.0, `versionCode` 1) is in Google Play internal testing, available to the "JukeANator testers" list. Increase `versionCode` for every later upload. Details in [docs/google-appstore-submission-checklist.md](docs/google-appstore-submission-checklist.md), Part 2.
 
 ### 4. Make the app work well on a phone
 
-- App icon and splash screen (done for Android): the icon is the "J" from the JukeANator wordmark and the splash screen is the whole wordmark, both on black. See "App icon and splash screen" in [docs/MobileApp.md](docs/MobileApp.md); on the Mac, run `npm run assets -- --ios` after `npx cap add ios`.
+- App icon and splash screen (done for Android and iOS): the icon is the "J" from the JukeANator wordmark and the splash screen is the whole wordmark, both on black. See "App icon and splash screen" in [docs/MobileApp.md](docs/MobileApp.md). The iOS images were generated on Windows with `npm run assets -- --ios`.
+- iOS permission texts (done): the location, microphone and speech-recognition prompts and the export-compliance flag are in `mobile/ios/App/App/Info.plist`. See "iOS project settings" in [docs/MobileApp.md](docs/MobileApp.md).
+- Voice search plugin (done): upgraded to `@capacitor-community/speech-recognition` 8.0.0, because 7.x was left out of the iOS build. The Android release already in Google Play internal testing (1.0, `versionCode` 1) was built with 7.0.1 and is not affected. Retest voice search on the Android phone before the next Android upload (`versionCode` 2), the first Android build with 8.0.0. This is deferred while the iPhone app is the priority.
 - Payments: test Add Funds inside the app. Card entry (Braintree Hosted Fields) should work as-is; PayPal, Venmo and Google Pay may need native Capacitor plugins, because they switch to other apps or open pop-up windows. Production Braintree keys must be set on the server first.
 - Native features, which make the app more useful and help pass Apple's review (Apple rejects apps that are only a website in a wrapper): the Capacitor Geolocation plugin for the geo-fence, a barcode scanner for jukebox QR codes, and push notifications (for example "your song is up next").
 - Optional: open email verification links in the app instead of the phone's browser (Android App Links and iOS Universal Links).
@@ -355,15 +362,29 @@ The complete path from the current state to both apps being available in the sto
 
 ### 6. Create the store accounts
 
-- Google Play Console: 25 USD one-time, at play.google.com/console. A personal account must run a closed test with at least 12 testers for 14 days before the app can be published; an organization account does not, but needs a D-U-N-S number.
-- Apple Developer Program: 99 USD per year, at developer.apple.com. Enrolling as an organization requires a D-U-N-S number (free, can take a week or more to issue); start this early.
+- Google Play Console (done 2026-11-26, organization account): 25 USD one-time, at play.google.com/console. A personal account must run a closed test with at least 12 testers for 14 days before the app can be published; an organization account does not, but needs a D-U-N-S number.
+- Apple Developer Program: 99 USD per year, at developer.apple.com. Enroll as the organization Digital Jukebox Technologies, L.L.C., with the same D-U-N-S number as Google Play. Verification usually takes a few business days and can take about two weeks, so start early. In order:
+  - Check that Apple's D-U-N-S lookup tool (developer.apple.com/enroll/duns-lookup) finds the company, with the legal name exactly as in the Dun & Bradstreet record.
+  - Create an Apple Account for `tom.myers@jukeanator.com` with two-factor authentication, separate from any personal Apple Account.
+  - Enroll at developer.apple.com/programs/enroll (or in the Apple Developer app on an iPhone) as Company / Organization. Answer Apple's verification phone call, which may come from an unknown number, then pay the fee from the link in Apple's email.
+  - In the Apple developer account, register the App ID `com.jukeanator.app`. In App Store Connect, create the app record and note its numeric Apple ID, then create an App Store Connect API key for Codemagic. The API key file (`.p8`) can be downloaded only once; keep it outside git, next to the Android upload keystore.
+  - Click-by-click steps: [docs/apple-appstore-submission-checklist.md](docs/apple-appstore-submission-checklist.md), Part 12.
 - Both stores require a privacy policy URL (`https://www.jukeanator.com/privacy_policy.html` exists) and an in-app way to delete the account (already in the Profile screen).
 
-### 7. Build the iPhone app on a Mac
+### 7. Build the iPhone app with Codemagic
 
-- Requirements: a Mac running a recent macOS with Xcode from the Mac App Store. Apple requires uploads to be built with a current Xcode, and each Xcode release needs a minimum macOS version, so check the Mac's macOS version (Apple menu, About This Mac) against the Xcode requirements on developer.apple.com. An older Mac that cannot run a current macOS cannot be used for uploads; a cloud build service (for example Codemagic or Ionic Appflow) is the alternative.
-- On the Mac: install Node.js (LTS installer from nodejs.org), copy or clone this repository, then from the `mobile` folder run `npm install`, `npx cap add ios` and `npm run ios`. Commit the generated `mobile/ios` folder.
-- In Xcode, sign in with the Apple Developer account (Xcode, Settings, Accounts), select the team under Signing and Capabilities, and run the app on an iPhone connected by USB or on the simulator.
+- The iOS project (`mobile/ios`), its icons and splash screens, and its permission texts were prepared on Windows (done). Apple's build tools run only on macOS, so the cloud service [Codemagic](https://codemagic.io) compiles the app on its Macs, signs it, and uploads it to TestFlight.
+- The build is defined in [codemagic.yaml](codemagic.yaml) at the repository root (workflow "iOS TestFlight", started by hand). Codemagic builds what is on GitHub, so commit and push first.
+- One-time setup, after the Apple steps in step 6. Click-by-click steps are in [docs/apple-appstore-submission-checklist.md](docs/apple-appstore-submission-checklist.md), Part 11, section 5. In order:
+  - Commit and push `codemagic.yaml`, `mobile/ios` and the `mobile/package.json` and `package-lock.json` changes.
+  - Sign up at codemagic.io with "Sign up with GitHub" (account `fctdm02`), and let the Codemagic GitHub App access only `jukeanator-engine`. The free plan needs no credit card.
+  - Add the repository as an application, and choose `codemagic.yaml` as its configuration.
+  - Under Integrations, Developer Portal, upload the API key with its Key ID and Issuer ID, and name it `JukeANator App Store Connect` (the name `codemagic.yaml` expects).
+  - Under Code signing identities, generate an Apple Distribution certificate, then fetch the App Store provisioning profile for `com.jukeanator.app`, creating it at developer.apple.com first if none exists.
+  - Replace `0000000000` in `APP_STORE_APPLE_ID` in `codemagic.yaml` with the app's numeric Apple ID, and push.
+  - Start a build of the "iOS TestFlight" workflow on `main`. When App Store Connect has processed it, add internal testers in TestFlight.
+- Testing: Windows has no iPhone simulator, so test each build on a real iPhone with the TestFlight app. Most of the UI can be checked first in a desktop browser.
+- A Mac is optional. One running a current macOS with Xcode can still build and run the app directly (`npm install`, then `npm run ios` from `mobile`, then Run in Xcode), and is the only way to use the iPhone simulator or inspect the app's page with Safari. Part 3 of the Apple checklist covers setting one up.
 
 ### 8. Prepare the store listings
 
@@ -375,8 +396,8 @@ The complete path from the current state to both apps being available in the sto
 ### 9. Build signed release versions and upload
 
 - Android: in Android Studio, Build, Generate Signed App Bundle, Android App Bundle. Create the upload keystore when prompted and store it and its passwords somewhere safe outside git; losing it blocks future updates. Upload the `.aab` file to a closed testing track in the Play Console, then promote it to production after testing.
-- iPhone: in Xcode, Product, Archive, then Distribute App to App Store Connect. Test with TestFlight, then submit for review in App Store Connect.
-- For every later release, increase the version (Android `versionCode` and `versionName` in `mobile/android/app/build.gradle`; iOS version and build number in Xcode).
+- iPhone: start the "iOS TestFlight" build in Codemagic (step 7), which uploads the signed app to App Store Connect. Test it with TestFlight, then select that build for the version in App Store Connect and submit it for review.
+- For every later release, increase the version. Android: `versionCode` and `versionName` in `mobile/android/app/build.gradle`. iOS: `MARKETING_VERSION` (both lines) in `mobile/ios/App/App.xcodeproj/project.pbxproj`; Codemagic sets the build number itself.
 
 ### 10. After approval
 

@@ -39,10 +39,10 @@ Guideline 3.1.1 requires In-App Purchase for digital content and features used i
 
 Guideline 4.2 ("Minimum Functionality") rejects apps that are only a repackaged website. The app is built with Capacitor, so its screens come from the same code as the Web/Mobile UI. The case rests on what the app does on the phone that the website cannot, or cannot do as well. Each item below says whether it is in place today. **The items marked "to build" are what will carry the 4.2 argument, so build at least the first three before the first submission.**
 
-- **GPS location for the geo-fence (in place in the web code; needs the iOS permission text).** A venue can require patrons to be at the venue to queue songs. The app reads the phone's GPS position when a song is queued, and sends it with the request, and the server checks it against the venue's location (`GeoFenceController`). This keeps remote users from taking over a bar's jukebox. Today this uses the WebView's location access; the native Capacitor Geolocation plugin is the better choice in the app (more accurate, with a proper permission prompt).
+- **GPS location for the geo-fence (in place in the web code; iOS permission text added).** A venue can require patrons to be at the venue to queue songs. The app reads the phone's GPS position when a song is queued, and sends it with the request, and the server checks it against the venue's location (`GeoFenceController`). This keeps remote users from taking over a bar's jukebox. Today this uses the WebView's location access; the native Capacitor Geolocation plugin is the better choice in the app (more accurate, with a proper permission prompt).
 - **Scanning the QR code on the jukebox (to build).** Each jukebox shows a QR code. Scanned with the app's camera scanner (for example `@capacitor-mlkit/barcode-scanning`), it should select that venue directly. Today the printed QR code points at the generic `/get-app` address; a per-location code (for example `/get-app?location=<id>`) plus scanner support in the app is needed.
 - **Nearby venues (to build).** Sort the location picker by distance from the phone's GPS position, so the venue the patron is in appears first.
-- **Voice search (built; needs the iOS permission texts).** A microphone button inside the search bar turns speech into a search, using Apple's own speech recognition through a native plugin. Safari's speech interface is not available to pages inside the app's WebView, so this is a native feature. See "Voice search" below.
+- **Voice search (built; iOS permission texts added).** A microphone button inside the search bar turns speech into a search, using Apple's own speech recognition through a native plugin. Safari's speech interface is not available to pages inside the app's WebView, so this is a native feature. See "Voice search" below.
 - **Mobile keyboard for search (in place).** The search screen uses a search-type field, so the phone shows its search keyboard with a Search key (`enterkeyhint="search"`), and the phone keyboard's own dictation key works in it. The search box on the home screen is a plain text field and should get the same attributes.
 - **Push notifications (to build).** For example "Your song is up next at *Venue*" and "Your song is playing now". The server already knows the moment each song starts (the live queue events), so this needs the Capacitor Push Notifications plugin, Apple Push Notification service keys, and a sender on the server.
 - **Live queue and now playing (in place).** The app keeps a live connection to the server and shows the jukebox's queue, the song playing and the patron's credit balance changing in real time.
@@ -62,7 +62,8 @@ Edit this note so that it lists only what the submitted build actually does. A r
 - **How it works.** A thin-line microphone sits at the right end of both search bars, on the home screen and on the search screen (`app.js`, "Voice search"; styles `.voice-search-btn` in `style.css`). Tapping it starts listening: the microphone turns orange inside a softly pulsing ring, the field reads "Listening…", and the words fill in as they are recognized. When the patron stops talking (about 1.5 seconds of silence), the search runs. Tapping the microphone again stops listening without searching and keeps the words heard so far. The home screen's microphone opens the search screen already listening.
 - **Native in the app.** Inside the app it uses the phone's own speech recognizer through `@capacitor-community/speech-recognition` (in `mobile/package.json`). The UI is plain script with no bundler, so `app.js` calls the plugin through Capacitor's native bridge (`Capacitor.nativePromise` and `Capacitor.addListener`). The button appears only when the plugin is installed in the build.
 - **In browsers.** Chrome, Edge and Safari use their built-in speech recognition (the Web Speech API). Browsers without it, such as Firefox, show no button. The phone keyboard's own dictation key works in the search field everywhere.
-- **iOS setup still to do** (after `npx cap add ios`): `NSMicrophoneUsageDescription` and `NSSpeechRecognitionUsageDescription` in `Info.plist` (see the build checklist below). Without them iOS ends the app the first time the microphone is tapped. iOS asks the patron for both permissions on the first tap.
+- **iOS permission texts (added 2026-12-04):** `NSMicrophoneUsageDescription` and `NSSpeechRecognitionUsageDescription` in `mobile/ios/App/App/Info.plist` (see the build checklist below). Without them iOS ends the app the first time the microphone is tapped. iOS asks the patron for both permissions on the first tap.
+- **iOS plugin version.** The iOS project uses Swift Package Manager (Part 11), and `@capacitor-community/speech-recognition` 7.0.1 has no `Package.swift`: `npx cap add ios` warns "does not have a Package.swift" and leaves the plugin out of the iOS build, so the microphone button would not appear on iPhones. Version 8.0.0 (for Capacitor 8) adds `Package.swift` and keeps the same methods and events `app.js` uses (`available`, `checkPermissions`, `requestPermissions`, `start`, `stop`, `partialResults`, `listeningState`). Upgraded on 2026-12-04 (`npm.cmd install @capacitor-community/speech-recognition@^8.0.0` in `mobile`, then `npm.cmd run sync`); `mobile/ios/App/CapApp-SPM/Package.swift` now lists `CapacitorCommunitySpeechRecognition`. The upgrade changes the Android build too, but the Android retest is deliberately deferred while the iPhone app is the priority. The Android app already in Google Play internal testing (release 1.0, `versionCode` 1, 2026-11-26) was built with 7.0.1 and its voice search works, so testers are not affected. Retest voice search on Android before the next Android upload (`versionCode` 2), which is the first Android build to include 8.0.0 (Google checklist, Part 2, "App features"). The iOS package points into `mobile/node_modules`, so a cloud build must run `npm ci` in `mobile` before building (Part 11).
 - **iOS listening does not stop on its own,** so `app.js` stops it after 1.5 seconds without new words, after 7 seconds if nothing is said, and after 15 seconds at most.
 
 ---
@@ -71,8 +72,8 @@ Edit this note so that it lists only what the submitted build actually does. A r
 
 ### Accounts and agreements
 
-- [ ] Get a D-U-N-S number for the company (free; can take a week or more). Required to enroll as an organization.
-- [ ] Enroll in the Apple Developer Program as an organization (99 USD per year, developer.apple.com).
+- [ ] (done) Get a D-U-N-S number for the company. It was used for the Google Play organization account; check that Apple's lookup tool finds it (Part 12, section 1).
+- [ ] Enroll in the Apple Developer Program as an organization (99 USD per year, developer.apple.com). Step by step in Part 12.
 - [ ] In App Store Connect, accept the agreements under Business. The Paid Apps agreement is not needed for a free app with no In-App Purchase.
 - [ ] Ask App Review about the payment model before building the submission: send the 1a note, with the video if it exists, through the App Review contact form, and keep the answer in writing.
 
@@ -90,24 +91,25 @@ Edit this note so that it lists only what the submitted build actually does. A r
 - [ ] Native geolocation: add `@capacitor/geolocation` and use it in `getGeoPosition()` when running in the app.
 - [ ] QR code scanning of the jukebox, and per-location QR codes.
 - [ ] Location picker sorted by distance.
-- [ ] (done in code) Voice search. Test it on an iPhone once the `Info.plist` texts are in.
+- [ ] (done in code) Voice search. The `Info.plist` texts are in; test it on an iPhone.
 - [ ] Push notifications for "your song is up next".
 - [ ] Haptics on queue and purchase.
 - [ ] The home-screen search box uses `type="search"` and `enterkeyhint="search"`.
 - [ ] Consider renaming the "Add Funds" tab to "Buy Song Credits": "funds" suggests a wallet.
 
-### Build on the Mac
+### Build on the Mac (or from Windows with a cloud build service)
 
-- [ ] A Mac with a current macOS and Xcode (Apple requires uploads from a current Xcode), or a cloud build service.
-- [ ] From `mobile`: `npm install`, `npx cap add ios`, `npm run ios`. Commit `mobile/ios`.
-- [ ] `npm run assets -- --ios` for the icons and splash screens.
+- [ ] A Mac with a current macOS and Xcode (Apple requires uploads from a current Xcode), or a cloud build service (Part 11 covers working from Windows).
+- [ ] (done, 2026-12-04, from Windows) From `mobile`: `npm install`, `npx cap add ios`. This generated `mobile/ios`, a Swift Package Manager project with no `Podfile`. Commit `mobile/ios`. On a Mac, `npm run ios` then syncs and opens it in Xcode.
+- [ ] (done, 2026-12-04) Upgrade `@capacitor-community/speech-recognition` to 8.0.0 so voice search is included in the iOS build (see "Voice search" above). The Android retest is needed only before the next Android upload; the Android test release already out uses 7.0.1.
+- [ ] (done, 2026-12-04) `npm run assets -- --ios` for the icons and splash screens.
 - [ ] Xcode, Signing and Capabilities: select the team. Bundle ID `com.jukeanator.app` (permanent once uploaded).
 - [ ] Capabilities: Push Notifications (when push is built), Associated Domains (when Universal Links are built).
-- [ ] `Info.plist` usage strings, one for each permission the build uses, written in terms of what the patron gets:
+- [ ] (done for location, microphone and speech, 2026-12-04) `Info.plist` usage strings, one for each permission the build uses, written in terms of what the patron gets. The location text leaves out "show nearby venues" until that feature is built; add it back then.
   - `NSLocationWhenInUseUsageDescription`: for example "JukeANator uses your location to confirm you are at the venue when you queue a song, and to show nearby venues."
   - `NSCameraUsageDescription`: for example "JukeANator uses the camera to scan the QR code on a jukebox."
   - `NSMicrophoneUsageDescription` and `NSSpeechRecognitionUsageDescription`: for voice search.
-- [ ] `ITSAppUsesNonExemptEncryption` set to `NO` (the app only uses standard HTTPS), so App Store Connect does not ask about export compliance on every build.
+- [ ] (done, 2026-12-04) `ITSAppUsesNonExemptEncryption` set to `NO` (the app only uses standard HTTPS), so App Store Connect does not ask about export compliance on every build.
 - [ ] Privacy manifest (`PrivacyInfo.xcprivacy`): Capacitor and each plugin ship their own; add the app's own if Xcode reports missing required-reason API declarations when archiving.
 - [ ] Set the version and build number (increase the build number for every upload).
 
@@ -119,7 +121,7 @@ Edit this note so that it lists only what the submitted build actually does. A r
 - [ ] Add Funds with each payment method that will be offered (card first). Hide the rest. Check that the receipt email arrives and names the location.
 - [ ] Credits bought at one location do not show or work at another.
 - [ ] Rotation, small and large iPhones, dark surroundings (the UI is dark), poor network (an offline location gives a clear message).
-- [ ] TestFlight: upload a build (Product, Archive, Distribute App) and test it through TestFlight on at least one other person's phone.
+- [ ] TestFlight: upload a build (Product, Archive, Distribute App on a Mac, or the cloud build service's upload step, Part 11) and test it through TestFlight on at least one other person's phone.
 
 ### App Store Connect listing
 
@@ -143,7 +145,9 @@ Edit this note so that it lists only what the submitted build actually does. A r
 
 ## Part 3: Dev env setup (new Mac)
 
-A one-time setup for a Mac that has never built this project before: a brand-new iMac, macOS Sonoma 14.8.4, nothing installed yet. The Android app was already built and is in beta on another machine, so this is only the iOS/Xcode side of things (background in [MobileApp.md](MobileApp.md)). "Install Xcode" below covers what was listed as two separate items, since it's one install; the extra slot is used for CocoaPods, which the iOS build needs and is easy to miss.
+A one-time setup for a Mac that has never built this project before: a brand-new iMac, macOS Sonoma 14.8.4, nothing installed yet. The Android app is already built on the Windows PC and in Google Play internal testing (release 1.0, `versionCode` 1, since 2026-11-26), so this is only the iOS/Xcode side of things (background in [MobileApp.md](MobileApp.md)). "Install Xcode" below covers what was listed as two separate items, since it's one install. The CocoaPods lines are kept for reference only: the generated iOS project uses Swift Package Manager (see step 4).
+
+A Mac is optional. Part 11 describes building and uploading from Windows with a cloud build service, and what a Mac is still useful for.
 
 ### 1. Install Homebrew, then git
 
@@ -250,14 +254,9 @@ sudo xcodebuild -runFirstLaunch
 xcodebuild -version
 ```
 
-In Xcode > Settings > Accounts, sign in with the Apple ID that will enroll in the Apple Developer Program (Part 2, "Accounts and agreements"). This is also the point to install CocoaPods, which Capacitor's iOS platform uses under the hood to manage its native dependencies (the `Podfile` inside `mobile/ios/App` once that folder exists):
+In Xcode > Settings > Accounts, sign in with the Apple ID that will enroll in the Apple Developer Program (Part 2, "Accounts and agreements").
 
-```
-brew install cocoapods
-pod --version
-```
-
-(On Intel, use the CocoaPods line in 1a instead.)
+CocoaPods is **not needed** for this project. `mobile/ios` was generated by Capacitor 8 with Swift Package Manager (there is no `Podfile`), and Xcode downloads the Swift packages itself the first time the project is opened. Install CocoaPods (`brew install cocoapods`, or the line in 1a on Intel) only if a plugin is added later that supports only CocoaPods, and see Part 11 before doing that.
 
 ### 5. Install Node.js and npm
 
@@ -283,7 +282,7 @@ npm install
 npx cap add ios
 ```
 
-That generates `mobile/ios`, which should be committed to git (Capacitor's own recommendation, and what the Android side already does with `mobile/android`). From here, follow [MobileApp.md](MobileApp.md)'s "One-time setup" and "Day-to-day workflow" sections and Part 2's "Build on the Mac" checklist above (icons and splash screens, signing team, bundle ID, `Info.plist` permission strings) rather than repeating them here.
+(Already done from Windows on 2026-12-04; after cloning, `npm install` and `npm run ios` are enough.) That generates `mobile/ios`, which should be committed to git (Capacitor's own recommendation, and what the Android side already does with `mobile/android`). From here, follow [MobileApp.md](MobileApp.md)'s "One-time setup" and "Day-to-day workflow" sections and Part 2's "Build on the Mac" checklist above (icons and splash screens, signing team, bundle ID, `Info.plist` permission strings) rather than repeating them here.
 
 ### 7. Install fastlane, and set up TestFlight
 
@@ -413,6 +412,7 @@ How to actually produce the two visual assets Part 2's "App Store Connect listin
 Apple's exact required sizes change periodically (the November 2026 minimum is the 6.9-inch display; confirm the current list in App Store Connect, Media Manager, before uploading, per this doc's standing note about Apple's requirements). The easiest way to get pixel-exact images with no cropping or scaling guesswork:
 
 - **From the Simulator** (no physical device needed): run the app on the specific simulated model that matches the required size (e.g. iPhone 16 Pro Max for 6.9-inch) via `npm run ios` from `mobile`, navigate to the screen, then **File > Save Screen** (or `Cmd+S`) in Simulator. It saves a PNG at the device's exact resolution directly to the Desktop — already the right size for upload, no edits needed.
+- **Without a Mac** (Part 11): Windows has no Simulator. Either take the screenshots on a real iPhone running the TestFlight build (side button + volume up), which gives the exact resolution only if the phone is a model of a required size, or rent a cloud Mac for an hour and use the Simulator there.
 - **To show the geo-fenced location notice without being at a venue**, use the Simulator's Features > Location menu (or a custom GPX in the Xcode scheme) to set the simulated GPS position to the demo venue's coordinates, rather than waiting until there's physical access to one.
 - **Shots to take** (from Part 2): the venue picker, the location notice on the Add Funds / credits screen (naming the venue — this is also evidence for the 3.1.3(e) argument in Part 1a), the live queue, and now playing. Keep the dark UI as-is; it's accurate to how the app looks.
 - **Optional polish:** fastlane (installed in Part 3) includes `frameit`, which adds a device bezel around a screenshot — purely cosmetic, not required by Apple. For more screens or future localizations, fastlane's `snapshot` action can drive UI tests across every required device size automatically, but for a handful of hand-picked screens the Simulator's Save Screen is simpler and faster.
@@ -573,7 +573,7 @@ Submission day. This assumes everything in Parts 1 through 9 has already been do
 ### 2. Archive, upload, and attach the build to a version
 
 - [ ] Bump the version and build number (Part 2 already flags increasing the build number on every upload).
-- [ ] Archive and upload — Xcode's Product > Archive > Distribute App, or `fastlane beta` from Part 7. **This is the same build that went to TestFlight**, not a separate production artifact: unlike Google Play's track-promotion model (internal/closed/open to Production), there's no "promote a track" step in App Store Connect. Once the uploaded build finishes processing (shown under the app's TestFlight tab, usually minutes to a few hours), go to the App Store tab, open the version (e.g. 1.0), and select that same build under "Build" — reusing the exact binary already tested, rather than uploading a new one for the submission itself.
+- [ ] Archive and upload — Xcode's Product > Archive > Distribute App, `fastlane beta` from Part 3, or the cloud build service from Part 11. **This is the same build that went to TestFlight**, not a separate production artifact: unlike Google Play's track-promotion model (internal/closed/open to Production), there's no "promote a track" step in App Store Connect. Once the uploaded build finishes processing (shown under the app's TestFlight tab, usually minutes to a few hours), go to the App Store tab, open the version (e.g. 1.0), and select that same build under "Build" — reusing the exact binary already tested, rather than uploading a new one for the submission itself.
 - [ ] App Review Information double-checked one more time (Part 9, section 4): the Part 1 notes, the demo account entered in the actual Sign-In fields (not just pasted into the notes), a phone number that's answered, and the video attached or linked.
 
 ### 3. Release setting
@@ -597,3 +597,127 @@ Choose how the approved build goes live, under the version's "App Store" distrib
 - [ ] Set `mobile-app.ios-store-url` in the production `application.yml` and restart, so the `/get-app` QR codes resolve to the App Store (already in Part 2; easy to forget on release day itself).
 - [ ] Watch App Store Connect's Analytics and Crashes for the first several days, the same way a new Android release would be watched.
 - [ ] Every future web UI change reaches app users only through a new build, a version bump, and another review (Part 2's closing note) — unlike the web app, it can't just be deployed; plan changes to the shared UI accordingly once the iOS app is live alongside the Android one.
+
+---
+
+## Part 11: Working from Windows with a cloud build service
+
+A Mac is not required to produce and ship the iPhone app. The Capacitor iOS project is plain configuration and source files until it is compiled, so everything up to compiling, signing and uploading can be done on the Windows development machine, and a cloud service with macOS build machines does the rest. Apple's tools (Xcode, the Simulator, Safari's Web Inspector) run only on macOS, so the cost is in testing and debugging, not in building.
+
+### 1. What is done on Windows
+
+- [ ] (done, 2026-12-04) `npx.cmd cap add ios` in `mobile`. Capacitor 8 generates a Swift Package Manager project (`mobile/ios/App/CapApp-SPM/Package.swift`), so neither CocoaPods nor a Mac is needed for this step. Commit `mobile/ios`; its own `.gitignore` already excludes the generated web files and build output.
+- [ ] After every web UI or plugin change, `npm.cmd run sync` in `mobile` (as for Android). This updates `mobile/ios` as well as `mobile/android`; commit the result so the cloud build sees it.
+- [ ] Check the sync output for "does not have a Package.swift" warnings. A plugin with that warning is silently left out of the iOS build. Upgrade it to a version with Swift Package Manager support (as with speech recognition, Part 1 "Voice search"), or replace it. Switching the whole project back to CocoaPods is possible but needs a Mac to run `pod install`, so avoid it.
+- [ ] (done, 2026-12-04) Edit `mobile/ios/App/App/Info.plist` directly in a text editor: the usage strings and `ITSAppUsesNonExemptEncryption` from Part 2, "Build on the Mac". Location, microphone, speech recognition and the encryption flag are in. Add `NSCameraUsageDescription` only when QR scanning is built: App Review can question a permission the build never uses.
+- [ ] (done, 2026-12-04) `npm.cmd run assets -- --ios` for the icons and splash screens.
+- [ ] All Apple account work is in a browser: the Developer Program enrollment, the App ID `com.jukeanator.app` (Certificates, Identifiers & Profiles), the app record in App Store Connect, and an **App Store Connect API key** (Users and Access > Integrations > App Store Connect API, role App Manager so it can also create signing certificates). Download the `.p8` key once, keep it out of git, and note the Key ID and Issuer ID. Part 12 has these steps click by click.
+
+### 2. Choosing a cloud build service
+
+- **Codemagic (recommended).** Supports Capacitor projects directly, has a free monthly allowance of macOS build minutes, and with the App Store Connect API key it creates and renews the distribution certificate and provisioning profile itself ("automatic code signing"), so no certificate is ever handled on a Mac. It can upload each build straight to TestFlight. The build is described in a `codemagic.yaml` at the repository root (or set up in its web UI): install Node, `npm ci` and `npx cap sync ios` in `mobile`, set the build number, build the `.ipa` with Xcode, then publish to App Store Connect.
+- **GitHub Actions macOS runners.** Workable and close to free for a private repository's monthly minutes, but signing is set up by hand: fastlane `match` or manually exported certificates stored as repository secrets. More work to set up and to keep running than Codemagic.
+- **Ionic Appflow.** Ionic's own build service for Capacitor. Ionic has scaled back its commercial products, so confirm that Appflow is still offered to new customers before choosing it.
+- **A rented cloud Mac (for example MacinCloud).** A remote macOS desktop with Xcode, paid by the hour or month. Not needed for routine builds, but useful for the occasional Xcode-only task: the Simulator (screenshots, Part 5), Safari's Web Inspector, or diagnosing a build failure the cloud log does not explain.
+
+Whichever service is used, it must build with a current Xcode and iOS SDK, since Apple refuses uploads built with an old one (Part 2). The hosted services keep their machines current, which is an advantage over an older iMac that cannot run the newest macOS.
+
+### 3. Testing and debugging without a Mac
+
+- **No Simulator on Windows.** Every iOS test is a TestFlight build on a real iPhone (Part 3, step 7, "Set up TestFlight itself"; internal testers need no Apple review). Each test cycle is: sync and commit on Windows, cloud build and upload, wait for App Store Connect to process the build, install from the TestFlight app.
+- **Most of the UI can still be tested in a desktop browser.** The app loads its screens from `https://www.jukeanator.com`, the same as the Web/Mobile UI, so layout, search, queueing and payments can be checked in Chrome or Edge on Windows (with the browser's device emulation) before any iOS build.
+- **What only an iPhone can test:** the native plugins (voice search, and native geolocation once added), the permission prompts and their `Info.plist` texts, the WebView's behaviour with the payment methods (Part 1b, "Native payment sheets"), the notch and home-indicator safe areas, and the keyboard.
+- **No WebView inspector on Windows.** Inspecting the page inside the app on an iPhone needs Safari on a Mac (Develop menu). Without one, iOS-only problems are found from what the page shows, server logs, and trial builds, which is slow. Keep a Mac (an iMac that can run a current macOS, or a rented cloud Mac) available for this, even if routine builds run in the cloud.
+
+### 4. App Review is the same either way
+
+The build route does not change App Review. Apple's guideline 4.2 risk (an app that is only a website in a wrapper) applies equally to a build from a Mac or from the cloud, and the app loads the live site, so Part 1b's native features are what carry the submission.
+
+### 5. Codemagic setup
+
+The build is defined in [codemagic.yaml](../codemagic.yaml) at the repository root (added 2026-12-04). Its one workflow, `ios-testflight`, runs `npm ci` and the Capacitor sync in `mobile`, applies the signing profiles, sets the build number to one more than the newest TestFlight build, builds the signed `.ipa`, and uploads it to App Store Connect. Builds are started by hand from the Codemagic UI.
+
+Before the first build:
+
+- [ ] Apple side first (Part 12): the Developer Program enrollment, the App ID `com.jukeanator.app`, the app record in App Store Connect, and the App Store Connect API key (`.p8`, Key ID, Issuer ID).
+- [ ] (done, 2026-12-04) Replace Capacitor's placeholder icon: `npm.cmd run assets -- --ios` in `mobile`, then commit `mobile/ios`. This generated the 1024x1024 App Store icon (no transparency, as Apple requires) and light and dark splash screens from `mobile/assets`. Capacitor's three placeholder `splash-2732x2732*.png` files were deleted, since the new catalog no longer references them. Rerun the command after changing any image in `mobile/assets`.
+- [ ] Commit and push `codemagic.yaml`, `mobile/ios`, and the `mobile/package.json` and `package-lock.json` changes. Codemagic builds only what is in GitHub.
+- [ ] Sign up at codemagic.io with **Sign up with GitHub**, using the GitHub account that owns the repository (`fctdm02`). When GitHub asks which repositories the Codemagic GitHub App may access, choose **Only select repositories** and pick `jukeanator-engine`.
+- [ ] In Codemagic, **Add application** > GitHub > select `jukeanator-engine`. If it asks for a project type, choose the Capacitor (Ionic Capacitor) option. On the application page, select **codemagic.yaml** as the configuration (instead of the Workflow Editor), so Codemagic reads the workflow from the file in the repository.
+- [ ] Billing: stay on the free plan. A credit card is not needed for the free monthly build minutes.
+- [ ] Team settings (on a personal account, the account's settings) > Integrations > Developer Portal > Connect: upload the `.p8` key with its Key ID and Issuer ID, and name the key **JukeANator App Store Connect**. The name must match `integrations.app_store_connect` in `codemagic.yaml`; change one or the other if a different name is used.
+- [ ] Team settings > Code signing identities > iOS certificates > Generate certificate: choose the integration above and the **Apple Distribution** type. Codemagic creates the certificate in the Apple account and stores it. Download the certificate and its password when offered and keep them outside git, since it can be reused elsewhere and Apple allows only a few distribution certificates.
+- [ ] Same page, iOS provisioning profiles > Fetch profiles. If no App Store profile for `com.jukeanator.app` exists yet, create one at developer.apple.com (Profiles > +, App Store Connect distribution, App ID `com.jukeanator.app`, the certificate just generated) and fetch again. The `ios_signing` section of `codemagic.yaml` picks it up by bundle identifier.
+- [ ] Put the app's numeric Apple ID (App Store Connect > the app > App Information > Apple ID) into `APP_STORE_APPLE_ID` in `codemagic.yaml`, replacing `0000000000`. The build-number step needs it.
+- [ ] Start a build: the application > Start new build > branch `main` > workflow **iOS TestFlight**. A first build typically takes 10 to 20 minutes, including resolving the Swift packages.
+- [ ] When App Store Connect has processed the build (it emails when ready), add internal testers in TestFlight (Part 3, step 7) and install it with the TestFlight app on an iPhone.
+
+Notes:
+
+- **The version shown to users** (`MARKETING_VERSION`, 1.0 today) is not changed by the build. Change it in `mobile/ios/App/App.xcodeproj/project.pbxproj` (both `MARKETING_VERSION` lines) before starting a release with a new version number.
+- **The server URL** baked into the bundled UI comes from `JUKEANATOR_API_BASE_URL` in `codemagic.yaml` (production). To build against a test server, change it there for that build.
+- **If a build fails,** the build log in Codemagic shows the failing step, and the Xcode logs are kept as artifacts. Signing errors almost always mean the profile or certificate setup above is incomplete, not a problem in the project.
+- **Free tier:** the free plan includes a monthly allowance of macOS build minutes, enough for occasional TestFlight builds. Check the current allowance on the Codemagic pricing page.
+
+---
+
+## Part 12: Apple Developer enrollment and App Store Connect setup
+
+The Apple account work that must be finished before the first Codemagic build (Part 11, section 5). All of it is done in a web browser on Windows, plus an iPhone for two-factor authentication. Apple changes these screens from time to time, so the menu names below may differ slightly; the order of the steps does not.
+
+Enroll as the **organization** Digital Jukebox Technologies, L.L.C., the same entity as the Google Play account (see [google-appstore-submission-checklist.md](google-appstore-submission-checklist.md)), not as an individual. An organization enrollment shows the company as the seller on the App Store, and the app can later be transferred or given more team members. An individual enrollment shows a person's name and cannot be converted later without Apple Support.
+
+### 1. Before enrolling
+
+- [ ] **D-U-N-S number.** The company already has one (it was used for the Google Play organization account). Apple reads the company's legal name and address from the Dun & Bradstreet record, so they must match exactly what is typed into the enrollment form, including the "L.L.C." spelling. Check it with Apple's D-U-N-S lookup tool (developer.apple.com/enroll/duns-lookup). If Apple says the number is not found, submit the lookup form; Apple and D&B can take up to about 5 business days to add it to Apple's records.
+- [ ] **A public website on the company's domain**: `https://www.jukeanator.com` (done). Apple checks that it exists.
+- [ ] **A work email on that domain** for the Apple Account: use `tom.myers@jukeanator.com`, as for Google Play, so both store accounts have the same owner address. Apple may reject or delay enrollments made with a free email address such as Gmail or Yahoo.
+- [ ] **An Apple Account (Apple ID) with two-factor authentication.** If `tom.myers@jukeanator.com` is not already an Apple Account, create one at account.apple.com (Create Your Apple Account), using the legal first and last name of the person enrolling, and verify the email and a phone number. Two-factor authentication is turned on during creation; the codes go to the iPhone or to the trusted phone number. Keep this Apple Account separate from the personal one used for music and iCloud.
+- [ ] **Legal authority.** The person enrolling must be able to bind the company to legal agreements (an owner or officer). Apple may phone to confirm this.
+
+### 2. Enroll
+
+The quickest route is the **Apple Developer app** on an iPhone (free in the App Store). It accepts organization enrollments in the United States and charges the fee through the iPhone's Apple payment method. The web route below collects the same information.
+
+- [ ] Go to developer.apple.com/programs/enroll and click **Start Your Enrollment**. Sign in with the Apple Account from section 1 and accept the Apple Developer Agreement.
+- [ ] Confirm the personal details (legal name, phone number, address).
+- [ ] Entity type: **Company / Organization**.
+- [ ] Organization details: legal entity name **Digital Jukebox Technologies, L.L.C.** exactly as in the D&B record, the D-U-N-S number, the headquarters address and phone number, the website `https://www.jukeanator.com`, and the enrolling person's work email and job title (for example Owner).
+- [ ] Review and submit. Apple then verifies the organization. This usually takes a few business days, and can take up to about two weeks.
+- [ ] **Answer Apple's verification call.** Apple often phones the enrolling person to confirm the company details and their authority. The call may come from an unknown or international number. If it is missed, the enrollment stalls until Apple tries again or is contacted through developer.apple.com/contact.
+- [ ] When the verification email arrives, follow its link, sign in, and **purchase the membership**: 99 USD per year, renewed automatically. The person enrolling pays this.
+- [ ] The membership is active when the "Welcome to the Apple Developer Program" email arrives. developer.apple.com/account then shows the Membership details. Note the **Team ID** (10 characters) shown there; Part 4 (Universal Links) needs it.
+
+### 3. App Store Connect agreements
+
+- [ ] Sign in at appstoreconnect.apple.com with the same Apple Account. If a banner asks to review an agreement, the Account Holder must accept it; nothing can be uploaded while an agreement is outstanding.
+- [ ] Business (Agreements, Tax, and Banking): the **Free Apps** agreement should show as Active. Leave the Paid Apps agreement, banking and tax forms unset (Part 8).
+- [ ] Add a second Admin under Users and Access if another trusted person exists (Part 8, section 4).
+
+### 4. Register the App ID
+
+- [ ] developer.apple.com/account > **Certificates, Identifiers & Profiles** > **Identifiers** > the **+** button.
+- [ ] Select **App IDs** > Continue > type **App** > Continue.
+- [ ] Description: `JukeANator`. Bundle ID: **Explicit**, `com.jukeanator.app`. This must match `appId` in `mobile/capacitor.config.json` and can never be changed once a build is uploaded.
+- [ ] Capabilities: leave the defaults. Push Notifications and Associated Domains are turned on later, when those features are built (Part 4).
+- [ ] Continue > **Register**.
+
+### 5. Create the app record in App Store Connect
+
+- [ ] appstoreconnect.apple.com > **Apps** > the **+** button > **New App**.
+- [ ] Platforms: **iOS**. Name: **JukeANator** (shown on the App Store, 30 characters at most, and unique across the whole store; if Apple says it is taken, use a variation such as "JukeANator Jukebox" and keep "JukeANator" as the name under the icon, which comes from `CFBundleDisplayName` in `Info.plist`). Primary language: **English (U.S.)**. Bundle ID: select `com.jukeanator.app` from the list (it appears once section 4 is done). SKU: an internal reference that customers never see, for example `jukeanator-ios`. User Access: **Full Access**.
+- [ ] Click **Create**.
+- [ ] Open the new app > **App Information** (under General) and copy the numeric **Apple ID** (about 10 digits). Put it into `APP_STORE_APPLE_ID` in `codemagic.yaml`, replacing `0000000000`, and commit it. It is an identifier, not a secret.
+- [ ] The rest of the listing (description, screenshots, privacy answers, age rating) is filled in later, before submission (Parts 5 to 9). A TestFlight build does not need it, except that external testing needs the TestFlight test information (Part 3, step 7).
+
+### 6. Create the App Store Connect API key for Codemagic
+
+The key lets Codemagic create the signing certificate, fetch the provisioning profile, read the latest build number, and upload builds, without anyone's Apple password or two-factor codes.
+
+- [ ] appstoreconnect.apple.com > **Users and Access** > **Integrations** tab > **App Store Connect API** > **Team Keys**.
+- [ ] The first time, the Account Holder must click **Request Access** and accept the terms. Access is granted immediately.
+- [ ] Click **Generate API Key** (or the **+** button). Name: `Codemagic`. Access: **App Manager**. Click **Generate**. If Codemagic later reports that it is not allowed to create certificates or profiles, revoke this key and generate a new one with **Admin** access.
+- [ ] Note the **Issuer ID** (shown above the list of keys) and the new key's **Key ID**.
+- [ ] Click **Download** next to the key. Apple allows this **only once**. Store the `.p8` file outside the repository, next to the Android upload keystore (`C:\Users\jukeanator\keystores\`), and keep a backup copy in a safe place. Never commit it. If it is lost or exposed, revoke it on the same page and generate a new one.
+
+Then continue with the Codemagic steps in Part 11, section 5.
