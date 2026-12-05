@@ -4,6 +4,8 @@ The complete path from the current code base to the JukeANator Android app being
 
 Items marked (done) are already in the code base. Google's policies are cited as of November 2026; confirm the current wording in the Play Console Policy Center before submitting.
 
+**Where it stands (2026-11-26, unchanged since):** the organization developer account is fully set up and verified (Part 2, "Accounts"). Release 1 (1.0, `versionCode` 1) is in **internal testing**, the beta phase: it is available without Google review to the "JukeANator testers" email list, where testers see the temporary name "com.jukeanator.app (unreviewed)" (Part 2, "Test on real Android phones"). It is installed from Google Play on the owner's Samsung Galaxy S24+. Android work is paused while the iPhone app is set up. Before the next upload (`versionCode` 2), retest voice search with speech-recognition 8.0.0 (Part 2, "App features"). Then the store listing, App content forms and the production release follow (Part 2, from "Play Console: App content" on, and Part 10).
+
 ---
 
 ## Part 1: The case for approval
@@ -139,7 +141,7 @@ Other consoles used later in this checklist:
 - [ ] Credits bought at one location do not show or work at another.
 - [ ] A small and a large phone, Android 7 (`minSdkVersion` 24) if a device is available, the system back button, poor network (an offline location gives a clear message).
 - [ ] (done 2026-11-26) Internal testing track: release 1 (1.0, `versionCode` 1, voice search on plugin 7.0.1) available to internal testers (no Google review). Tester email list "JukeANator testers" (up to 100 Google accounts; add friends later under Internal testing, Testers, edit the list; the opt-in link stays the same). Until the store listing is set up and reviewed, testers see the temporary app name "com.jukeanator.app (unreviewed)".
-- [ ] Install release 1 from Google Play on the S24+: first uninstall the copy installed from Android Studio (debug-signed, so Play cannot update it), then open the opt-in link (Internal testing, Testers, Copy link) on the phone with the tester Google account, Accept invitation, install.
+- [ ] (done, confirmed 2026-12-05) Install release 1 from Google Play on the S24+: first uninstall the copy installed from Android Studio (debug-signed, so Play cannot update it), then open the opt-in link (Internal testing, Testers, Copy link) on the phone with the tester Google account, Accept invitation, install.
 - [ ] Closed testing track: optional for this organization account (the 12 testers for 14 days rule applies only to new personal accounts). Useful later as a closer preview of review, with an email list or a Google Group.
 
 ### Play Console: App content (Policy section)
@@ -493,8 +495,8 @@ Submission day, pulling Parts 1 through 9 together into one pass.
 
 Unlike the Apple side, where the same uploaded build is simply selected into the App Store version page, Play Console has an explicit **Promote release** action that moves the exact same AAB from one track to the next, with no re-upload:
 
-- **Internal testing** → no Google review, available to the tester list immediately (Part 2).
-- **Closed testing** (optional for this organization account, per Part 2) → a closer preview of review with a defined tester list.
+- **Internal testing**: no Google review, available to the tester list immediately (Part 2).
+- **Closed testing** (optional for this organization account, per Part 2): a closer preview of review with a defined tester list.
 - **Production**, with a **staged rollout**: start at a modest percentage (Part 2 suggests 20 percent) rather than 100 percent immediately, watch for crashes or bad reviews, and increase the percentage over the following days — Google's equivalent of Apple's Phased Release for Automatic Updates (Apple checklist, Part 10), except here it applies to the very first release too, not just updates to an existing install base.
 
 ### 4. Review and rejection handling

@@ -4,6 +4,8 @@ The complete path from the current code base to the JukeANator iPhone app being 
 
 Items marked (done) are already in the code base. Apple's guideline numbers are cited as of November 2026; confirm the current wording at developer.apple.com/app-store/review/guidelines before submitting.
 
+**Where it stands (2026-12-05):** the Apple Developer enrollment is submitted (enrollment ID P7M7327R67) and Apple is verifying the organization (Part 12, section 2). Codemagic is set up on the free plan, and its unsigned compile check of `mobile/ios` succeeded (Part 11, section 5), so the project builds with Apple's tools. Nothing else can be done until Apple approves the enrollment. Then continue with the membership payment and the Team ID (Part 12, section 2), the agreements, App ID, app record and API key (Part 12, sections 3 to 6), the Codemagic integration, certificate and profile (Part 11, section 5), and the first iOS TestFlight build.
+
 ---
 
 ## Part 1: The case for approval
@@ -99,7 +101,7 @@ Edit this note so that it lists only what the submitted build actually does. A r
 
 ### Build on the Mac (or from Windows with a cloud build service)
 
-- [ ] A Mac with a current macOS and Xcode (Apple requires uploads from a current Xcode), or a cloud build service (Part 11 covers working from Windows).
+- [ ] (done, 2026-12-05, Codemagic) A Mac with a current macOS and Xcode (Apple requires uploads from a current Xcode), or a cloud build service (Part 11 covers working from Windows). Codemagic builds on its own Macs with the latest Xcode; its unsigned compile check of `mobile/ios` succeeded on 2026-12-05.
 - [ ] (done, 2026-12-04, from Windows) From `mobile`: `npm install`, `npx cap add ios`. This generated `mobile/ios`, a Swift Package Manager project with no `Podfile`. Commit `mobile/ios`. On a Mac, `npm run ios` then syncs and opens it in Xcode.
 - [ ] (done, 2026-12-04) Upgrade `@capacitor-community/speech-recognition` to 8.0.0 so voice search is included in the iOS build (see "Voice search" above). The Android retest is needed only before the next Android upload; the Android test release already out uses 7.0.1.
 - [ ] (done, 2026-12-04) `npm run assets -- --ios` for the icons and splash screens.
@@ -641,16 +643,16 @@ Before the first build:
 
 - [ ] Apple side first (Part 12): the Developer Program enrollment, the App ID `com.jukeanator.app`, the app record in App Store Connect, and the App Store Connect API key (`.p8`, Key ID, Issuer ID).
 - [ ] (done, 2026-12-04) Replace Capacitor's placeholder icon: `npm.cmd run assets -- --ios` in `mobile`, then commit `mobile/ios`. This generated the 1024x1024 App Store icon (no transparency, as Apple requires) and light and dark splash screens from `mobile/assets`. Capacitor's three placeholder `splash-2732x2732*.png` files were deleted, since the new catalog no longer references them. Rerun the command after changing any image in `mobile/assets`.
-- [ ] Commit and push `codemagic.yaml`, `mobile/ios`, and the `mobile/package.json` and `package-lock.json` changes. Codemagic builds only what is in GitHub.
-- [ ] Sign up at codemagic.io with **Sign up with GitHub**, using the GitHub account that owns the repository (`fctdm02`). When GitHub asks which repositories the Codemagic GitHub App may access, choose **Only select repositories** and pick `jukeanator-engine`.
-- [ ] In Codemagic, **Add application** > GitHub > select `jukeanator-engine`. If it asks for a project type, choose the Capacitor (Ionic Capacitor) option. On the application page, select **codemagic.yaml** as the configuration (instead of the Workflow Editor), so Codemagic reads the workflow from the file in the repository.
-- [ ] Billing: stay on the free plan. A credit card is not needed for the free monthly build minutes.
-- [ ] Optional, possible before Apple approves the enrollment: run the **iOS compile check (unsigned)** workflow (`ios-compile-check` in `codemagic.yaml`, added 2026-12-05). The application > Start new build > branch `main` > workflow **iOS compile check (unsigned)**. It runs the same npm and Capacitor steps, resolves the Swift packages, and builds the app for the iOS Simulator with signing turned off, so it needs no Apple account, integration, certificate or profile. A green build means the project compiles; a failure shows the Xcode error in the build log and in the `xcodebuild-compile-check.log` artifact. It uses roughly 10 to 15 free build minutes. It does not produce an installable app.
+- [ ] (done, 2026-12-05) Commit and push `codemagic.yaml`, `mobile/ios`, and the `mobile/package.json` and `package-lock.json` changes. Codemagic builds only what is in GitHub.
+- [ ] (done, 2026-12-05) Sign up at codemagic.io with **Sign up with GitHub**, using the GitHub account that owns the repository (`fctdm02`). When GitHub asks which repositories the Codemagic GitHub App may access, choose **Only select repositories** and pick `jukeanator-engine`.
+- [ ] (done, 2026-12-05) In Codemagic, **Add application** > GitHub > select `jukeanator-engine`. If it asks for a project type, choose the Capacitor (Ionic Capacitor) option. On the application page, select **codemagic.yaml** as the configuration (instead of the Workflow Editor), so Codemagic reads the workflow from the file in the repository.
+- [ ] (done, 2026-12-05) Billing: stay on the free plan, which needs no action. The Billing page (left menu) shows **Free macOS minutes personal use** with a counter out of 500 per month; do not click **Enable subscription**. Billing details stay N/A and Billing history says No previous transactions, meaning no card is on file and nothing is charged.
+- [ ] (done, 2026-12-05: first run succeeded, log ends with `** BUILD SUCCEEDED **`, about 1 minute in total) Optional, possible before Apple approves the enrollment: run the **iOS compile check (unsigned)** workflow (`ios-compile-check` in `codemagic.yaml`, added 2026-12-05). The application > Start new build > branch `main` > workflow **iOS compile check (unsigned)**. It runs the same npm and Capacitor steps, resolves the Swift packages, and builds the app for the iOS Simulator with signing turned off, so it needs no Apple account, integration, certificate or profile. A green build means the project compiles; a failure shows the Xcode error in the build log and in the `xcodebuild-compile-check.log` artifact. The first run took about 1 minute of build time (the Xcode step 22 seconds). It does not produce an installable app.
 - [ ] Team settings (on a personal account, the account's settings) > Integrations > Developer Portal > Connect: upload the `.p8` key with its Key ID and Issuer ID, and name the key **JukeANator App Store Connect**. The name must match `integrations.app_store_connect` in `codemagic.yaml`; change one or the other if a different name is used.
 - [ ] Team settings > Code signing identities > iOS certificates > Generate certificate: choose the integration above and the **Apple Distribution** type. Codemagic creates the certificate in the Apple account and stores it. Download the certificate and its password when offered and keep them outside git, since it can be reused elsewhere and Apple allows only a few distribution certificates.
 - [ ] Same page, iOS provisioning profiles > Fetch profiles. If no App Store profile for `com.jukeanator.app` exists yet, create one at developer.apple.com (Profiles > +, App Store Connect distribution, App ID `com.jukeanator.app`, the certificate just generated) and fetch again. The `ios_signing` section of `codemagic.yaml` picks it up by bundle identifier.
 - [ ] Put the app's numeric Apple ID (App Store Connect > the app > App Information > Apple ID) into `APP_STORE_APPLE_ID` in `codemagic.yaml`, replacing `0000000000`. The build-number step needs it.
-- [ ] Start a build: the application > Start new build > branch `main` > workflow **iOS TestFlight**. A first build typically takes 10 to 20 minutes, including resolving the Swift packages.
+- [ ] Start a build: the application > Start new build > branch `main` > workflow **iOS TestFlight**. The unsigned compile check took under a minute (57 seconds on 2026-12-05); the signed build adds signing, packaging and the upload, so expect a few minutes, plus App Store Connect's processing time afterwards.
 - [ ] When App Store Connect has processed the build (it emails when ready), add internal testers in TestFlight (Part 3, step 7) and install it with the TestFlight app on an iPhone.
 
 Notes:
@@ -658,7 +660,8 @@ Notes:
 - **The version shown to users** (`MARKETING_VERSION`, 1.0 today) is not changed by the build. Change it in `mobile/ios/App/App.xcodeproj/project.pbxproj` (both `MARKETING_VERSION` lines) before starting a release with a new version number.
 - **The server URL** baked into the bundled UI comes from `JUKEANATOR_API_BASE_URL` in `codemagic.yaml` (production). To build against a test server, change it there for that build.
 - **If a build fails,** the build log in Codemagic shows the failing step, and the Xcode logs are kept as artifacts. Signing errors almost always mean the profile or certificate setup above is incomplete, not a problem in the project.
-- **Free tier:** the free plan includes a monthly allowance of macOS build minutes, enough for occasional TestFlight builds. Check the current allowance on the Codemagic pricing page.
+- **Free tier:** the free personal plan includes 500 macOS build minutes per month (shown on the Billing page as **Free macOS minutes personal use**, as of 2026-12-05), far more than occasional TestFlight builds need. No card is on file; do not click **Enable subscription**.
+- **Build history:** the Builds page (left menu) lists every build with its workflow, branch, commit and duration. Build #1 (2026-12-05) was the compile check from commit 187967b.
 
 ---
 
@@ -685,7 +688,7 @@ The quickest route is the **Apple Developer app** on an iPhone (free in the App 
   - Entity type: **Company / Organization**.
   - Organization: Apple filled in the legal entity name **Digital Jukebox Technologies, L.L.C.**, the address (325 E 7th St, Royal Oak, MI 48067-2711) and the D-U-N-S number from the D&B record. The IRS EIN letter prints the name without punctuation ("Digital Jukebox Technologies L L C"); that is the same name, and Apple checks against D&B.
   - Website `https://www.jukeanator.com`, organization phone +1 (313) 319-8105, signing authority "owner/founder", work email `tom.myers@jukeanator.com` verified with a one-time code.
-- [ ] Apple verifies the organization. This usually takes a few business days, and can take up to about two weeks.
+- [ ] (in progress since 2026-12-05) Apple verifies the organization. This usually takes a few business days, and can take up to about two weeks.
 - [ ] **Answer Apple's verification call.** Apple often phones the enrolling person to confirm the company details and their authority. The call may come from an unknown or international number. If it is missed, the enrollment stalls until Apple tries again or is contacted through developer.apple.com/contact.
 - [ ] When the verification email arrives, follow its link, sign in, and **purchase the membership**: 99 USD per year, renewed automatically. The person enrolling pays this.
 - [ ] The membership is active when the "Welcome to the Apple Developer Program" email arrives. developer.apple.com/account then shows the Membership details. Note the **Team ID** (10 characters) shown there; Part 4 (Universal Links) needs it.
