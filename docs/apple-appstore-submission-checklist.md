@@ -73,7 +73,7 @@ Edit this note so that it lists only what the submitted build actually does. A r
 ### Accounts and agreements
 
 - [ ] (done) Get a D-U-N-S number for the company. It was used for the Google Play organization account; check that Apple's lookup tool finds it (Part 12, section 1).
-- [ ] Enroll in the Apple Developer Program as an organization (99 USD per year, developer.apple.com). Step by step in Part 12.
+- [ ] (submitted 2026-12-05, enrollment ID P7M7327R67, Apple verifying) Enroll in the Apple Developer Program as an organization (99 USD per year, developer.apple.com). Step by step in Part 12.
 - [ ] In App Store Connect, accept the agreements under Business. The Paid Apps agreement is not needed for a free app with no In-App Purchase.
 - [ ] Ask App Review about the payment model before building the submission: send the 1a note, with the video if it exists, through the App Review contact form, and keep the answer in writing.
 
@@ -635,7 +635,7 @@ The build route does not change App Review. Apple's guideline 4.2 risk (an app t
 
 ### 5. Codemagic setup
 
-The build is defined in [codemagic.yaml](../codemagic.yaml) at the repository root (added 2026-12-04). Its one workflow, `ios-testflight`, runs `npm ci` and the Capacitor sync in `mobile`, applies the signing profiles, sets the build number to one more than the newest TestFlight build, builds the signed `.ipa`, and uploads it to App Store Connect. Builds are started by hand from the Codemagic UI.
+The build is defined in [codemagic.yaml](../codemagic.yaml) at the repository root (added 2026-12-04). It has two workflows: `ios-compile-check`, an unsigned simulator build that only checks that the project compiles (see below), and `ios-testflight`, which runs `npm ci` and the Capacitor sync in `mobile`, applies the signing profiles, sets the build number to one more than the newest TestFlight build, builds the signed `.ipa`, and uploads it to App Store Connect. Builds are started by hand from the Codemagic UI.
 
 Before the first build:
 
@@ -645,6 +645,7 @@ Before the first build:
 - [ ] Sign up at codemagic.io with **Sign up with GitHub**, using the GitHub account that owns the repository (`fctdm02`). When GitHub asks which repositories the Codemagic GitHub App may access, choose **Only select repositories** and pick `jukeanator-engine`.
 - [ ] In Codemagic, **Add application** > GitHub > select `jukeanator-engine`. If it asks for a project type, choose the Capacitor (Ionic Capacitor) option. On the application page, select **codemagic.yaml** as the configuration (instead of the Workflow Editor), so Codemagic reads the workflow from the file in the repository.
 - [ ] Billing: stay on the free plan. A credit card is not needed for the free monthly build minutes.
+- [ ] Optional, possible before Apple approves the enrollment: run the **iOS compile check (unsigned)** workflow (`ios-compile-check` in `codemagic.yaml`, added 2026-12-05). The application > Start new build > branch `main` > workflow **iOS compile check (unsigned)**. It runs the same npm and Capacitor steps, resolves the Swift packages, and builds the app for the iOS Simulator with signing turned off, so it needs no Apple account, integration, certificate or profile. A green build means the project compiles; a failure shows the Xcode error in the build log and in the `xcodebuild-compile-check.log` artifact. It uses roughly 10 to 15 free build minutes. It does not produce an installable app.
 - [ ] Team settings (on a personal account, the account's settings) > Integrations > Developer Portal > Connect: upload the `.p8` key with its Key ID and Issuer ID, and name the key **JukeANator App Store Connect**. The name must match `integrations.app_store_connect` in `codemagic.yaml`; change one or the other if a different name is used.
 - [ ] Team settings > Code signing identities > iOS certificates > Generate certificate: choose the integration above and the **Apple Distribution** type. Codemagic creates the certificate in the Apple account and stores it. Download the certificate and its password when offered and keep them outside git, since it can be reused elsewhere and Apple allows only a few distribution certificates.
 - [ ] Same page, iOS provisioning profiles > Fetch profiles. If no App Store profile for `com.jukeanator.app` exists yet, create one at developer.apple.com (Profiles > +, App Store Connect distribution, App ID `com.jukeanator.app`, the certificate just generated) and fetch again. The `ios_signing` section of `codemagic.yaml` picks it up by bundle identifier.
@@ -669,21 +670,22 @@ Enroll as the **organization** Digital Jukebox Technologies, L.L.C., the same en
 
 ### 1. Before enrolling
 
-- [ ] **D-U-N-S number.** The company already has one (it was used for the Google Play organization account). Apple reads the company's legal name and address from the Dun & Bradstreet record, so they must match exactly what is typed into the enrollment form, including the "L.L.C." spelling. Check it with Apple's D-U-N-S lookup tool (developer.apple.com/enroll/duns-lookup). If Apple says the number is not found, submit the lookup form; Apple and D&B can take up to about 5 business days to add it to Apple's records.
-- [ ] **A public website on the company's domain**: `https://www.jukeanator.com` (done). Apple checks that it exists.
-- [ ] **A work email on that domain** for the Apple Account: use `tom.myers@jukeanator.com`, as for Google Play, so both store accounts have the same owner address. Apple may reject or delay enrollments made with a free email address such as Gmail or Yahoo.
-- [ ] **An Apple Account (Apple ID) with two-factor authentication.** If `tom.myers@jukeanator.com` is not already an Apple Account, create one at account.apple.com (Create Your Apple Account), using the legal first and last name of the person enrolling, and verify the email and a phone number. Two-factor authentication is turned on during creation; the codes go to the iPhone or to the trusted phone number. Keep this Apple Account separate from the personal one used for music and iCloud.
-- [ ] **Legal authority.** The person enrolling must be able to bind the company to legal agreements (an owner or officer). Apple may phone to confirm this.
+- [ ] (done 2026-12-05) **D-U-N-S number.** The company already has one (it was used for the Google Play organization account). Apple reads the company's legal name and address from the Dun & Bradstreet record, so they must match exactly what is typed into the enrollment form, including the "L.L.C." spelling. Check it with Apple's D-U-N-S lookup tool (developer.apple.com/enroll/duns-lookup). If Apple says the number is not found, submit the lookup form; Apple and D&B can take up to about 5 business days to add it to Apple's records.
+- [ ] (done) **A public website on the company's domain**: `https://www.jukeanator.com`. Apple checks that it exists.
+- [ ] (done 2026-12-05) **A work email on that domain** for the Apple Account: use `tom.myers@jukeanator.com`, as for Google Play, so both store accounts have the same owner address. Apple may reject or delay enrollments made with a free email address such as Gmail or Yahoo.
+- [ ] (done 2026-12-05) **An Apple Account (Apple ID) with two-factor authentication.** If `tom.myers@jukeanator.com` is not already an Apple Account, create one at account.apple.com (Create Your Apple Account), using the legal first and last name of the person enrolling, and verify the email and a phone number. Two-factor authentication is turned on during creation; the codes go to the iPhone or to the trusted phone number. Keep this Apple Account separate from the personal one used for music and iCloud.
+- [ ] (done 2026-12-05) **Legal authority.** The person enrolling must be able to bind the company to legal agreements (an owner or officer). Apple may phone to confirm this.
 
 ### 2. Enroll
 
 The quickest route is the **Apple Developer app** on an iPhone (free in the App Store). It accepts organization enrollments in the United States and charges the fee through the iPhone's Apple payment method. The web route below collects the same information.
 
-- [ ] Go to developer.apple.com/programs/enroll and click **Start Your Enrollment**. Sign in with the Apple Account from section 1 and accept the Apple Developer Agreement.
-- [ ] Confirm the personal details (legal name, phone number, address).
-- [ ] Entity type: **Company / Organization**.
-- [ ] Organization details: legal entity name **Digital Jukebox Technologies, L.L.C.** exactly as in the D&B record, the D-U-N-S number, the headquarters address and phone number, the website `https://www.jukeanator.com`, and the enrolling person's work email and job title (for example Owner).
-- [ ] Review and submit. Apple then verifies the organization. This usually takes a few business days, and can take up to about two weeks.
+- [ ] (done 2026-12-05) Enrollment submitted on the web, signed in as `tom.myers@jukeanator.com`. **Enrollment ID: P7M7327R67** (quote it in any contact with Apple Developer Support). Note: the free developer profile page (developer.apple.com/account) is not the enrollment; the entity type choice appears only after developer.apple.com/programs/enroll, Start Your Enrollment, and the personal details page.
+  - Personal details: the enrolling person's legal name as on the government ID, phone and home address.
+  - Entity type: **Company / Organization**.
+  - Organization: Apple filled in the legal entity name **Digital Jukebox Technologies, L.L.C.**, the address (325 E 7th St, Royal Oak, MI 48067-2711) and the D-U-N-S number from the D&B record. The IRS EIN letter prints the name without punctuation ("Digital Jukebox Technologies L L C"); that is the same name, and Apple checks against D&B.
+  - Website `https://www.jukeanator.com`, organization phone +1 (313) 319-8105, signing authority "owner/founder", work email `tom.myers@jukeanator.com` verified with a one-time code.
+- [ ] Apple verifies the organization. This usually takes a few business days, and can take up to about two weeks.
 - [ ] **Answer Apple's verification call.** Apple often phones the enrolling person to confirm the company details and their authority. The call may come from an unknown or international number. If it is missed, the enrollment stalls until Apple tries again or is contacted through developer.apple.com/contact.
 - [ ] When the verification email arrives, follow its link, sign in, and **purchase the membership**: 99 USD per year, renewed automatically. The person enrolling pays this.
 - [ ] The membership is active when the "Welcome to the Apple Developer Program" email arrives. developer.apple.com/account then shows the Membership details. Note the **Team ID** (10 characters) shown there; Part 4 (Universal Links) needs it.
