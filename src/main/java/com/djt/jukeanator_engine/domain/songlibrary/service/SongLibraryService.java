@@ -9,6 +9,7 @@ import com.djt.jukeanator_engine.domain.songlibrary.dto.AlbumDto;
 import com.djt.jukeanator_engine.domain.songlibrary.dto.AlbumMetadataDto;
 import com.djt.jukeanator_engine.domain.songlibrary.dto.ArtistDto;
 import com.djt.jukeanator_engine.domain.songlibrary.dto.AuthenticateForAdminPanelRequest;
+import com.djt.jukeanator_engine.domain.songlibrary.dto.ChangeAdminPasswordRequest;
 import com.djt.jukeanator_engine.domain.songlibrary.dto.DownloadAlbumCoverArtRequest;
 import com.djt.jukeanator_engine.domain.songlibrary.dto.GenreDto;
 import com.djt.jukeanator_engine.domain.songlibrary.dto.GenreTotalsDto;
@@ -300,6 +301,17 @@ public interface SongLibraryService {
   @PublicServiceMethod
   Boolean authenticateForAdminPanel(
       AuthenticateForAdminPanelRequest authenticateForAdminPanelRequest);
+
+  /**
+   * Sets a new admin or owner password, e.g. after a first-use login with the default password.
+   * Validates that the new password is exactly 8 characters and isn't the default.
+   *
+   * @param changeAdminPasswordRequest Contains the account name ("admin" or "owner") and the new
+   *        password
+   * @return True if the password was changed; false if the request was invalid.
+   */
+  @PublicServiceMethod
+  Boolean changeAdminPassword(ChangeAdminPasswordRequest changeAdminPasswordRequest);
 
   /**
    * 

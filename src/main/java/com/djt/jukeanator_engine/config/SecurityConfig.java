@@ -183,6 +183,7 @@ public class SecurityConfig {
                 "/api/locations/*/song-library/storeSongLibraryAndStatistics",
                 "/api/locations/*/song-library/downloadAlbumCoverArt",
                 "/api/locations/*/song-library/authenticateForAdminPanel",
+                "/api/locations/*/song-library/changeAdminPassword",
                 "/api/locations/*/song-library/albums/*/updateAlbumMetadata")
             .hasRole("ADMIN")
 

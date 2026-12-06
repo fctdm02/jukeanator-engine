@@ -8,6 +8,7 @@ import java.awt.Graphics;
 import java.awt.Graphics2D;
 import java.awt.GridBagLayout;
 import java.awt.RenderingHints;
+import java.util.function.Consumer;
 import javax.swing.BorderFactory;
 import javax.swing.JButton;
 import javax.swing.JComponent;
@@ -19,6 +20,7 @@ import javax.swing.Timer;
 import javax.swing.border.EmptyBorder;
 import com.djt.jukeanator_engine.domain.songlibrary.dto.AuthenticateForAdminPanelRequest;
 import com.djt.jukeanator_engine.domain.songlibrary.service.SongLibraryService;
+import com.djt.jukeanator_engine.domain.songlibrary.service.utils.AdminPasswordAuthenticator;
 
 /**
  * Full-screen overlay card that prompts for admin credentials via the shared {@link KeyboardPanel}
@@ -30,8 +32,11 @@ import com.djt.jukeanator_engine.domain.songlibrary.service.SongLibraryService;
  * <li>Shown via
  * {@link com.djt.jukeanator_engine.ui.components.JukeANatorFrame#showLoginToAdminPanelCard()} when
  * the user clicks the Credits panel.</li>
- * <li>On successful authentication the {@code onSuccess} runnable is invoked (switches to the Admin
- * tab).</li>
+ * <li>On successful authentication with a real password the {@code onSuccess} runnable is invoked
+ * (switches to the Admin tab).</li>
+ * <li>On successful authentication with the first-use default password, {@code
+ * onMustChangePassword} is invoked instead, so the caller can show a forced password-change
+ * screen.</li>
  * <li>On Cancel or timeout the {@code onDismiss} runnable is invoked (returns to the previous
  * card).</li>
  * </ol>
@@ -70,6 +75,7 @@ public class LoginToAdminPanelCard extends JPanel {
   private final SongLibraryService songLibraryService;
   private final Runnable onSuccess;
   private final Runnable onDismiss;
+  private final Consumer<String> onMustChangePassword;
   private final KeyboardPanel keyboardPanel;
 
   /**
@@ -118,15 +124,20 @@ public class LoginToAdminPanelCard extends JPanel {
 
   /**
    * @param songLibraryService used to call {@code authenticateForAdminPanel}
-   * @param onSuccess runnable executed when authentication succeeds
+   * @param onSuccess runnable executed when authentication succeeds with a real (non-default)
+   *        password
    * @param onDismiss runnable executed on Cancel or timeout
+   * @param onMustChangePassword invoked, with the lower-cased account name ("admin" or "owner"),
+   *        when authentication succeeded because the default password was used -- the caller must
+   *        show a forced password-change screen instead of granting Admin access
    */
   public LoginToAdminPanelCard(SongLibraryService songLibraryService, Runnable onSuccess,
-      Runnable onDismiss) {
+      Runnable onDismiss, Consumer<String> onMustChangePassword) {
 
     this.songLibraryService = songLibraryService;
     this.onSuccess = onSuccess;
     this.onDismiss = onDismiss;
+    this.onMustChangePassword = onMustChangePassword;
 
     setOpaque(false);
     setLayout(new BorderLayout());
@@ -503,7 +514,12 @@ public class LoginToAdminPanelCard extends JPanel {
         countdownTimer.stop();
         hidePassword();
         physicalKeyboard.uninstall();
-        onSuccess.run();
+        if (AdminPasswordAuthenticator.DEFAULT_PASSWORD.equals(password)) {
+          // Logged in with the first-use default -- force a change before granting Admin access.
+          onMustChangePassword.accept(username.toLowerCase());
+        } else {
+          onSuccess.run();
+        }
       } else {
         errorLabel.setText("Invalid credentials. Please try again.");
         // Bad userid, bad password, or both — clear both fields, reset the

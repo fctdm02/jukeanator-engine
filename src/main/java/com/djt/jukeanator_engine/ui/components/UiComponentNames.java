@@ -106,6 +106,18 @@ public final class UiComponentNames {
   public static final String LOGIN_ERROR_LABEL = "LoginToAdminPanelCard.errorLabel";
   public static final String LOGIN_TIMEOUT_LABEL = "LoginToAdminPanelCard.timeoutLabel";
 
+  // ── ForcePasswordChangeCard ─────────────────────────────────────────────────
+  public static final String FORCE_PASSWORD_NEW_FIELD = "ForcePasswordChangeCard.newPasswordField";
+  public static final String FORCE_PASSWORD_CONFIRM_FIELD =
+      "ForcePasswordChangeCard.confirmPasswordField";
+  public static final String FORCE_PASSWORD_SUBMIT_BUTTON =
+      "ForcePasswordChangeCard.submitButton";
+  public static final String FORCE_PASSWORD_CANCEL_BUTTON =
+      "ForcePasswordChangeCard.cancelButton";
+  public static final String FORCE_PASSWORD_ERROR_LABEL = "ForcePasswordChangeCard.errorLabel";
+  public static final String FORCE_PASSWORD_TIMEOUT_LABEL =
+      "ForcePasswordChangeCard.timeoutLabel";
+
   // ── RegistrationCard ────────────────────────────────────────────────────────
   public static final String REGISTRATION_EMAIL_FIELD = "RegistrationCard.emailField";
   public static final String REGISTRATION_PASSCODE_FIELD = "RegistrationCard.passcodeField";

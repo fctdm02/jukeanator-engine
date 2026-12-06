@@ -27,6 +27,7 @@ import com.djt.jukeanator_engine.domain.songlibrary.dto.AlbumDto;
 import com.djt.jukeanator_engine.domain.songlibrary.dto.AlbumMetadataDto;
 import com.djt.jukeanator_engine.domain.songlibrary.dto.ArtistDto;
 import com.djt.jukeanator_engine.domain.songlibrary.dto.AuthenticateForAdminPanelRequest;
+import com.djt.jukeanator_engine.domain.songlibrary.dto.ChangeAdminPasswordRequest;
 import com.djt.jukeanator_engine.domain.songlibrary.dto.DownloadAlbumCoverArtRequest;
 import com.djt.jukeanator_engine.domain.songlibrary.dto.GenreDto;
 import com.djt.jukeanator_engine.domain.songlibrary.dto.GenreTotalsDto;
@@ -338,5 +339,11 @@ public class SongLibraryController {
   public Boolean authenticateForAdminPanel(
       @RequestBody AuthenticateForAdminPanelRequest authenticateForAdminPanelRequest) {
     return songLibraryService.authenticateForAdminPanel(authenticateForAdminPanelRequest);
+  }
+
+  @PostMapping("/changeAdminPassword")
+  public Boolean changeAdminPassword(
+      @RequestBody ChangeAdminPasswordRequest changeAdminPasswordRequest) {
+    return songLibraryService.changeAdminPassword(changeAdminPasswordRequest);
   }
 }

@@ -142,6 +142,7 @@ public class JukeANatorFrame extends JFrame {
   public static final String CARD_TABS = "TABS";
   public static final String CARD_EDIT_ALBUM = "EDIT_ALBUM";
   public static final String CARD_LOGIN = "LOGIN";
+  public static final String CARD_FORCE_PASSWORD_CHANGE = "FORCE_PASSWORD_CHANGE";
   public static final String CARD_NOW_PLAYING_ALBUM = "NOW_PLAYING_ALBUM";
   public static final String CARD_REGISTRATION = "REGISTRATION";
   public static final String CARD_LICENSE_DETAIL = "LICENSE_DETAIL";
@@ -222,6 +223,7 @@ public class JukeANatorFrame extends JFrame {
   private int addSongCardRequest;
   private EditAlbumCard editAlbumCard;
   private LoginToAdminPanelCard loginToAdminPanelCard;
+  private ForcePasswordChangeCard forcePasswordChangeCard;
   private AlbumDetailCard nowPlayingAlbumCard;
 
 
@@ -468,6 +470,7 @@ public class JukeANatorFrame extends JFrame {
     overlayRoot.add(contentPanelTabs, CARD_TABS);
     overlayRoot.add(placeholder(), CARD_EDIT_ALBUM);
     overlayRoot.add(placeholder(), CARD_LOGIN);
+    overlayRoot.add(placeholder(), CARD_FORCE_PASSWORD_CHANGE);
     overlayRoot.add(placeholder(), CARD_NOW_PLAYING_ALBUM);
     overlayCardLayout.show(overlayRoot, CARD_TABS);
     overlayRoot.setName(UiComponentNames.FRAME_OVERLAY_ROOT);
@@ -2511,16 +2514,8 @@ public class JukeANatorFrame extends JFrame {
     }
 
     loginToAdminPanelCard = new LoginToAdminPanelCard(songLibraryService,
-        /* onSuccess */ () -> SwingUtilities.invokeLater(() -> {
-          hideOverlay();
-
-          // Capture the screen they were looking at before the login overlay took over
-          preAdminTabIndex = contentPanelTabs.getSelectedIndex();
-
-          // Switch to the Admin panel without making the tab visible or enabled —
-          // the tab header stays permanently hidden so it cannot be clicked directly.
-          openAuthorizedAdminVisit();
-        }), /* onDismiss */ this::hideOverlay);
+        /* onSuccess */ this::enterAdminPanelFromOverlay, /* onDismiss */ this::hideOverlay,
+        /* onMustChangePassword */ this::showForcePasswordChangeCard);
 
     loginToAdminPanelCard.setOpaque(false);
 
@@ -2530,6 +2525,48 @@ public class JukeANatorFrame extends JFrame {
     // The card reads the physical keyboard through a KeyEventDispatcher, which needs this window
     // to hold keyboard focus.
     requestFocusInWindow();
+  }
+
+  /**
+   * Shown instead of the Admin panel when {@link LoginToAdminPanelCard} reports that the account
+   * logged in with the first-use default password -- the operator must choose a new one before
+   * Admin access is granted.
+   */
+  public void showForcePasswordChangeCard(String accountName) {
+
+    if (registrationCardShowing()) {
+      return;
+    }
+
+    if (forcePasswordChangeCard != null) {
+      forcePasswordChangeCard.dismiss();
+    }
+
+    forcePasswordChangeCard = new ForcePasswordChangeCard(songLibraryService, accountName,
+        /* onSuccess */ this::enterAdminPanelFromOverlay, /* onDismiss */ this::hideOverlay);
+
+    forcePasswordChangeCard.setOpaque(false);
+
+    replaceOverlayCard(CARD_FORCE_PASSWORD_CHANGE, forcePasswordChangeCard);
+    overlayCardLayout.show(overlayRoot, CARD_FORCE_PASSWORD_CHANGE);
+    forcePasswordChangeCard.onShown();
+    // The card reads the physical keyboard through a KeyEventDispatcher, which needs this window
+    // to hold keyboard focus.
+    requestFocusInWindow();
+  }
+
+  /** Hides whichever overlay is showing and switches to the Admin panel, as a successful login does. */
+  private void enterAdminPanelFromOverlay() {
+    SwingUtilities.invokeLater(() -> {
+      hideOverlay();
+
+      // Capture the screen they were looking at before the login overlay took over
+      preAdminTabIndex = contentPanelTabs.getSelectedIndex();
+
+      // Switch to the Admin panel without making the tab visible or enabled —
+      // the tab header stays permanently hidden so it cannot be clicked directly.
+      openAuthorizedAdminVisit();
+    });
   }
 
   /**

@@ -20,6 +20,9 @@ import org.slf4j.LoggerFactory;
  * {@code OwnerPwd.CTL}. The legacy app hashed the upper-cased password with MD5, so the match is
  * case-insensitive. On the first successful login it is replaced by a {@code .sha} file of the
  * password exactly as typed, and from then on the password is case-sensitive.</li>
+ * <li>Neither file present: first-time use. The only password that logs in is the literal
+ * {@link #DEFAULT_PASSWORD}, matched case-sensitively. Callers must force a password change
+ * whenever a login succeeded because the password typed was the default.</li>
  * </ul>
  */
 public final class AdminPasswordAuthenticator {
@@ -29,6 +32,12 @@ public final class AdminPasswordAuthenticator {
   public static final String SHA_SUFFIX = ".sha";
   public static final String LEGACY_MD5_SUFFIX = ".md5";
 
+  /**
+   * The first-use default password: when an account has no hash file yet, this is the only
+   * password that logs in. Callers must force a password change on a login that used it.
+   */
+  public static final String DEFAULT_PASSWORD = "PASSWORD";
+
   private static final HexFormat HEX = HexFormat.of();
 
   private AdminPasswordAuthenticator() {}
@@ -37,7 +46,8 @@ public final class AdminPasswordAuthenticator {
    * @param dataDir the data dir holding the hash files
    * @param accountName the account's file base name, e.g. {@code admin} or {@code owner}
    * @param password the password as typed
-   * @return true if the password matches; false if it doesn't or the account has no hash file
+   * @return true if the password matches, or the account has no hash file yet and the password
+   *         typed was {@link #DEFAULT_PASSWORD}; false otherwise
    */
   public static boolean authenticate(Path dataDir, String accountName, String password)
       throws IOException {
@@ -54,13 +64,25 @@ public final class AdminPasswordAuthenticator {
       if (!legacyMd5Hex(password).equalsIgnoreCase(storedHash)) {
         return false;
       }
-      Files.writeString(shaFile, sha256Hex(password), StandardCharsets.UTF_8);
-      Files.delete(md5File);
+      setPassword(dataDir, accountName, password);
       LOG.info("Upgraded the migrated legacy {} password to {}", accountName, shaFile);
       return true;
     }
 
-    return false;
+    // No hash file yet for this account: the only password that works is the first-use default,
+    // and the caller is expected to force a password change whenever this branch succeeds.
+    return DEFAULT_PASSWORD.equals(password);
+  }
+
+  /**
+   * Writes {@code <accountName>.sha} with the SHA-256 hash of {@code newPassword}, and removes any
+   * legacy {@code <accountName>.md5} file so a later login doesn't fall back to it.
+   */
+  public static void setPassword(Path dataDir, String accountName, String newPassword)
+      throws IOException {
+    Files.writeString(dataDir.resolve(accountName + SHA_SUFFIX), sha256Hex(newPassword),
+        StandardCharsets.UTF_8);
+    Files.deleteIfExists(dataDir.resolve(accountName + LEGACY_MD5_SUFFIX));
   }
 
   public static String sha256Hex(String password) {

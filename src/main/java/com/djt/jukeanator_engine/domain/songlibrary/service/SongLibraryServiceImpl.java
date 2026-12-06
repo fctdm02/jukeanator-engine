@@ -40,6 +40,7 @@ import com.djt.jukeanator_engine.domain.songlibrary.dto.AlbumDto;
 import com.djt.jukeanator_engine.domain.songlibrary.dto.AlbumMetadataDto;
 import com.djt.jukeanator_engine.domain.songlibrary.dto.ArtistDto;
 import com.djt.jukeanator_engine.domain.songlibrary.dto.AuthenticateForAdminPanelRequest;
+import com.djt.jukeanator_engine.domain.songlibrary.dto.ChangeAdminPasswordRequest;
 import com.djt.jukeanator_engine.domain.songlibrary.dto.DownloadAlbumCoverArtRequest;
 import com.djt.jukeanator_engine.domain.songlibrary.dto.GenreDto;
 import com.djt.jukeanator_engine.domain.songlibrary.dto.GenreTotalsDto;
@@ -1360,6 +1361,39 @@ public class SongLibraryServiceImpl
     } catch (IOException e) {
       throw new SongLibraryServiceException(
           "Could not authenticate password for account: " + accountName, e);
+    }
+  }
+
+  @Override
+  public Boolean changeAdminPassword(ChangeAdminPasswordRequest changeAdminPasswordRequest) {
+
+    requireNotMaster();
+
+    String accountName = changeAdminPasswordRequest.accountName();
+    String newPassword = changeAdminPasswordRequest.newPassword();
+
+    if (accountName == null || newPassword == null) {
+      return Boolean.FALSE;
+    }
+
+    String lowerAccountName = accountName.toLowerCase();
+
+    if (!"admin".equals(lowerAccountName) && !"owner".equals(lowerAccountName)) {
+      return Boolean.FALSE;
+    }
+
+    if (newPassword.length() != 8
+        || newPassword.equalsIgnoreCase(AdminPasswordAuthenticator.DEFAULT_PASSWORD)) {
+      return Boolean.FALSE;
+    }
+
+    try {
+      AdminPasswordAuthenticator.setPassword(Path.of(this.dataDir), lowerAccountName, newPassword);
+      return Boolean.TRUE;
+
+    } catch (IOException e) {
+      throw new SongLibraryServiceException(
+          "Could not change password for account: " + lowerAccountName, e);
     }
   }
 
