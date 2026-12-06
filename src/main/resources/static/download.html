@@ -257,10 +257,14 @@
               <td>When <code>true</code>, album information and cover art are never looked up on the internet; only
                 what is in your files and folders is used. Useful on a computer with no internet connection.</td></tr>
             <tr><td><code>use-genre</code></td><td><code>true</code></td>
-              <td>Organizes and shows the library by genre.</td></tr>
+              <td>Organizes and shows the library by genre. If a scan finds no genre folder anywhere in your
+                music folder, this is turned off automatically and genre disappears from the app entirely (no
+                Genres tab, no genre shown on albums).</td></tr>
             <tr><td><code>use-top-folder-for-genre</code></td><td><code>true</code></td>
               <td>Takes each album's genre from the name of its top-level folder in your music folder (for example,
-                every album under <code>Music\Country</code> is Country), instead of from the song tags. See
+                every album under <code>Music\Country</code> is Country). When <code>false</code>, genre is instead
+                the folder one level above the artist's own folder, wherever that happens to be nested -- useful
+                when there's an extra folder level between genre and artist. See
                 <a href="/howto.html">Organizing Your Music</a>. Only used when <code>use-genre</code> is
                 <code>true</code>.</td></tr>
             <tr><td><code>discogs.consumer-key</code><br><code>discogs.consumer-secret</code></td><td><code>dummy</code></td>

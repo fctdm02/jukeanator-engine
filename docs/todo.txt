@@ -38,7 +38,12 @@ Still open:
 
 9: Ensure song/album submissions are still done asynchronously
 
-10: Need to handle case when useGenre=false and (useGenre=true and useTopFolders=false)
+10: DONE Handle case when useGenre=true and useTopFolderForGenre=false: genre is now the folder one
+    level above the artist's folder instead of the top-level folder (see
+    docs/TopFoldersForGenreAndNonGenreMode.md). Also added "No Genre Mode": if a scan finds no genre folder
+    anywhere, useGenre is auto-disabled, and when useGenre=false genre is hidden entirely (no
+    Genres tab in the JFC/Swing UI, no genre shown on albums; the mobile/web UI never showed
+    genre to begin with).
 
 11: Featured tab: Showing canned system/staff playlists
 
@@ -49,7 +54,7 @@ Still open:
 14: Add user activity for mobile/web actions, as well as main UI, that is granular enough to 
 to be able to create automated UI tests
 
-15: Equalizer and/or DSP plugins for VLC media player (for Linux)
+15: DONE Equalizer and/or DSP plugins for VLC media player (for Linux)
 
 
 OPEN ITEMS TRACKED IN OTHER DOCS
@@ -66,3 +71,14 @@ OPEN ITEMS TRACKED IN OTHER DOCS
   production credentials, master database backups, late mobile spend after a finalized period.
 - license/legacy-licensing-design.md, "Open items": unlicensed bill pulses, early renewals, order
   page pricing, legacy DB password rotation, hosting confirmation, engine self-update.
+
+
+ITEMS DEFERRED TO A LATER DATE
+===============================
+
+16: Use ID3 Tag For Genre. A separate, explicit song-library setting (e.g.
+    use-id3-tag-for-genre) that, once enabled, determines every album's genre purely from the
+    genre tag embedded in its own song files, under the explicit assumption that every song's tag
+    is set correctly -- no fallback to folder structure needed, unlike use-top-folder-for-genre
+    (see docs/TopFoldersForGenreAndNonGenreMode.md, item 10 above). Not implemented yet: songs cannot be
+    assumed to have a genre tag at all today, so this must stay off by default and opt-in only.

@@ -1,5 +1,6 @@
 package com.djt.jukeanator_engine.domain.songlibrary.model;
 
+import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
@@ -489,6 +490,30 @@ public class RootFolderEntityTest extends AbstractSongLibraryEntityTest {
     emptyRoot.storeSongStatistics(dataDir.toString());
 
     assertEquals("5 C:\\Music\\a.mp3\r\n", java.nio.file.Files.readString(cdStats));
+  }
+
+  // ─────────────────────────────────────────────────────────────────────────
+  // initialize() -- must not throw when an album's genre cannot be resolved at all (e.g.
+  // song-library.use-genre=false, so AlbumFolderEntity.getParentGenre() falls back to a "None"
+  // dummy with no id). A null-id genre must be skipped rather than used as a Map key: TreeMap
+  // (genresMap's type) rejects a null key outright.
+  // ─────────────────────────────────────────────────────────────────────────
+
+  @Test
+  void initialize_doesNotThrow_whenAlbumHasNoResolvableGenre(@TempDir Path noGenreRootPath)
+      throws Exception {
+
+    RootFolderEntity noGenreRoot = new RootFolderEntity(noGenreRootPath.toString());
+
+    ArtistFolderEntity artist = new ArtistFolderEntity(noGenreRoot, "Billy Idol");
+    noGenreRoot.addChildFolder(artist);
+    AlbumFolderEntity album = buildAlbum(artist, "Vital Idol");
+    buildSong(album, "Billy Idol-01-Rebel Yell.mp3", "Billy Idol", "Rebel Yell", 1, 0);
+    album.setId(0);
+
+    assertDoesNotThrow(noGenreRoot::initialize);
+    assertTrue(noGenreRoot.getGenres().isEmpty(),
+        "an unresolvable genre must not appear as a real, addressable genre");
   }
 
 }

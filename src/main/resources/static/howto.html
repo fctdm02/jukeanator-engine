@@ -117,6 +117,39 @@ Music\
       <li><b>Multi-disc albums:</b> give each disc its own album folder, numbered any way you like (for example "Disc 1" and "Disc 2").</li>
     </ul>
 
+    <h6>When genre isn't the top folder</h6>
+    <p>
+      The <code>use-top-folder-for-genre</code> setting controls which folder level is read as the genre. When it's
+      <code>true</code> (the default), genre is always the top-level folder, as above. When it's <code>false</code>,
+      genre is instead the folder one level above the artist's own folder, wherever that happens to be nested -- useful
+      if you like to group genres further, for example by decade:
+    </p>
+<pre>
+Music\
+    Billboard\
+        60s\
+            Compilations\
+                1964 Top 100 Hits\
+                    ...
+                1966 Top 100 Hits\
+                    ...
+        70s\
+            Compilations\
+                1977 Top 100 Hits\
+                    ...
+</pre>
+    <p>
+      With <code>use-top-folder-for-genre</code> set to <code>true</code>, every album above would be genre
+      "Billboard" (the top folder). Set to <code>false</code>, each album's genre is instead "60s" or "70s" -- the
+      folder directly above its artist (here, <b>Compilations</b>) -- so the extra "Billboard" level is just an
+      organizational folder with no effect on genre.
+    </p>
+    <p>
+      If your music isn't organized with a genre folder at all -- just <code>Music\Artist\Album</code> -- there's no
+      folder available to use as genre either way, and <code>use-genre</code> is turned off automatically the next
+      time the library is scanned: no Genres screen, and no genre shown anywhere in the app.
+    </p>
+
     <h5>Step 3: Song Names and Cover Art</h5>
     <p>
       Song titles, artists and track numbers are read from the tags embedded in the files. If a song has no tags, JukeANator uses its

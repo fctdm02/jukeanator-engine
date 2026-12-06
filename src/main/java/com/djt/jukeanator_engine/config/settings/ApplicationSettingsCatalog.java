@@ -73,11 +73,14 @@ public final class ApplicationSettingsCatalog {
     list.add(bool(SONG_LIBRARY, "song-library.disable-internet-search", "Disable internet search",
         "Never look up album metadata or cover art on the internet while scanning", NEXT_SCAN));
     list.add(bool(SONG_LIBRARY, "song-library.use-genre", "Use genre",
-        "Organize and show the library by genre", NEXT_SCAN));
+        "Organize and show the library by genre (automatically turned off if a scan finds no"
+            + " genre folder anywhere)",
+        NEXT_SCAN));
     list.add(bool(SONG_LIBRARY, "song-library.use-top-folder-for-genre",
         "Use top folder for genre",
-        "Take each album's genre from its top-level music folder name", NEXT_SCAN,
-        isTrue("song-library.use-genre")));
+        "Take each album's genre from its top-level music folder name; when off, genre is the"
+            + " folder one level above the artist instead, wherever that happens to be nested",
+        NEXT_SCAN, isTrue("song-library.use-genre")));
     list.add(def(SONG_LIBRARY, "song-library.discogs.consumer-key", "Discogs consumer key",
         "Discogs API key for album metadata lookups ('dummy' = not set)", Control.TEXT, LIVE));
     list.add(def(SONG_LIBRARY, "song-library.discogs.consumer-secret", "Discogs consumer secret",

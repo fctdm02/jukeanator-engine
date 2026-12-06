@@ -23,6 +23,7 @@ import com.djt.jukeanator_engine.domain.backgroundmusic.repository.SmartBackgrou
 import com.djt.jukeanator_engine.domain.backgroundmusic.service.BackgroundMusicService;
 import com.djt.jukeanator_engine.domain.backgroundmusic.service.BackgroundMusicServiceImpl;
 import com.djt.jukeanator_engine.domain.backgroundmusic.service.NoOpBackgroundMusicService;
+import com.djt.jukeanator_engine.config.settings.ApplicationSettingsManager;
 import com.djt.jukeanator_engine.domain.common.model.utils.ObjectMappers;
 import com.djt.jukeanator_engine.domain.common.security.JwtUtil;
 import com.djt.jukeanator_engine.domain.common.utils.OperatingSystemDetector;
@@ -251,7 +252,8 @@ public class AppConfig {
       LocationService locationService,
       SongScanner songScanner,
       ApplicationEventPublisher eventPublisher,
-      ObjectProvider<LicenseService> licenseService) {
+      ObjectProvider<LicenseService> licenseService,
+      ApplicationSettingsManager applicationSettingsManager) {
 
     SongLibraryServiceImpl service = new SongLibraryServiceImpl(
         appProperties,
@@ -261,6 +263,7 @@ public class AppConfig {
         songLibraryProperties.getSearchResultPageSize(),
         eventPublisher);
     service.setLicenseFeaturesSupplier(new LicenseFeaturesLookup(licenseService));
+    service.setApplicationSettingsManager(applicationSettingsManager);
     return service;
   }
 

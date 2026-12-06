@@ -32,7 +32,6 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.mockito.ArgumentCaptor;
 import com.djt.jukeanator_engine.domain.songlibrary.dto.AlbumMetadataDto;
-import com.djt.jukeanator_engine.domain.songlibrary.exception.SongLibraryServiceException;
 import com.djt.jukeanator_engine.domain.songlibrary.exception.SongScanCancelledException;
 import com.djt.jukeanator_engine.domain.songlibrary.model.AlbumFolderEntity;
 import com.djt.jukeanator_engine.domain.songlibrary.model.ArtistFolderEntity;
@@ -235,16 +234,98 @@ public class SongScannerTest {
   }
 
   @Test
-  public void scanFileSystemForSongsThrowsWhenUseTopFolderForGenreIsFalse(@TempDir Path root)
-      throws IOException {
+  public void scanFileSystemForSongsUsesFolderAboveArtistAsGenreWhenNotUsingTopFolder(
+      @TempDir Path root) throws IOException {
 
-    writeFile(root.resolve("Rock/ArtistA/AlbumA"), "ArtistA-01-SongOne.mp3");
+    // Simple 3-level layout: genre and "folder above the artist" are the same folder, so this
+    // matches useTopFolderForGenre=true's own answer for the same layout.
+    writeFile(root.resolve("80s/Billy Idol/Vital Idol"), "Billy Idol-01-Rebel Yell.mp3");
 
     SongScanner scanner = newScanner(false, true, false);
+    RootFolderEntity result = scanner.scanFileSystemForSongs(root.toString());
 
-    SongLibraryServiceException ex = assertThrows(SongLibraryServiceException.class,
-        () -> scanner.scanFileSystemForSongs(root.toString()));
-    assertTrue(ex.getMessage().contains("not implemented"));
+    List<AlbumFolderEntity> albums = result.getAllAlbums();
+    assertEquals(1, albums.size());
+    assertEquals("80s", albums.get(0).getParentGenre().getName());
+  }
+
+  @Test
+  public void scanFileSystemForSongsDivergesFromTopFolderWhenThereIsExtraNesting(
+      @TempDir Path root) throws IOException {
+
+    // Billboard\60s\Compilations\... and Billboard\70s\Compilations\...: useTopFolderForGenre=true
+    // would call this all "Billboard"; false should land one level above the artist (Compilations)
+    // instead, i.e. "60s"/"70s" -- Billboard itself stays a plain, untyped pass-through folder.
+    writeFile(root.resolve("Billboard/60s/Compilations/1964 Top 100 Hits"),
+        "Various-01-SongOne.mp3");
+    writeFile(root.resolve("Billboard/70s/Compilations/1977 Top 100 Hits"),
+        "Various-01-SongTwo.mp3");
+
+    SongScanner scanner = newScanner(false, true, false);
+    RootFolderEntity result = scanner.scanFileSystemForSongs(root.toString());
+
+    List<AlbumFolderEntity> albums = result.getAllAlbums();
+    assertEquals(2, albums.size());
+
+    AlbumFolderEntity album60s = albums.stream()
+        .filter(a -> a.getName().equals("1964 Top 100 Hits")).findFirst().orElseThrow();
+    AlbumFolderEntity album70s = albums.stream()
+        .filter(a -> a.getName().equals("1977 Top 100 Hits")).findFirst().orElseThrow();
+
+    assertEquals("60s", album60s.getParentGenre().getName());
+    assertEquals("70s", album70s.getParentGenre().getName());
+  }
+
+  @Test
+  public void scanFileSystemForSongsSharesOneGenreFolderForAlbumsUnderTheSameArtist(
+      @TempDir Path root) throws IOException {
+
+    // Two albums sharing the same one-above-artist folder should share the same GenreFolderEntity
+    // instance, exactly like useTopFolderForGenre=true's own dedup for repeated genre folders.
+    writeFile(root.resolve("Billboard/60s/Compilations/1964 Top 100 Hits"),
+        "Various-01-SongOne.mp3");
+    writeFile(root.resolve("Billboard/60s/Compilations/1966 Top 100 Hits"),
+        "Various-01-SongTwo.mp3");
+
+    SongScanner scanner = newScanner(false, true, false);
+    RootFolderEntity result = scanner.scanFileSystemForSongs(root.toString());
+
+    List<AlbumFolderEntity> albums = result.getAllAlbums();
+    assertEquals(2, albums.size());
+    assertSame(albums.get(0).getParentGenre(), albums.get(1).getParentGenre(),
+        "both albums should share the same genre folder instance");
+  }
+
+  @Test
+  public void scanFileSystemForSongsUsesSoundtracksFolderItselfAsGenreWhenNoArtistLevelExists(
+      @TempDir Path root) throws IOException {
+
+    // No artist level at all (the long-standing Soundtracks exemption) -- the Soundtracks folder
+    // itself is free to become the genre, matching useTopFolderForGenre=true's own answer.
+    writeFile(root.resolve("Soundtracks/Top Gun"), "Various-01-Danger Zone.mp3");
+
+    SongScanner scanner = newScanner(false, true, false);
+    RootFolderEntity result = scanner.scanFileSystemForSongs(root.toString());
+
+    List<AlbumFolderEntity> albums = result.getAllAlbums();
+    assertEquals(1, albums.size());
+    assertEquals("Soundtracks", albums.get(0).getParentGenre().getName());
+  }
+
+  @Test
+  public void scanFileSystemForSongsFallsBackToNoneWhenLayoutIsFlatWithNoSpareFolderForGenre(
+      @TempDir Path root) throws IOException {
+
+    // Root/Artist/Album: the artist folder is a direct child of the root, so there is no folder
+    // left to use as genre once "Billy Idol" is claimed as the artist.
+    writeFile(root.resolve("Billy Idol/Vital Idol"), "Billy Idol-01-Rebel Yell.mp3");
+
+    SongScanner scanner = newScanner(false, true, false);
+    RootFolderEntity result = scanner.scanFileSystemForSongs(root.toString());
+
+    List<AlbumFolderEntity> albums = result.getAllAlbums();
+    assertEquals(1, albums.size());
+    assertEquals("None", albums.get(0).getParentGenre().getName());
   }
 
   @Test

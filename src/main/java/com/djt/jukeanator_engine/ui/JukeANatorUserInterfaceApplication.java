@@ -211,6 +211,7 @@ public class JukeANatorUserInterfaceApplication {
       if (jukeANatorEventListener.getScanReloadCount() == scanReloadsBeforeFetch) {
         frame.setAlbums(albums, artistCount);
         frame.setGenres(genres);
+        frame.applyGenreVisibility();
         frame.setNowPlaying(playing);
         frame.setQueue(queue);
       } else {

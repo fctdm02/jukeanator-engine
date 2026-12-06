@@ -135,6 +135,11 @@ public class JukeANatorFrame extends JFrame {
   // login, and plays that cost nothing. Commercial mode keeps credits and the hidden, password-
   // protected Admin tab. See applyLicenseMode().
   private volatile boolean freePlayMode;
+
+  // GENRE MODE -- whether the library has any usable genre grouping at all
+  // (song-library.use-genre). When false, the GENRES tab is hidden entirely. See
+  // applyGenreVisibility().
+  private volatile boolean useGenreMode = true;
   private JPanel creditsPanel;
   private boolean playLimitShown;
 
@@ -466,6 +471,7 @@ public class JukeANatorFrame extends JFrame {
     // BOTTOM 90%
     //
     contentPanelTabs = buildContentPanelTabs();
+    applyGenreVisibility();
 
     overlayRoot.add(contentPanelTabs, CARD_TABS);
     overlayRoot.add(placeholder(), CARD_EDIT_ALBUM);
@@ -958,10 +964,11 @@ public class JukeANatorFrame extends JFrame {
 
       /**
        * Number of visible (non-hidden) tabs: five, plus ADMIN on a free-play (non-commercial)
-       * jukebox, where the Admin screen is not password protected.
+       * jukebox, where the Admin screen is not password protected, minus GENRES when the library
+       * has no usable genre grouping.
        */
       private int visibleTabCount() {
-        return freePlayMode ? 6 : 5;
+        return (freePlayMode ? 6 : 5) - (useGenreMode ? 0 : 1);
       }
 
       /**
@@ -986,12 +993,13 @@ public class JukeANatorFrame extends JFrame {
       }
 
       //
-      // PER-TAB WIDTH — invisible tabs (0 = left dummy, 6 = admin) get 0 px;
-      // the five visible tabs are sized by visibleTabWidth().
+      // PER-TAB WIDTH — invisible tabs (0 = left dummy, 6 = admin, 4 = genres when hidden) get
+      // 0 px; the remaining visible tabs are sized by visibleTabWidth().
       //
       @Override
       protected int calculateTabWidth(int tabPlacement, int tabIndex, FontMetrics metrics) {
-        if (tabIndex == 0 || (tabIndex == 6 && !freePlayMode)) {
+        if (tabIndex == 0 || (tabIndex == 6 && !freePlayMode)
+            || (tabIndex == 4 && !useGenreMode)) {
           return 0;
         }
         return visibleTabWidth();
@@ -2279,6 +2287,51 @@ public class JukeANatorFrame extends JFrame {
   /** True on a free-play (non-commercial) jukebox; see {@link #applyLicenseMode()}. */
   public boolean isFreePlayMode() {
     return freePlayMode;
+  }
+
+  /**
+   * Shows or hides the GENRES tab (index 4) to match whether the library currently has any usable
+   * genre grouping ({@code songLibraryService.isUseGenre()}). Safe to call from any thread, and
+   * again whenever the library is (re)loaded -- see {@code JukeANatorEventListener.initializeUi()}
+   * and {@code JukeANatorUserInterfaceApplication.loadInitialData()}, which call this alongside
+   * their own {@code setGenres(...)} refresh.
+   */
+  public void applyGenreVisibility() {
+    if (!SwingUtilities.isEventDispatchThread()) {
+      SwingUtilities.invokeLater(this::applyGenreVisibility);
+      return;
+    }
+    boolean useGenre = songLibraryService == null || songLibraryService.isUseGenre();
+    if (useGenre == useGenreMode) {
+      return;
+    }
+    useGenreMode = useGenre;
+
+    if (contentPanelTabs != null && contentPanelTabs.getTabCount() > 4) {
+      if (useGenre) {
+        contentPanelTabs.setEnabledAt(4, true);
+        contentPanelTabs.setTabComponentAt(4, new JukeboxTabComponent("GENRES",
+            new GuitarIcon(LayoutTheme.get().tabIconFontSize), ColorTheme.get().textPrimary));
+      } else {
+        if (contentPanelTabs.getSelectedIndex() == 4) {
+          contentPanelTabs.setSelectedIndex(TAB_INDEX_HOME);
+        }
+        contentPanelTabs.setEnabledAt(4, false);
+        JPanel invisibleTabHeader = new JPanel();
+        invisibleTabHeader.setOpaque(false);
+        invisibleTabHeader.setPreferredSize(new Dimension(0, 0));
+        contentPanelTabs.setTabComponentAt(4, invisibleTabHeader);
+      }
+      contentPanelTabs.revalidate();
+      contentPanelTabs.repaint();
+    }
+    getContentPane().revalidate();
+    getContentPane().repaint();
+  }
+
+  /** True when the library currently has any usable genre grouping; see {@link #applyGenreVisibility()}. */
+  public boolean isUseGenreMode() {
+    return useGenreMode;
   }
 
   /** True when the ADMIN tab can be selected directly (free play); call on the EDT. */

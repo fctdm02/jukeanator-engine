@@ -128,23 +128,33 @@ public class RootFolderEntity extends FolderEntity {
 
       GenreFolderEntity genre = album.getParentGenre();
       Integer genreId = genre.getId();
-      if (!this.genresMap.containsKey(genreId)) {
-        this.genresMap.put(genreId, genre);
-      }
+      // A null id means this album has no resolvable genre at all (AlbumFolderEntity's "None"
+      // fallback, e.g. song-library.use-genre=false, or a use-top-folder-for-genre=false layout
+      // with no spare folder for genre -- see docs/TopFoldersForGenreAndNonGenreMode.md): it never got an id
+      // assigned (that only happens during a live scan's own id-assignment pass), so it isn't a
+      // real, addressable genre and must be skipped here -- genresMap is a TreeMap and rejects a
+      // null key outright (NullPointerException), and there's nothing stable to look it up by
+      // anyway.
+      if (genreId != null) {
 
-      Set<AlbumFolderEntity> genreAlbums = null;
-      if (!this.albumsByGenreMap.containsKey(genre)) {
-        // TreeSet (natural-identity ordering), not HashSet -- equals()/hashCode() now depend on
-        // getPersistentIdentity(), which walks up to parentLocation, and that isn't wired yet at
-        // this point (initialize() runs as part of/immediately after a repository load, before
-        // SongLibraryServiceImpl gets a chance to set it -- see RootFolderEntity's field javadoc).
-        genreAlbums = new TreeSet<>();
-        genreAlbums.add(album);
-        this.albumsByGenreMap.put(genre, genreAlbums);
-      } else {
-        genreAlbums = this.albumsByGenreMap.get(genre);
-        if (!genreAlbums.contains(album)) {
+        if (!this.genresMap.containsKey(genreId)) {
+          this.genresMap.put(genreId, genre);
+        }
+
+        Set<AlbumFolderEntity> genreAlbums = null;
+        if (!this.albumsByGenreMap.containsKey(genre)) {
+          // TreeSet (natural-identity ordering), not HashSet -- equals()/hashCode() now depend on
+          // getPersistentIdentity(), which walks up to parentLocation, and that isn't wired yet at
+          // this point (initialize() runs as part of/immediately after a repository load, before
+          // SongLibraryServiceImpl gets a chance to set it -- see RootFolderEntity's field javadoc).
+          genreAlbums = new TreeSet<>();
           genreAlbums.add(album);
+          this.albumsByGenreMap.put(genre, genreAlbums);
+        } else {
+          genreAlbums = this.albumsByGenreMap.get(genre);
+          if (!genreAlbums.contains(album)) {
+            genreAlbums.add(album);
+          }
         }
       }
 

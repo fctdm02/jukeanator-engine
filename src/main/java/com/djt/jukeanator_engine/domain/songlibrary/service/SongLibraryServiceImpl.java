@@ -49,6 +49,7 @@ import com.djt.jukeanator_engine.domain.songlibrary.dto.SearchResultDto;
 import com.djt.jukeanator_engine.domain.songlibrary.dto.SearchTotalsDto;
 import com.djt.jukeanator_engine.domain.songlibrary.dto.SongDto;
 import com.djt.jukeanator_engine.config.settings.ApplicationSettingsChangedEvent;
+import com.djt.jukeanator_engine.config.settings.ApplicationSettingsManager;
 import com.djt.jukeanator_engine.domain.songlibrary.event.AlbumMetadataChangedEvent;
 import com.djt.jukeanator_engine.domain.songlibrary.event.ScanFileSystemForSongsEvent;
 import com.djt.jukeanator_engine.domain.songlibrary.event.SongStatisticsChangedEvent;
@@ -95,6 +96,9 @@ public class SongLibraryServiceImpl
   private final boolean jpaRepositoryType;
   private volatile Supplier<LicenseFeatures> licenseFeaturesSupplier =
       () -> LicenseFeatures.UNLIMITED;
+  // Optional (setter-injected, see setApplicationSettingsManager()): used to auto-disable
+  // song-library.use-genre when a scan finds no genre folder anywhere in the library.
+  private volatile ApplicationSettingsManager applicationSettingsManager;
 
   // This instance's own initial guess at its locationId (app.location-id) -- passed to
   // LocationService.getOrCreateOwnLocation() the first time this instance ever boots, so a slave's
@@ -1109,6 +1113,15 @@ public class SongLibraryServiceImpl
       scannedRoot.storeSongStatistics(this.dataDir);
       scannedRoot.initialize();
 
+      // If this scan found no genre folder anywhere in the library at all -- regardless of
+      // song-library.use-top-folder-for-genre -- genre isn't usable here; auto-disable it so the
+      // rest of the application (and its UI) stops pretending there's a genre concept. Persisted
+      // the same way the Settings screen itself saves a change, so it sticks across restarts.
+      if (songScanner.isUseGenre() && scannedRoot.getGenres().isEmpty()
+          && this.applicationSettingsManager != null) {
+        this.applicationSettingsManager.save(Map.of("song-library.use-genre", Boolean.FALSE));
+      }
+
       // Re-derive ownRoot/ownLocation from persisted state, same discovery path as startup.
       initialize();
 
@@ -1136,6 +1149,11 @@ public class SongLibraryServiceImpl
   public void setLicenseFeaturesSupplier(Supplier<LicenseFeatures> licenseFeaturesSupplier) {
     this.licenseFeaturesSupplier =
         licenseFeaturesSupplier != null ? licenseFeaturesSupplier : () -> LicenseFeatures.UNLIMITED;
+  }
+
+  /** Left unset in plain unit tests that don't care about the no-genre-folder auto-disable. */
+  public void setApplicationSettingsManager(ApplicationSettingsManager applicationSettingsManager) {
+    this.applicationSettingsManager = applicationSettingsManager;
   }
 
   /** Trims a scanned tree to the license's album and song capacity, telling the operator if so. */

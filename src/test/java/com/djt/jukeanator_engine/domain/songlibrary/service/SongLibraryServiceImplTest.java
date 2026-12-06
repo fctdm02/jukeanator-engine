@@ -18,12 +18,14 @@ import static org.mockito.Mockito.when;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import java.util.stream.Collectors;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.springframework.context.ApplicationEventPublisher;
 import com.djt.jukeanator_engine.config.AppProperties;
+import com.djt.jukeanator_engine.config.settings.ApplicationSettingsManager;
 import com.djt.jukeanator_engine.domain.common.exception.EntityAlreadyExistsException;
 import com.djt.jukeanator_engine.domain.common.exception.EntityDoesNotExistException;
 import com.djt.jukeanator_engine.domain.location.model.LocationEntity;
@@ -214,6 +216,108 @@ public class SongLibraryServiceImplTest {
 
     root.initialize();
     return root;
+  }
+
+  /** A flat Root/Artist/Album layout with no genre folder anywhere -- see TopFoldersForGenreAndNonGenreMode.md. */
+  private RootFolderEntity buildRootWithNoGenre(String rootPath, String albumName)
+      throws EntityAlreadyExistsException {
+
+    RootFolderEntity root = new RootFolderEntity(rootPath);
+    root.setId(1);
+
+    ArtistFolderEntity artist = new ArtistFolderEntity(root, "Artist One");
+    artist.setId(2);
+    root.addChildFolder(artist);
+
+    AlbumFolderEntity album = new AlbumFolderEntity(artist, albumName);
+    album.setId(3);
+    artist.addChildFolder(album);
+    album.createCoverArtEntity();
+    album.createMetadataEntity();
+    album.getMetaData().setLoaded(true);
+
+    SongFileEntity song = new SongFileEntity(album, "Song.mp3");
+    song.setId(4);
+    song.setArtistName("Artist One");
+    song.setSongName("Song");
+    song.setTrackNumber(1);
+    song.setNumPlays(0);
+    album.addChildSong(song);
+
+    root.initialize();
+    return root;
+  }
+
+  @Test
+  void scanFileSystemForSongs_autoDisablesUseGenre_whenScanFindsNoGenreFolderAnywhere(
+      @TempDir Path tempDir) throws Exception {
+
+    SongLibraryRepository songLibraryRepository = mock(SongLibraryRepository.class);
+    LocationService locationService = mock(LocationService.class);
+    SongScanner songScanner = mock(SongScanner.class);
+    ApplicationEventPublisher eventPublisher = mock(ApplicationEventPublisher.class);
+    ApplicationSettingsManager applicationSettingsManager = mock(ApplicationSettingsManager.class);
+    LocationEntity ownLocation = new LocationEntity(1, "Test Location", null, null, "hash");
+
+    SongLibraryServiceImpl service = newScanService("filesystem", tempDir.toString(),
+        songLibraryRepository, locationService, songScanner, eventPublisher, ownLocation);
+    service.setApplicationSettingsManager(applicationSettingsManager);
+
+    RootFolderEntity scannedRoot = buildRootWithNoGenre("/scan/path", "Flat Album");
+    when(songScanner.scanFileSystemForSongs(anyString(), any())).thenReturn(scannedRoot);
+    when(songScanner.isUseGenre()).thenReturn(true);
+
+    service.scanFileSystemForSongs(new ScanRequest("/scan/path"));
+
+    verify(applicationSettingsManager).save(Map.of("song-library.use-genre", Boolean.FALSE));
+  }
+
+  @Test
+  void scanFileSystemForSongs_doesNotAutoDisableUseGenre_whenAGenreFolderWasFound(
+      @TempDir Path tempDir) throws Exception {
+
+    SongLibraryRepository songLibraryRepository = mock(SongLibraryRepository.class);
+    LocationService locationService = mock(LocationService.class);
+    SongScanner songScanner = mock(SongScanner.class);
+    ApplicationEventPublisher eventPublisher = mock(ApplicationEventPublisher.class);
+    ApplicationSettingsManager applicationSettingsManager = mock(ApplicationSettingsManager.class);
+    LocationEntity ownLocation = new LocationEntity(1, "Test Location", null, null, "hash");
+
+    SongLibraryServiceImpl service = newScanService("filesystem", tempDir.toString(),
+        songLibraryRepository, locationService, songScanner, eventPublisher, ownLocation);
+    service.setApplicationSettingsManager(applicationSettingsManager);
+
+    RootFolderEntity scannedRoot = buildSmallRoot("/scan/path", "Scanned Album");
+    when(songScanner.scanFileSystemForSongs(anyString(), any())).thenReturn(scannedRoot);
+    when(songScanner.isUseGenre()).thenReturn(true);
+
+    service.scanFileSystemForSongs(new ScanRequest("/scan/path"));
+
+    verify(applicationSettingsManager, never()).save(any());
+  }
+
+  @Test
+  void scanFileSystemForSongs_doesNotAutoDisableUseGenre_whenUseGenreWasAlreadyFalse(
+      @TempDir Path tempDir) throws Exception {
+
+    SongLibraryRepository songLibraryRepository = mock(SongLibraryRepository.class);
+    LocationService locationService = mock(LocationService.class);
+    SongScanner songScanner = mock(SongScanner.class);
+    ApplicationEventPublisher eventPublisher = mock(ApplicationEventPublisher.class);
+    ApplicationSettingsManager applicationSettingsManager = mock(ApplicationSettingsManager.class);
+    LocationEntity ownLocation = new LocationEntity(1, "Test Location", null, null, "hash");
+
+    SongLibraryServiceImpl service = newScanService("filesystem", tempDir.toString(),
+        songLibraryRepository, locationService, songScanner, eventPublisher, ownLocation);
+    service.setApplicationSettingsManager(applicationSettingsManager);
+
+    RootFolderEntity scannedRoot = buildRootWithNoGenre("/scan/path", "Flat Album");
+    when(songScanner.scanFileSystemForSongs(anyString(), any())).thenReturn(scannedRoot);
+    when(songScanner.isUseGenre()).thenReturn(false);
+
+    service.scanFileSystemForSongs(new ScanRequest("/scan/path"));
+
+    verify(applicationSettingsManager, never()).save(any());
   }
 
   @Test

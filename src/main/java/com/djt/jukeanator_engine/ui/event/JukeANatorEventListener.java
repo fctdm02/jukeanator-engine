@@ -160,6 +160,7 @@ public class JukeANatorEventListener {
         songLibraryService.getArtists(locationId).size());
     frame.refreshMusicByPopularityResults();
     frame.setGenres(songLibraryService.getGenres(locationId));
+    frame.applyGenreVisibility();
     frame.setNowPlaying(songPlayerService.getNowPlayingSong(locationId));
     frame.setQueue(songQueueService.getQueuedSongs(locationId));
   }

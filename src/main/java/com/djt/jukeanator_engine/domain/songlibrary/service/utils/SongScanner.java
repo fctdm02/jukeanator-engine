@@ -185,8 +185,35 @@ public final class SongScanner {
 
         } else {
 
-          throw new SongLibraryServiceException("useTopFolderForGenre=false not implemented yet!");
+          // No top-level genre folder is assumed to exist -- genre is instead the folder one
+          // level ABOVE whatever folder is recognized as the Artist (not all the way up to the
+          // scan root). These coincide in the normal 3-level Root\Genre\Artist\Album layout, but
+          // diverge when there's extra nesting -- see docs/TopFoldersForGenreAndNonGenreMode.md for the
+          // "Billboard\60s\Compilations\Album" example this is meant to handle. Re-query the
+          // album's parent fresh (rather than reusing the `parentFolder` local above) since the
+          // Soundtracks/Artist conversion just above may have replaced it with a new object.
+          FolderEntity artistLevelFolder = album.getParentFolder();
+          folderToConvertToGenreFolder = artistLevelFolder.getParentFolder();
 
+          if (folderToConvertToGenreFolder instanceof RootFolderEntity
+              && artistLevelFolder instanceof ArtistFolderEntity == false) {
+
+            // No folder exists between the artist-level folder and the root at all, and the
+            // artist-level folder itself was never claimed as a real Artist (the "Soundtracks"
+            // exemption) -- it's free to become the genre instead, matching what
+            // useTopFolderForGenre=true already does for this same shallow layout.
+            folderToConvertToGenreFolder = artistLevelFolder;
+          }
+
+          if (folderToConvertToGenreFolder instanceof RootFolderEntity == false
+              && folderToConvertToGenreFolder instanceof GenreFolderEntity == false) {
+
+            folderToConvertToGenreFolder.getParentFolder()
+                .convertChildFolderToGenreFolder(folderToConvertToGenreFolder);
+          }
+          // else: a flat Root/Artist/Album layout with no spare folder for genre at all -- this
+          // album's genre is left unresolved, falling back to AlbumFolderEntity.getParentGenre()'s
+          // existing "None" default.
         }
       }
     }
