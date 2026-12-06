@@ -886,13 +886,13 @@ public class SongQueueServiceImpl
         Integer albumId = songIdentifier.getAlbumId();
         Integer songId = songIdentifier.getSongId();
         if (!skipIneligibleSongs) {
-          queueEntries.add(addSongToQueue(username, albumId, songId, priority));
+          queueEntries.add(addSongToQueue(username, albumId, songId, priority, false));
           continue;
         }
         try {
           String ineligibleReason = isSongEligibleForQueue(locationId, albumId, songId, priority);
           if (ineligibleReason == null) {
-            queueEntries.add(addSongToQueue(username, albumId, songId, priority));
+            queueEntries.add(addSongToQueue(username, albumId, songId, priority, false));
           } else {
             log.info("addMultipleSongsToQueue: skipping albumId={} songId={} for {}: {}",
                 albumId, songId, username, ineligibleReason);
@@ -901,6 +901,15 @@ public class SongQueueServiceImpl
           log.info("addMultipleSongsToQueue: skipping albumId={} songId={} for {}: {}", albumId,
               songId, username, e.getMessage());
         }
+      }
+
+      // Persist once for the whole batch rather than once per song: storeAggregateRoot
+      // rewrites the entire queue (file-system and JPA repositories both delete/rewrite
+      // everything on every call), so persisting inside the loop made a large playlist/album
+      // add O(n^2) in queue size while holding this monitor -- blocking every other
+      // synchronized queue operation for the duration.
+      if (!queueEntries.isEmpty()) {
+        songQueueRepository.storeAggregateRoot(songQueueRoot);
       }
     }
 
@@ -1273,6 +1282,16 @@ public class SongQueueServiceImpl
 
   private SongQueueEntryDto addSongToQueue(String username, Integer albumId, Integer songId,
       Integer priority) {
+    return addSongToQueue(username, albumId, songId, priority, true);
+  }
+
+  /**
+   * @param persist whether to persist the queue immediately after adding this song. Batch callers
+   *     (e.g. {@link #addMultipleSongsToQueue}) pass {@code false} and persist once after the
+   *     whole batch instead, since {@code storeAggregateRoot} rewrites the entire queue.
+   */
+  private SongQueueEntryDto addSongToQueue(String username, Integer albumId, Integer songId,
+      Integer priority, boolean persist) {
 
     String queueFullReason = queueFullReason();
     if (queueFullReason != null) {
@@ -1285,7 +1304,9 @@ public class SongQueueServiceImpl
         SongFileEntity song = album.getChildSong(songId);
         if (song != null) {
           SongQueueEntryEntity queueEntry = songQueueRoot.addSongToQueue(username, song, priority);
-          songQueueRepository.storeAggregateRoot(songQueueRoot);
+          if (persist) {
+            songQueueRepository.storeAggregateRoot(songQueueRoot);
+          }
           return SongQueueMapper.toDto(queueEntry);
         }
       }
