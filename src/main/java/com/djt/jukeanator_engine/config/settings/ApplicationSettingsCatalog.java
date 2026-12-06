@@ -172,10 +172,6 @@ public final class ApplicationSettingsCatalog {
     list.add(integer(SONG_PLAYER, "song-player.winamp-stall-seconds", "Winamp stall seconds",
         "A song that has not advanced for this many seconds is skipped; a song paused outside "
             + "the application is resumed after this many seconds", 5, 600, RESTART, winamp));
-    list.add(integer(SONG_PLAYER, "song-player.player-volume", "Player volume",
-        "0 = muted, 100 = normal, 200 = double (software amplification)", 0, 200, LIVE));
-    list.add(integer(SONG_PLAYER, "song-player.master-volume", "Master volume",
-        "Windows master volume, 0-100", 0, 100, LIVE));
     list.add(bool(SONG_PLAYER, "song-player.enable-line-in-on-silence",
         "Enable line-in on silence",
         "Play the line-in audio input while the queue is empty (not with background music)",
@@ -183,14 +179,20 @@ public final class ApplicationSettingsCatalog {
     list.add(def(SONG_PLAYER, "song-player.preferred-mixer-name", "Preferred line-in input",
         "The first audio input whose name contains this text is used", Control.TEXT, RESTART,
         lineIn));
+    // The next 3 have no row of their own: the Volume/Equalizer row below renders them as sliders.
+    list.add(integer(SONG_PLAYER, "song-player.player-volume", "Player volume",
+        "0 = muted, 100 = normal, 200 = double (software amplification)", 0, 200, LIVE));
+    list.add(integer(SONG_PLAYER, "song-player.master-volume", "Master volume",
+        "Windows master volume, 0-100", 0, 100, LIVE));
     list.add(integer(SONG_PLAYER, "song-player.line-in-volume", "Line-in volume", "0-100", 0, 100,
         LIVE, lineIn));
     list.add(bool(SONG_PLAYER, "song-player.equalizer-enabled", "Enable equalizer",
         "Shapes VLC's audio output with the 10-band equalizer below "
             + "(useful for boosting the highs on old, low-bitrate MP3s)",
         LIVE, vlcActive, vlcActive));
-    list.add(equalizer(SONG_PLAYER, "song-player.equalizer-bands", "Equalizer",
-        "Preamp plus 10 bands, in dB; drag a slider up to boost that frequency, down to cut it",
+    list.add(equalizer(SONG_PLAYER, "song-player.equalizer-bands", "Volume / Equalizer",
+        "Master, player and line-in volume (always available), plus, for vlc/video-vlc, a preamp "
+            + "and 10 equalizer bands in dB; drag a slider up to boost, down to cut",
         EQUALIZER_MIN_DB, EQUALIZER_MAX_DB, LIVE, equalizerOn, vlcActive));
 
     // ── user-interface ────────────────────────────────────────────────────

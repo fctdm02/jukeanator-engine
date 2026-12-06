@@ -24,6 +24,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Set;
 import java.util.function.Consumer;
 import java.util.function.Function;
 import javax.swing.BorderFactory;
@@ -303,6 +304,13 @@ public class SettingsCard extends JPanel {
     return "<html><body style='width: 430px'>" + escaped + "</body></html>";
   }
 
+  /**
+   * These have no row of their own: {@link EqualizerEditor} renders them as sliders inside the
+   * Volume/Equalizer row instead, so they stay available regardless of {@code player-type}.
+   */
+  private static final Set<String> MIXER_VOLUME_PATHS = Set.of("song-player.player-volume",
+      "song-player.master-volume", "song-player.line-in-volume");
+
   private JComponent buildTabForm(Tab tab) {
 
     JPanel form = new WidthTrackingPanel();
@@ -322,6 +330,10 @@ public class SettingsCard extends JPanel {
           setStatus(" ", ColorTheme.get().editAlbumStatusInfo);
         }
       });
+
+      if (MIXER_VOLUME_PATHS.contains(definition.path())) {
+        continue;
+      }
 
       JLabel label = new JLabel(definition.label() + ":");
       label.setForeground(ColorTheme.get().editAlbumTextLight);
@@ -423,19 +435,25 @@ public class SettingsCard extends JPanel {
         editor.setEnabled(enabled);
       }
       JLabel label = fieldLabels.get(definition.path());
+      JLabel help = helpLabels.get(definition.path());
+      boolean visible = definition.isVisible(values);
+
+      if (editor instanceof EqualizerEditor equalizerEditor) {
+        // The row holds the always-on volume sliders alongside the VLC-only EQ bands: only the EQ
+        // portion hides/greys for a non-VLC player type, never the whole row (see setEnabled and
+        // setEqSectionVisible on EqualizerEditor).
+        equalizerEditor.setEqSectionVisible(visible);
+        continue;
+      }
+
       if (label != null) {
         label.setForeground(enabled ? ColorTheme.get().editAlbumTextLight
             : ColorTheme.get().editAlbumBtnDisabledText);
-      }
-
-      boolean visible = definition.isVisible(values);
-      if (label != null) {
         label.setVisible(visible);
       }
       if (editor != null) {
         editor.component().setVisible(visible);
       }
-      JLabel help = helpLabels.get(definition.path());
       if (help != null) {
         help.setVisible(visible);
       }
@@ -564,11 +582,24 @@ public class SettingsCard extends JPanel {
     }
   }
 
+  /** Short column label for one of the {@link #MIXER_VOLUME_PATHS} embedded in the EQ row. */
+  private static String mixerVolumeLabel(String path) {
+    return switch (path) {
+      case "song-player.master-volume" -> "Master";
+      case "song-player.player-volume" -> "Player";
+      case "song-player.line-in-volume" -> "Line-In";
+      default -> throw new IllegalArgumentException("Not a mixer volume setting: " + path);
+    };
+  }
+
   private Editor createEditor(SettingDefinition definition) {
     return switch (definition.control()) {
       case BOOLEAN -> new BooleanEditor();
       case HOUR -> new HourEditor();
-      case INT -> new IntEditor(definition.min().intValue(), definition.max().intValue());
+      case INT -> MIXER_VOLUME_PATHS.contains(definition.path())
+          ? new IntSliderEditor(definition.min().intValue(), definition.max().intValue(),
+              mixerVolumeLabel(definition.path()))
+          : new IntEditor(definition.min().intValue(), definition.max().intValue());
       case DECIMAL -> new DecimalEditor((BigDecimal) definition.min(),
           (BigDecimal) definition.max(), (BigDecimal) definition.step());
       case CHOICE -> new ChoiceEditor(definition.choices());
@@ -577,7 +608,10 @@ public class SettingsCard extends JPanel {
       case SECRET -> new TextEditor(new JPasswordField(28));
       case EXTENSIONS -> new ExtensionsEditor();
       case EQUALIZER -> new EqualizerEditor(definition.min().doubleValue(),
-          definition.max().doubleValue(), ApplicationSettingsCatalog.EQUALIZER_BAND_LABELS);
+          definition.max().doubleValue(), ApplicationSettingsCatalog.EQUALIZER_BAND_LABELS,
+          (IntSliderEditor) editors.get("song-player.master-volume"),
+          (IntSliderEditor) editors.get("song-player.player-volume"),
+          (IntSliderEditor) editors.get("song-player.line-in-volume"));
     };
   }
 
@@ -1017,23 +1051,105 @@ public class SettingsCard extends JPanel {
   }
 
   /**
-   * A preamp slider plus one vertical slider per equalizer band, each with a live dB readout, and
-   * a "Flat" button that zeroes everything. Value is {@code [preamp, band0, ..., band9]}, one
-   * entry in dB per slider, preamp first.
+   * One vertical slider with a live value readout above and a name label below: a single mixer
+   * channel. Shared by the volume columns embedded in {@link EqualizerEditor} and, via
+   * {@link #createEditor}, by the plain {@code song-player.*-volume} settings themselves.
+   */
+  private static final class IntSliderEditor implements Editor {
+
+    private final JSlider slider;
+    private final JLabel valueLabel;
+    private final JPanel column = new JPanel(new BorderLayout(0, 2));
+    private final List<Runnable> listeners = new ArrayList<>();
+
+    IntSliderEditor(int min, int max, String name) {
+
+      column.setOpaque(false);
+
+      slider = new JSlider(JSlider.VERTICAL, min, max, min);
+      slider.setOpaque(false);
+      slider.setPreferredSize(new Dimension(36, 140));
+      slider.setMajorTickSpacing(Math.max(1, (max - min) / 2));
+      slider.setPaintTicks(true);
+
+      valueLabel = new JLabel(String.valueOf(min), SwingConstants.CENTER);
+      valueLabel.setFont(new Font(Font.SANS_SERIF, Font.PLAIN,
+          LayoutTheme.get().fontSizeAdminArtist));
+      valueLabel.setForeground(ColorTheme.get().editAlbumSearchStatusFg);
+      slider.addChangeListener(e -> {
+        valueLabel.setText(String.valueOf(slider.getValue()));
+        listeners.forEach(Runnable::run);
+      });
+
+      JLabel nameLabel = new JLabel(name, SwingConstants.CENTER);
+      nameLabel.setFont(new Font(Font.SANS_SERIF, Font.BOLD,
+          LayoutTheme.get().fontSizeAdminArtist));
+      nameLabel.setForeground(ColorTheme.get().editAlbumTextLight);
+
+      column.add(valueLabel, BorderLayout.NORTH);
+      JPanel sliderWrap = new JPanel(new FlowLayout(FlowLayout.CENTER, 0, 0));
+      sliderWrap.setOpaque(false);
+      sliderWrap.add(slider);
+      column.add(sliderWrap, BorderLayout.CENTER);
+      column.add(nameLabel, BorderLayout.SOUTH);
+    }
+
+    public JComponent component() {
+      return column;
+    }
+
+    public Object getValue() {
+      return slider.getValue();
+    }
+
+    public void setValue(Object value) {
+      int v = value instanceof Number n ? n.intValue() : slider.getMinimum();
+      slider.setValue(v);
+      valueLabel.setText(String.valueOf(v));
+    }
+
+    public void setEnabled(boolean enabled) {
+      slider.setEnabled(enabled);
+    }
+
+    public void onChange(Runnable listener) {
+      listeners.add(listener);
+    }
+  }
+
+  /**
+   * One "Volume / Equalizer" row: always-visible Master/Player/Line-in volume sliders, plus,
+   * right of a divider, a VLC-only preamp + 10 equalizer bands and a "Flat" button. The divider
+   * and the EQ sliders hide together (see {@link #setEqSectionVisible}) when the player type is
+   * not VLC; {@link #setEnabled} only greys the EQ side (the volume sliders have their own
+   * {@link IntSliderEditor}, enabled independently). Value is {@code [preamp, band0, ..., band9]}.
    */
   private static final class EqualizerEditor implements Editor {
 
     /** Slider units per dB (sliders are integer-valued; this gives 0.5 dB steps). */
     private static final int STEPS_PER_DB = 2;
 
-    private final JPanel panel = new JPanel(new BorderLayout(0, 4));
+    private final JPanel panel = new JPanel(new GridBagLayout());
+    private final JPanel divider = new JPanel();
+    private final JPanel eqWrapper = new JPanel(new BorderLayout(0, 4));
     private final JSlider[] sliders;
     private final JLabel[] valueLabels;
     private final List<Runnable> listeners = new ArrayList<>();
 
-    EqualizerEditor(double minDb, double maxDb, List<String> bandLabels) {
+    EqualizerEditor(double minDb, double maxDb, List<String> bandLabels,
+        IntSliderEditor masterVolume, IntSliderEditor playerVolume, IntSliderEditor lineInVolume) {
 
       panel.setOpaque(false);
+
+      JPanel volumeColumns = new JPanel(new GridLayout(1, 3, 4, 0));
+      volumeColumns.setOpaque(false);
+      volumeColumns.add(masterVolume.component());
+      volumeColumns.add(playerVolume.component());
+      volumeColumns.add(lineInVolume.component());
+
+      divider.setOpaque(true);
+      divider.setBackground(ColorTheme.get().editAlbumBorderGray);
+      divider.setPreferredSize(new Dimension(1, 140));
 
       int sliderMin = (int) Math.round(minDb * STEPS_PER_DB);
       int sliderMax = (int) Math.round(maxDb * STEPS_PER_DB);
@@ -1092,8 +1208,28 @@ public class SettingsCard extends JPanel {
       south.setOpaque(false);
       south.add(flatButton);
 
-      panel.add(columns, BorderLayout.CENTER);
-      panel.add(south, BorderLayout.SOUTH);
+      eqWrapper.setOpaque(false);
+      eqWrapper.add(columns, BorderLayout.CENTER);
+      eqWrapper.add(south, BorderLayout.SOUTH);
+
+      GridBagConstraints gbc = new GridBagConstraints();
+      gbc.anchor = GridBagConstraints.NORTHWEST;
+      gbc.gridy = 0;
+      gbc.gridx = 0;
+      gbc.insets = new Insets(0, 0, 0, 10);
+      panel.add(volumeColumns, gbc);
+      gbc.gridx = 1;
+      gbc.insets = new Insets(0, 0, 0, 10);
+      panel.add(divider, gbc);
+      gbc.gridx = 2;
+      gbc.insets = new Insets(0, 0, 0, 0);
+      panel.add(eqWrapper, gbc);
+    }
+
+    /** Shows/hides the divider and the VLC-only EQ sliders; the volume sliders are unaffected. */
+    void setEqSectionVisible(boolean visible) {
+      divider.setVisible(visible);
+      eqWrapper.setVisible(visible);
     }
 
     private static String formatDb(int sliderValue) {
@@ -1125,6 +1261,7 @@ public class SettingsCard extends JPanel {
       }
     }
 
+    /** Only the EQ-side sliders; the embedded volume sliders are enabled by their own editor. */
     public void setEnabled(boolean enabled) {
       for (JSlider slider : sliders) {
         slider.setEnabled(enabled);

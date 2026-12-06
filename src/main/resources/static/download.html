@@ -350,18 +350,21 @@
             <tr><td><code>winamp-stall-seconds</code></td><td><code>15</code></td>
               <td>Winamp only: a song that has not moved forward for this many seconds (for example, a damaged file) is
                 skipped, and a song paused outside JukeANator is resumed.</td></tr>
-            <tr><td><code>player-volume</code></td><td><code>100</code></td>
-              <td>Volume of the media player: <code>0</code> is muted, <code>100</code> is normal and <code>200</code>
-                is double volume (software amplification).</td></tr>
-            <tr><td><code>master-volume</code></td><td><code>100</code></td>
-              <td>The computer's main volume (0 to 100), set when JukeANator starts.</td></tr>
             <tr><td><code>enable-line-in-on-silence</code></td><td><code>false</code></td>
               <td>When <code>true</code>, the computer's line-in audio input (for example, a radio or TV) is played
                 whenever the queue is empty. Cannot be used together with background music.</td></tr>
             <tr><td><code>preferred-mixer-name</code></td><td><code>Line In</code></td>
               <td>The first audio input whose name contains this text (upper or lower case) is used for line-in.</td></tr>
+            <tr><td><code>player-volume</code></td><td><code>100</code></td>
+              <td>Volume of the media player: <code>0</code> is muted, <code>100</code> is normal and <code>200</code>
+                is double volume (software amplification). On the Settings screen this is one of the three sliders in
+                the "Volume / Equalizer" row described below.</td></tr>
+            <tr><td><code>master-volume</code></td><td><code>100</code></td>
+              <td>The computer's main volume (0 to 100), set when JukeANator starts. Also one of the three sliders in
+                the "Volume / Equalizer" row.</td></tr>
             <tr><td><code>line-in-volume</code></td><td><code>75</code></td>
-              <td>Volume of the line-in input (0 to 100).</td></tr>
+              <td>Volume of the line-in input (0 to 100). Also one of the three sliders in the "Volume / Equalizer"
+                row (greyed out unless <code>enable-line-in-on-silence</code> is <code>true</code>).</td></tr>
             <tr><td><code>equalizer-enabled</code></td><td><code>false</code></td>
               <td>VLC only (<code>player-type: vlc</code> or <code>video-vlc</code>): turns on a 10-band DSP equalizer,
                 useful for boosting the highs on old, low-bitrate MP3s. The Settings screen only shows the equalizer
@@ -369,8 +372,9 @@
             <tr><td><code>equalizer-preamp</code><br><code>equalizer-bands</code></td>
               <td><code>0.0</code><br><code>[0.0, &hellip;]</code> (10 values)</td>
               <td>VLC only: the preamp and the 10 fixed band gains, each in dB (&minus;20 to +20). The bands are, in
-                order, 60, 170, 310, 600, 1K, 3K, 6K, 12K, 14K and 16K Hz. On the Settings screen these are edited
-                with vertical sliders and a "Flat" button, right under <code>equalizer-enabled</code>.</td></tr>
+                order, 60, 170, 310, 600, 1K, 3K, 6K, 12K, 14K and 16K Hz. On the Settings screen, the "Volume /
+                Equalizer" row always shows the Master/Player/Line-in volume sliders above, plus, for VLC, a preamp
+                and these 10 band sliders with a "Flat" reset button to the right of a divider.</td></tr>
           </tbody>
         </table>
         </div>
