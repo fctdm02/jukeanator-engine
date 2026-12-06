@@ -1,5 +1,7 @@
 package com.djt.jukeanator_engine.domain.songplayer.config;
 
+import java.util.ArrayList;
+import java.util.List;
 import org.springframework.boot.context.properties.ConfigurationProperties;
 import org.springframework.validation.annotation.Validated;
 
@@ -18,6 +20,12 @@ public class SongPlayerProperties {
   private boolean enableLineInOnSilence = false; // mutually exclusive with enable-background-music
   private String preferredMixerName = "Line In";
   private int lineInVolume = 75;
+
+  // VLC-ONLY DSP EQUALIZER (10 fixed libVLC bands: 60/170/310/600/1K/3K/6K/12K/14K/16K Hz)
+  private boolean equalizerEnabled = false;
+  private double equalizerPreamp = 0.0;
+  private List<Double> equalizerBands = new ArrayList<>(
+      List.of(0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0));
 
   public String getPlayerType() {
     return playerType;
@@ -89,5 +97,30 @@ public class SongPlayerProperties {
 
   public void setLineInVolume(int lineInVolume) {
     this.lineInVolume = lineInVolume;
+  }
+
+  public boolean isEqualizerEnabled() {
+    return equalizerEnabled;
+  }
+
+  public void setEqualizerEnabled(boolean equalizerEnabled) {
+    this.equalizerEnabled = equalizerEnabled;
+  }
+
+  public double getEqualizerPreamp() {
+    return equalizerPreamp;
+  }
+
+  public void setEqualizerPreamp(double equalizerPreamp) {
+    this.equalizerPreamp = equalizerPreamp;
+  }
+
+  /** The 10 fixed libVLC band gains in dB, in {@link #getEqualizerBands()} order. */
+  public List<Double> getEqualizerBands() {
+    return equalizerBands;
+  }
+
+  public void setEqualizerBands(List<Double> equalizerBands) {
+    this.equalizerBands = new ArrayList<>(equalizerBands);
   }
 }

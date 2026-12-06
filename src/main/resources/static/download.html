@@ -362,6 +362,15 @@
               <td>The first audio input whose name contains this text (upper or lower case) is used for line-in.</td></tr>
             <tr><td><code>line-in-volume</code></td><td><code>75</code></td>
               <td>Volume of the line-in input (0 to 100).</td></tr>
+            <tr><td><code>equalizer-enabled</code></td><td><code>false</code></td>
+              <td>VLC only (<code>player-type: vlc</code> or <code>video-vlc</code>): turns on a 10-band DSP equalizer,
+                useful for boosting the highs on old, low-bitrate MP3s. The Settings screen only shows the equalizer
+                sliders when the player type is VLC.</td></tr>
+            <tr><td><code>equalizer-preamp</code><br><code>equalizer-bands</code></td>
+              <td><code>0.0</code><br><code>[0.0, &hellip;]</code> (10 values)</td>
+              <td>VLC only: the preamp and the 10 fixed band gains, each in dB (&minus;20 to +20). The bands are, in
+                order, 60, 170, 310, 600, 1K, 3K, 6K, 12K, 14K and 16K Hz. On the Settings screen these are edited
+                with vertical sliders and a "Flat" button, right under <code>equalizer-enabled</code>.</td></tr>
           </tbody>
         </table>
         </div>

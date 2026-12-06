@@ -5,6 +5,7 @@ import java.io.File;
 import java.nio.file.Path;
 import java.util.ArrayDeque;
 import java.util.Deque;
+import java.util.List;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ExecutorService;
@@ -86,6 +87,10 @@ public class SongPlayerServiceImpl implements SongPlayerService {
   private volatile int playerVolume;
   private volatile int masterVolume;
 
+  // Re-read for its current equalizer-* values in handleApplicationSettingsChangedEvent(), since
+  // ApplicationSettingsManager has already updated this same bean by the time the event fires.
+  private final SongPlayerProperties songPlayerProperties;
+
   private final SongQueueService songQueueService;
   private final MasterVolumeService masterVolumeService;
   private final LineInService lineInService;
@@ -149,6 +154,7 @@ public class SongPlayerServiceImpl implements SongPlayerService {
 
     this.playerVolume = songPlayerProperties.getPlayerVolume();
     this.masterVolume = songPlayerProperties.getMasterVolume();
+    this.songPlayerProperties = songPlayerProperties;
 
     this.songQueueService = songQueueService;
     this.masterVolumeService = masterVolumeService;
@@ -158,6 +164,14 @@ public class SongPlayerServiceImpl implements SongPlayerService {
     this.player = createPlayer(songPlayerProperties, externalConfigFile);
     // Read back after createPlayer(), which may have switched it to "winamp".
     this.playerType = songPlayerProperties.getPlayerType();
+
+    // Players without a DSP equalizer (e.g. Winamp) ignore this (see Player#setEqualizer).
+    try {
+      this.player.setEqualizer(songPlayerProperties.isEqualizerEnabled(),
+          songPlayerProperties.getEqualizerPreamp(), songPlayerProperties.getEqualizerBands());
+    } catch (Exception e) {
+      log.warn("Unable to apply the equalizer at startup", e);
+    }
 
     log.info("masterVolumeService : " + this.masterVolumeService);
     log.info("lineInService : " + this.lineInService);
@@ -430,6 +444,22 @@ public class SongPlayerServiceImpl implements SongPlayerService {
       int volume = event.get("song-player.line-in-volume", Integer.class);
       lineInService.setLineInVolume(volume);
       log.info("Line-in volume set to {} from settings", volume);
+    }
+    if (event.has("song-player.equalizer-enabled") || event.has("song-player.equalizer-bands")) {
+      // Both the enabled flag and the preamp/bands are needed together; re-read whichever of the
+      // two did not change from the bean, which ApplicationSettingsManager already updated.
+      boolean enabled = songPlayerProperties.isEqualizerEnabled();
+      double preamp = songPlayerProperties.getEqualizerPreamp();
+      List<Double> bands = songPlayerProperties.getEqualizerBands();
+      // On the queue thread, so it is serialized with the player commands issued there.
+      queueExecutor.submit(() -> {
+        try {
+          player.setEqualizer(enabled, preamp, bands);
+          log.info("Equalizer {} from settings", enabled ? "updated: " + bands : "disabled");
+        } catch (Exception e) {
+          log.warn("Unable to apply the equalizer", e);
+        }
+      });
     }
   }
 

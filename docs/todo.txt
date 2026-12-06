@@ -49,6 +49,8 @@ Still open:
 14: Add user activity for mobile/web actions, as well as main UI, that is granular enough to 
 to be able to create automated UI tests
 
+15: Equalizer and/or DSP plugins for VLC media player (for Linux)
+
 
 OPEN ITEMS TRACKED IN OTHER DOCS
 ================================

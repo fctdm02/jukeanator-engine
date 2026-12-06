@@ -1,5 +1,6 @@
 package com.djt.jukeanator_engine.domain.songplayer.service.utils;
 
+import java.util.List;
 import java.util.function.Consumer;
 import com.djt.jukeanator_engine.domain.songplayer.dto.SongPlayerStatus;
 
@@ -43,5 +44,16 @@ public interface Player {
    * that cannot detect this ignore the callback.
    */
   default void setOnPlaybackFailed(Consumer<String> callback) {
+  }
+
+  /**
+   * Applies (or clears) the DSP equalizer. Players with no such DSP (e.g. Winamp) ignore this.
+   *
+   * @param enabled if {@code false}, the equalizer is removed and {@code preampDb}/{@code bandsDb}
+   *        are ignored
+   * @param preampDb preamp gain, in dB
+   * @param bandsDb exactly 10 band gains, in dB, lowest frequency first
+   */
+  default void setEqualizer(boolean enabled, double preampDb, List<Double> bandsDb) {
   }
 }

@@ -34,6 +34,17 @@ public final class ApplicationSettingsCatalog {
   public static final List<String> COMMON_SONG_FILE_EXTENSIONS = List.of(".mp3", ".flac", ".wav",
       ".m4a", ".aac", ".ogg", ".opus", ".wma", ".aiff", ".ape", ".mpc", ".wv");
 
+  /**
+   * The center frequency of each of libVLC's 10 fixed equalizer bands, in display order. The
+   * equalizer value list is {@code [preamp, band0, ..., band9]}, matching this order.
+   */
+  public static final List<String> EQUALIZER_BAND_LABELS =
+      List.of("60", "170", "310", "600", "1K", "3K", "6K", "12K", "14K", "16K");
+
+  /** dB range of the equalizer preamp and each band (libVLC's own range). */
+  public static final double EQUALIZER_MIN_DB = -20.0;
+  public static final double EQUALIZER_MAX_DB = 20.0;
+
   private static final List<SettingDefinition> ALL = build();
 
   private ApplicationSettingsCatalog() {
@@ -143,10 +154,16 @@ public final class ApplicationSettingsCatalog {
     // ── song-player ───────────────────────────────────────────────────────
     Predicate<Function<String, Object>> winamp =
         values -> "winamp".equals(values.apply("song-player.player-type"));
+    Predicate<Function<String, Object>> vlcActive = values -> {
+      Object type = values.apply("song-player.player-type");
+      return "vlc".equals(type) || "video-vlc".equals(type);
+    };
+    Predicate<Function<String, Object>> equalizerOn =
+        vlcActive.and(isTrue("song-player.equalizer-enabled"));
     Predicate<Function<String, Object>> lineIn = isTrue("song-player.enable-line-in-on-silence");
     list.add(new SettingDefinition("song-player.player-type", SONG_PLAYER, "Player type",
         "winamp (Windows only), vlc, or video-vlc", Control.CHOICE, null, null, null,
-        PLAYER_TYPES, RESTART, null));
+        PLAYER_TYPES, RESTART, null, null));
     list.add(def(SONG_PLAYER, "song-player.winamp-exe-path", "Winamp program path",
         "Full path of winamp.exe", Control.TEXT, RESTART, winamp));
     list.add(integer(SONG_PLAYER, "song-player.winamp-ipc-timeout-ms", "Winamp hang timeout (ms)",
@@ -168,6 +185,13 @@ public final class ApplicationSettingsCatalog {
         lineIn));
     list.add(integer(SONG_PLAYER, "song-player.line-in-volume", "Line-in volume", "0-100", 0, 100,
         LIVE, lineIn));
+    list.add(bool(SONG_PLAYER, "song-player.equalizer-enabled", "Enable equalizer",
+        "Shapes VLC's audio output with the 10-band equalizer below "
+            + "(useful for boosting the highs on old, low-bitrate MP3s)",
+        LIVE, vlcActive, vlcActive));
+    list.add(equalizer(SONG_PLAYER, "song-player.equalizer-bands", "Equalizer",
+        "Preamp plus 10 bands, in dB; drag a slider up to boost that frequency, down to cut it",
+        EQUALIZER_MIN_DB, EQUALIZER_MAX_DB, LIVE, equalizerOn, vlcActive));
 
     // ── user-interface ────────────────────────────────────────────────────
     Predicate<Function<String, Object>> touch = isTrue("user-interface.touch-indicator");
@@ -237,8 +261,14 @@ public final class ApplicationSettingsCatalog {
 
   private static SettingDefinition def(Tab tab, String path, String label, String help,
       Control control, ApplyMode mode, Predicate<Function<String, Object>> enabledWhen) {
+    return def(tab, path, label, help, control, mode, enabledWhen, null);
+  }
+
+  private static SettingDefinition def(Tab tab, String path, String label, String help,
+      Control control, ApplyMode mode, Predicate<Function<String, Object>> enabledWhen,
+      Predicate<Function<String, Object>> visibleWhen) {
     return new SettingDefinition(path, tab, label, help, control, null, null, null, List.of(),
-        mode, enabledWhen);
+        mode, enabledWhen, visibleWhen);
   }
 
   private static SettingDefinition bool(Tab tab, String path, String label, String help,
@@ -251,10 +281,16 @@ public final class ApplicationSettingsCatalog {
     return def(tab, path, label, help, Control.BOOLEAN, mode, enabledWhen);
   }
 
+  private static SettingDefinition bool(Tab tab, String path, String label, String help,
+      ApplyMode mode, Predicate<Function<String, Object>> enabledWhen,
+      Predicate<Function<String, Object>> visibleWhen) {
+    return def(tab, path, label, help, Control.BOOLEAN, mode, enabledWhen, visibleWhen);
+  }
+
   private static SettingDefinition hour(Tab tab, String path, String label, String help,
       ApplyMode mode, Predicate<Function<String, Object>> enabledWhen) {
     return new SettingDefinition(path, tab, label, help, Control.HOUR, 0, 23, 1, List.of(), mode,
-        enabledWhen);
+        enabledWhen, null);
   }
 
   private static SettingDefinition integer(Tab tab, String path, String label, String help,
@@ -265,7 +301,7 @@ public final class ApplicationSettingsCatalog {
   private static SettingDefinition integer(Tab tab, String path, String label, String help,
       int min, int max, ApplyMode mode, Predicate<Function<String, Object>> enabledWhen) {
     return new SettingDefinition(path, tab, label, help, Control.INT, min, max, 1, List.of(), mode,
-        enabledWhen);
+        enabledWhen, null);
   }
 
   private static SettingDefinition decimal(Tab tab, String path, String label, String help,
@@ -277,7 +313,15 @@ public final class ApplicationSettingsCatalog {
       double min, double max, double step, ApplyMode mode,
       Predicate<Function<String, Object>> enabledWhen) {
     return new SettingDefinition(path, tab, label, help, Control.DECIMAL, BigDecimal.valueOf(min),
-        BigDecimal.valueOf(max), BigDecimal.valueOf(step), List.of(), mode, enabledWhen);
+        BigDecimal.valueOf(max), BigDecimal.valueOf(step), List.of(), mode, enabledWhen, null);
+  }
+
+  private static SettingDefinition equalizer(Tab tab, String path, String label, String help,
+      double min, double max, ApplyMode mode, Predicate<Function<String, Object>> enabledWhen,
+      Predicate<Function<String, Object>> visibleWhen) {
+    return new SettingDefinition(path, tab, label, help, Control.EQUALIZER,
+        BigDecimal.valueOf(min), BigDecimal.valueOf(max), null, List.of(), mode, enabledWhen,
+        visibleWhen);
   }
 
   private static Predicate<Function<String, Object>> isTrue(String path) {

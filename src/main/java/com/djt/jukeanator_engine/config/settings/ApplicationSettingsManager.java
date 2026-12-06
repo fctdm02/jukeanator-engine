@@ -140,6 +140,10 @@ public class ApplicationSettingsManager {
         v -> player.setPreferredMixerName((String) v));
     bind("song-player.line-in-volume", player::getLineInVolume,
         v -> player.setLineInVolume((Integer) v));
+    bind("song-player.equalizer-enabled", player::isEqualizerEnabled,
+        v -> player.setEqualizerEnabled((Boolean) v));
+    bind("song-player.equalizer-bands", () -> equalizerValue(player),
+        v -> applyEqualizerValue(player, v));
 
     // ── user-interface ──
     bind("user-interface.always-on-top", ui::isAlwaysOnTop, v -> ui.setAlwaysOnTop((Boolean) v));
@@ -197,6 +201,25 @@ public class ApplicationSettingsManager {
 
   private void bind(String path, Supplier<Object> getter, Consumer<Object> setter) {
     bindings.put(path, new Binding(getter, setter));
+  }
+
+  /** {@code [preamp, band0, ..., band9]}, matching {@link SettingDefinition.Control#EQUALIZER}. */
+  private static List<BigDecimal> equalizerValue(SongPlayerProperties player) {
+    List<BigDecimal> value = new ArrayList<>();
+    value.add(BigDecimal.valueOf(player.getEqualizerPreamp()));
+    player.getEqualizerBands().forEach(band -> value.add(BigDecimal.valueOf(band)));
+    return value;
+  }
+
+  /** Splits a saved {@code [preamp, band0, ..., band9]} value back onto the properties bean. */
+  private static void applyEqualizerValue(SongPlayerProperties player, Object value) {
+    List<?> list = (List<?>) value;
+    player.setEqualizerPreamp(((Number) list.get(0)).doubleValue());
+    List<Double> bands = new ArrayList<>();
+    for (int i = 1; i < list.size(); i++) {
+      bands.add(((Number) list.get(i)).doubleValue());
+    }
+    player.setEqualizerBands(bands);
   }
 
   /**
@@ -311,6 +334,22 @@ public class ApplicationSettingsManager {
                 + " accepted.");
           }
         }
+        case EQUALIZER -> {
+          @SuppressWarnings("unchecked")
+          List<BigDecimal> bands = (List<BigDecimal>) value;
+          if (bands.size() != 11) {
+            throw new IllegalArgumentException(definition.label() + " must have a preamp plus 10"
+                + " band values.");
+          }
+          for (BigDecimal band : bands) {
+            if (band.compareTo((BigDecimal) definition.min()) < 0
+                || band.compareTo((BigDecimal) definition.max()) > 0) {
+              throw new IllegalArgumentException(definition.label() + " values must be between "
+                  + ((BigDecimal) definition.min()).stripTrailingZeros().toPlainString() + " and "
+                  + ((BigDecimal) definition.max()).stripTrailingZeros().toPlainString() + " dB.");
+            }
+          }
+        }
         case TEXT -> {
           if (definition.path().equals("song-player.winamp-exe-path")
               || definition.path().equals("song-player.preferred-mixer-name")) {
@@ -345,6 +384,10 @@ public class ApplicationSettingsManager {
       case CHAR -> value instanceof Character c ? c : Character.valueOf(value.toString().charAt(0));
       case EXTENSIONS -> toStringList(value).stream().map(ApplicationSettingsManager::normalizeExtension)
           .filter(extension -> !extension.isEmpty()).distinct().toList();
+      case EQUALIZER -> ((List<?>) value).stream()
+          .map(v -> canonicalDecimal(v instanceof BigDecimal d ? d
+              : new BigDecimal(v.toString().trim())))
+          .toList();
       default -> value.toString();
     };
   }

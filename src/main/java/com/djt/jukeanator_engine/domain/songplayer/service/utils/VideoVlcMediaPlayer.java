@@ -1,9 +1,11 @@
 package com.djt.jukeanator_engine.domain.songplayer.service.utils;
 
+import java.util.List;
 import java.util.concurrent.atomic.AtomicReference;
 import com.djt.jukeanator_engine.domain.songplayer.dto.SongPlayerStatus;
 import com.djt.jukeanator_engine.domain.songplayer.exception.SongPlayerServiceException;
 import uk.co.caprica.vlcj.factory.MediaPlayerFactory;
+import uk.co.caprica.vlcj.player.base.Equalizer;
 import uk.co.caprica.vlcj.player.base.MediaPlayer;
 import uk.co.caprica.vlcj.player.base.MediaPlayerEventAdapter;
 
@@ -133,5 +135,21 @@ public class VideoVlcMediaPlayer implements Player {
   @Override
   public void setOnFinished(Runnable callback) {
     this.onFinished = callback;
+  }
+
+  @Override
+  public void setEqualizer(boolean enabled, double preampDb, List<Double> bandsDb) {
+
+    if (!enabled) {
+      mediaPlayer.audio().setEqualizer(null);
+      return;
+    }
+
+    Equalizer equalizer = new Equalizer(bandsDb.size());
+    equalizer.setPreamp((float) preampDb);
+    for (int band = 0; band < bandsDb.size(); band++) {
+      equalizer.setAmp(band, bandsDb.get(band).floatValue());
+    }
+    mediaPlayer.audio().setEqualizer(equalizer);
   }
 }

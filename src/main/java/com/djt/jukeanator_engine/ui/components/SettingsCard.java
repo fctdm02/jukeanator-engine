@@ -38,6 +38,7 @@ import javax.swing.JList;
 import javax.swing.JPanel;
 import javax.swing.JPasswordField;
 import javax.swing.JScrollPane;
+import javax.swing.JSlider;
 import javax.swing.JSpinner;
 import javax.swing.JTabbedPane;
 import javax.swing.JTextArea;
@@ -88,6 +89,7 @@ public class SettingsCard extends JPanel {
 
   private final Map<String, Editor> editors = new LinkedHashMap<>();
   private final Map<String, JLabel> fieldLabels = new LinkedHashMap<>();
+  private final Map<String, JLabel> helpLabels = new LinkedHashMap<>();
   private transient Map<String, Object> loadedValues = Map.of();
   private boolean loading;
 
@@ -354,6 +356,7 @@ public class SettingsCard extends JPanel {
         gbc.fill = GridBagConstraints.HORIZONTAL;
         gbc.insets = new Insets(2, 0, 0, 4);
         form.add(help, gbc);
+        helpLabels.put(definition.path(), help);
         row++;
       }
     }
@@ -403,7 +406,10 @@ public class SettingsCard extends JPanel {
     tabbedPane.setSelectedIndex(tab.ordinal());
   }
 
-  /** Greys out every setting whose "enabled-when" condition is not met by the edited values. */
+  /**
+   * Greys out every setting whose "enabled-when" condition is not met by the edited values, and
+   * hides (collapsing its row) every setting whose "visible-when" condition is not met.
+   */
   private void refreshEnabledState() {
 
     Function<String, Object> values = path -> {
@@ -421,7 +427,21 @@ public class SettingsCard extends JPanel {
         label.setForeground(enabled ? ColorTheme.get().editAlbumTextLight
             : ColorTheme.get().editAlbumBtnDisabledText);
       }
+
+      boolean visible = definition.isVisible(values);
+      if (label != null) {
+        label.setVisible(visible);
+      }
+      if (editor != null) {
+        editor.component().setVisible(visible);
+      }
+      JLabel help = helpLabels.get(definition.path());
+      if (help != null) {
+        help.setVisible(visible);
+      }
     }
+    revalidate();
+    repaint();
   }
 
   // ─────────────────────────────────────────────────────────────────────────
@@ -556,6 +576,8 @@ public class SettingsCard extends JPanel {
       case TEXT -> new TextEditor(new JTextField(28));
       case SECRET -> new TextEditor(new JPasswordField(28));
       case EXTENSIONS -> new ExtensionsEditor();
+      case EQUALIZER -> new EqualizerEditor(definition.min().doubleValue(),
+          definition.max().doubleValue(), ApplicationSettingsCatalog.EQUALIZER_BAND_LABELS);
     };
   }
 
@@ -983,6 +1005,130 @@ public class SettingsCard extends JPanel {
       checkBoxes.values().forEach(box -> box.setEnabled(enabled));
       addField.setEnabled(enabled);
       addButton.setEnabled(enabled);
+    }
+
+    public void onChange(Runnable listener) {
+      listeners.add(listener);
+    }
+
+    public boolean fillsWidth() {
+      return true;
+    }
+  }
+
+  /**
+   * A preamp slider plus one vertical slider per equalizer band, each with a live dB readout, and
+   * a "Flat" button that zeroes everything. Value is {@code [preamp, band0, ..., band9]}, one
+   * entry in dB per slider, preamp first.
+   */
+  private static final class EqualizerEditor implements Editor {
+
+    /** Slider units per dB (sliders are integer-valued; this gives 0.5 dB steps). */
+    private static final int STEPS_PER_DB = 2;
+
+    private final JPanel panel = new JPanel(new BorderLayout(0, 4));
+    private final JSlider[] sliders;
+    private final JLabel[] valueLabels;
+    private final List<Runnable> listeners = new ArrayList<>();
+
+    EqualizerEditor(double minDb, double maxDb, List<String> bandLabels) {
+
+      panel.setOpaque(false);
+
+      int sliderMin = (int) Math.round(minDb * STEPS_PER_DB);
+      int sliderMax = (int) Math.round(maxDb * STEPS_PER_DB);
+
+      List<String> columnLabels = new ArrayList<>();
+      columnLabels.add("Preamp");
+      columnLabels.addAll(bandLabels);
+
+      sliders = new JSlider[columnLabels.size()];
+      valueLabels = new JLabel[columnLabels.size()];
+
+      JPanel columns = new JPanel(new GridLayout(1, columnLabels.size(), 4, 0));
+      columns.setOpaque(false);
+      for (int i = 0; i < columnLabels.size(); i++) {
+
+        JSlider slider = new JSlider(JSlider.VERTICAL, sliderMin, sliderMax, 0);
+        slider.setOpaque(false);
+        slider.setPreferredSize(new Dimension(36, 140));
+        slider.setMajorTickSpacing((sliderMax - sliderMin) / 2);
+        slider.setPaintTicks(true);
+        int index = i;
+        JLabel valueLabel = new JLabel("0.0", SwingConstants.CENTER);
+        valueLabel.setFont(new Font(Font.SANS_SERIF, Font.PLAIN,
+            LayoutTheme.get().fontSizeAdminArtist));
+        valueLabel.setForeground(ColorTheme.get().editAlbumSearchStatusFg);
+        slider.addChangeListener(e -> {
+          valueLabel.setText(formatDb(slider.getValue()));
+          listeners.forEach(Runnable::run);
+        });
+        sliders[index] = slider;
+        valueLabels[index] = valueLabel;
+
+        JLabel freqLabel = new JLabel(columnLabels.get(i), SwingConstants.CENTER);
+        freqLabel.setFont(new Font(Font.SANS_SERIF, Font.BOLD,
+            LayoutTheme.get().fontSizeAdminArtist));
+        freqLabel.setForeground(ColorTheme.get().editAlbumTextLight);
+
+        JPanel column = new JPanel(new BorderLayout(0, 2));
+        column.setOpaque(false);
+        column.add(valueLabel, BorderLayout.NORTH);
+        JPanel sliderWrap = new JPanel(new FlowLayout(FlowLayout.CENTER, 0, 0));
+        sliderWrap.setOpaque(false);
+        sliderWrap.add(slider);
+        column.add(sliderWrap, BorderLayout.CENTER);
+        column.add(freqLabel, BorderLayout.SOUTH);
+        columns.add(column);
+      }
+
+      JButton flatButton = createStyledButton("Flat", e -> {
+        for (JSlider slider : sliders) {
+          slider.setValue(0);
+        }
+      });
+      flatButton.setPreferredSize(new Dimension(90, 34));
+      JPanel south = new JPanel(new FlowLayout(FlowLayout.LEFT, 0, 6));
+      south.setOpaque(false);
+      south.add(flatButton);
+
+      panel.add(columns, BorderLayout.CENTER);
+      panel.add(south, BorderLayout.SOUTH);
+    }
+
+    private static String formatDb(int sliderValue) {
+      double db = sliderValue / (double) STEPS_PER_DB;
+      return (db > 0 ? "+" : "") + BigDecimal.valueOf(db).setScale(1, RoundingMode.HALF_UP)
+          .stripTrailingZeros().toPlainString();
+    }
+
+    public JComponent component() {
+      return panel;
+    }
+
+    public Object getValue() {
+      List<BigDecimal> value = new ArrayList<>();
+      for (JSlider slider : sliders) {
+        value.add(BigDecimal.valueOf(slider.getValue() / (double) STEPS_PER_DB)
+            .setScale(1, RoundingMode.HALF_UP));
+      }
+      return value;
+    }
+
+    public void setValue(Object value) {
+      List<?> list = value instanceof List<?> l ? l : List.of();
+      for (int i = 0; i < sliders.length; i++) {
+        double db = i < list.size() && list.get(i) instanceof Number n ? n.doubleValue() : 0.0;
+        int sliderValue = (int) Math.round(db * STEPS_PER_DB);
+        sliders[i].setValue(sliderValue);
+        valueLabels[i].setText(formatDb(sliderValue));
+      }
+    }
+
+    public void setEnabled(boolean enabled) {
+      for (JSlider slider : sliders) {
+        slider.setEnabled(enabled);
+      }
     }
 
     public void onChange(Runnable listener) {

@@ -21,10 +21,14 @@ import java.util.function.Predicate;
  * @param applyMode when a change takes effect
  * @param enabledWhen given the current (edited) values by path, whether the field is editable;
  *        {@code null} = always
+ * @param visibleWhen given the current (edited) values by path, whether the field is shown on the
+ *        form at all (as opposed to shown-but-greyed-out, see {@code enabledWhen}); {@code null} =
+ *        always shown
  */
 public record SettingDefinition(String path, Tab tab, String label, String help, Control control,
     Number min, Number max, Number step, List<String> choices, ApplyMode applyMode,
-    Predicate<Function<String, Object>> enabledWhen) {
+    Predicate<Function<String, Object>> enabledWhen,
+    Predicate<Function<String, Object>> visibleWhen) {
 
   /** The Settings screen tabs, in display order. */
   public enum Tab {
@@ -71,7 +75,12 @@ public record SettingDefinition(String path, Tab tab, String label, String help,
     /** Masked free text; {@link String}. */
     SECRET,
     /** Song file extensions: check boxes plus an "add" field; {@code List<String>}. */
-    EXTENSIONS
+    EXTENSIONS,
+    /**
+     * 10-band equalizer plus preamp, as vertical sliders; {@code List<BigDecimal>} of 11 values:
+     * {@code [preamp, band0, ..., band9]}, each in dB.
+     */
+    EQUALIZER
   }
 
   /** When a saved change takes effect. */
@@ -97,5 +106,10 @@ public record SettingDefinition(String path, Tab tab, String label, String help,
   /** Whether the field is editable, given the current (edited) values by path. */
   public boolean isEnabled(Function<String, Object> currentValues) {
     return enabledWhen == null || enabledWhen.test(currentValues);
+  }
+
+  /** Whether the field is shown on the form at all, given the current (edited) values by path. */
+  public boolean isVisible(Function<String, Object> currentValues) {
+    return visibleWhen == null || visibleWhen.test(currentValues);
   }
 }
