@@ -130,6 +130,7 @@ song-player:
   equalizer-enabled: false # vlc/video-vlc only: DSP equalizer, e.g. to boost the highs on old low-bitrate MP3s
   equalizer-preamp: 0.0 # vlc/video-vlc only: preamp gain, in dB, applied on top of all bands
   equalizer-bands: [0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0] # vlc/video-vlc only: gain in dB for libVLC's 10 fixed bands (60/170/310/600/1K/3K/6K/12K/14K/16K Hz)
+  volume-normalization-enabled: false # vlc/video-vlc only: evens out loud/quiet songs (libVLC's normvol filter); only affects the next song played, not the one already playing
 
 location:   # repository/service beans exist regardless of app.mode; see LocationConfig
   storage-root: ~   # defaults under app.data-dir/locations when unset

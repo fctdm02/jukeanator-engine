@@ -365,6 +365,11 @@
             <tr><td><code>line-in-volume</code></td><td><code>75</code></td>
               <td>Volume of the line-in input (0 to 100). Also one of the three sliders in the "Volume / Equalizer"
                 row (greyed out unless <code>enable-line-in-on-silence</code> is <code>true</code>).</td></tr>
+            <tr><td><code>volume-normalization-enabled</code></td><td><code>false</code></td>
+              <td>VLC only (<code>player-type: vlc</code> or <code>video-vlc</code>): evens out the volume
+                difference between loud and quiet songs using VLC's <code>normvol</code> filter. Unlike the
+                other settings on this screen, toggling it only changes the <em>next</em> song that starts
+                playing &mdash; it does not affect a song already in progress.</td></tr>
             <tr><td><code>equalizer-enabled</code></td><td><code>false</code></td>
               <td>VLC only (<code>player-type: vlc</code> or <code>video-vlc</code>): turns on a 10-band DSP equalizer,
                 useful for boosting the highs on old, low-bitrate MP3s. The Settings screen only shows the equalizer

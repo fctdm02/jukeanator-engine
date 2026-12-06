@@ -27,6 +27,9 @@ public class SongPlayerProperties {
   private List<Double> equalizerBands = new ArrayList<>(
       List.of(0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0));
 
+  // VLC-ONLY VOLUME NORMALIZATION (libVLC's normvol audio filter)
+  private boolean volumeNormalizationEnabled = false;
+
   public String getPlayerType() {
     return playerType;
   }
@@ -122,5 +125,13 @@ public class SongPlayerProperties {
 
   public void setEqualizerBands(List<Double> equalizerBands) {
     this.equalizerBands = new ArrayList<>(equalizerBands);
+  }
+
+  public boolean isVolumeNormalizationEnabled() {
+    return volumeNormalizationEnabled;
+  }
+
+  public void setVolumeNormalizationEnabled(boolean volumeNormalizationEnabled) {
+    this.volumeNormalizationEnabled = volumeNormalizationEnabled;
   }
 }

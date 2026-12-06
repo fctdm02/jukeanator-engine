@@ -144,6 +144,8 @@ public class ApplicationSettingsManager {
         v -> player.setEqualizerEnabled((Boolean) v));
     bind("song-player.equalizer-bands", () -> equalizerValue(player),
         v -> applyEqualizerValue(player, v));
+    bind("song-player.volume-normalization-enabled", player::isVolumeNormalizationEnabled,
+        v -> player.setVolumeNormalizationEnabled((Boolean) v));
 
     // ── user-interface ──
     bind("user-interface.always-on-top", ui::isAlwaysOnTop, v -> ui.setAlwaysOnTop((Boolean) v));

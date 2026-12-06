@@ -56,4 +56,18 @@ public interface Player {
    */
   default void setEqualizer(boolean enabled, double preampDb, List<Double> bandsDb) {
   }
+
+  /**
+   * Enables (or disables) VLC's {@code normvol} volume-normalization audio filter. Players with
+   * no such filter (e.g. Winamp) ignore this.
+   *
+   * <p>
+   * Unlike {@link #setEqualizer}, this is NOT applied to the currently-playing track: it is a
+   * per-media option read by the next call to {@link #playSongMedia}, so a change only takes
+   * effect on the next song.
+   *
+   * @param enabled whether the next song played should have volume normalization applied
+   */
+  default void setVolumeNormalization(boolean enabled) {
+  }
 }

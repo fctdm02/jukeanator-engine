@@ -186,6 +186,11 @@ public final class ApplicationSettingsCatalog {
         "Windows master volume, 0-100", 0, 100, LIVE));
     list.add(integer(SONG_PLAYER, "song-player.line-in-volume", "Line-in volume", "0-100", 0, 100,
         LIVE, lineIn));
+    list.add(bool(SONG_PLAYER, "song-player.volume-normalization-enabled",
+        "Volume normalization",
+        "Evens out loud and quiet songs using VLC's normvol filter; only affects the next song "
+            + "played, not the one already playing",
+        LIVE, vlcActive, vlcActive));
     list.add(bool(SONG_PLAYER, "song-player.equalizer-enabled", "Enable equalizer",
         "Shapes VLC's audio output with the 10-band equalizer below "
             + "(useful for boosting the highs on old, low-bitrate MP3s)",

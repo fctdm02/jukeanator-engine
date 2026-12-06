@@ -172,6 +172,11 @@ public class SongPlayerServiceImpl implements SongPlayerService {
     } catch (Exception e) {
       log.warn("Unable to apply the equalizer at startup", e);
     }
+    try {
+      this.player.setVolumeNormalization(songPlayerProperties.isVolumeNormalizationEnabled());
+    } catch (Exception e) {
+      log.warn("Unable to apply volume normalization at startup", e);
+    }
 
     log.info("masterVolumeService : " + this.masterVolumeService);
     log.info("lineInService : " + this.lineInService);
@@ -458,6 +463,19 @@ public class SongPlayerServiceImpl implements SongPlayerService {
           log.info("Equalizer {} from settings", enabled ? "updated: " + bands : "disabled");
         } catch (Exception e) {
           log.warn("Unable to apply the equalizer", e);
+        }
+      });
+    }
+    if (event.has("song-player.volume-normalization-enabled")) {
+      boolean enabled = songPlayerProperties.isVolumeNormalizationEnabled();
+      // On the queue thread, so it is serialized with the player commands issued there; only
+      // affects the next song played (see Player#setVolumeNormalization).
+      queueExecutor.submit(() -> {
+        try {
+          player.setVolumeNormalization(enabled);
+          log.info("Volume normalization {} from settings", enabled ? "enabled" : "disabled");
+        } catch (Exception e) {
+          log.warn("Unable to apply volume normalization", e);
         }
       });
     }

@@ -22,6 +22,10 @@ public class VideoVlcMediaPlayer implements Player {
   // Track the desired volume state (LibVLC default is 100)
   private volatile int currentVolume = 100;
 
+  // Applied per-media (not sticky on the MediaPlayer instance like the equalizer), see
+  // Player#setVolumeNormalization and playSongMedia below.
+  private volatile boolean volumeNormalizationEnabled = false;
+
   public VideoVlcMediaPlayer(int volume) {
 
     this.currentVolume = volume;
@@ -73,7 +77,9 @@ public class VideoVlcMediaPlayer implements Player {
     try {
       status.set(SongPlayerStatus.STOPPED);
       durationMillis = 0;
-      return mediaPlayer.media().play(songPath);
+      String[] options = volumeNormalizationEnabled ? new String[] {":audio-filter=normvol"}
+          : new String[0];
+      return mediaPlayer.media().play(songPath, options);
 
     } catch (Exception e) {
 
@@ -151,5 +157,10 @@ public class VideoVlcMediaPlayer implements Player {
       equalizer.setAmp(band, bandsDb.get(band).floatValue());
     }
     mediaPlayer.audio().setEqualizer(equalizer);
+  }
+
+  @Override
+  public void setVolumeNormalization(boolean enabled) {
+    this.volumeNormalizationEnabled = enabled;
   }
 }
