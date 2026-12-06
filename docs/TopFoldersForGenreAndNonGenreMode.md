@@ -363,6 +363,50 @@ Every file below is an **uncommitted working-tree change** as of this writing (v
   `scanFileSystemForSongs_doesNotAutoDisableUseGenre_whenUseGenreWasAlreadyFalse`
 - `src/test/java/com/djt/jukeanator_engine/domain/songlibrary/model/RootFolderEntityTest.java` —
   added `initialize_doesNotThrow_whenAlbumHasNoResolvableGenre` (Part 3's regression test)
+- `src/test/java/com/djt/jukeanator_engine/ui/GenreVisibilityFunctionalTest.java` — new
+  `@Tag("gui")` end-to-end test for Part 2b (see "GUI test coverage" below)
+- `src/test/resources/com/djt/jukeanator_engine/ui/NoGenreFixtureLibrary/Billy Idol/Vital Idol/`
+  — new fixture for that test (a real `.mp3`/`cover.jpg`/`metadata.txt` copied from the existing
+  `SongScannerTest/RequireMetadataUseGenreTopFolder` fixture, so the scan can't fail on
+  unreadable/placeholder audio content, and the copied `cover.jpg` means it can never trigger a
+  real internet lookup even though `disable-internet-search` is also set `true` defensively)
+
+## GUI test coverage for Part 2b (the GENRES tab)
+
+**First pass on this change shipped without any test for the tab-hiding behavior** — Parts 1, 2a,
+and 3 had solid unit tests, but Part 2b did not, and that gap was initially waved away as
+"unit-testable" rather than investigated. It wasn't: this repo already has a working GUI test
+harness, `src/test/java/com/djt/jukeanator_engine/ui/JukeANatorUserInterfaceApplicationFunctionalTest.java`
+(`@Tag("gui")`, excluded from the normal build, run via `./mvnw test -Pgui-tests`), which drives
+the real `JukeANatorFrame` against a real Spring context and already has a step that opens the
+GENRES tab. `GenreVisibilityFunctionalTest.java` (listed above) is a new, separate, minimal test
+built the same way: scans `NoGenreFixtureLibrary` (a flat `Artist/Album` layout, no genre folder
+at all) with `use-top-folder-for-genre=false` — so Part 1's algorithm also can't find a spare
+folder to use as genre — and asserts `songLibraryService.isUseGenre()` ends up `false` and the
+real `JTabbedPane`'s GENRES tab (`tabs().isEnabledAt(tabs().indexOfTab("GENRES"))`) ends up
+disabled.
+
+It's a separate class rather than a new step in the existing 13-step functional test deliberately:
+that test's own fixture library already has genre folders (it needs them, to exercise the Genres
+tab's actual content elsewhere in its flow), and retrofitting a second scan onto a no-genre
+fixture mid-flow would have been both riskier to get right blind and harder to reason about than
+a focused test with its own fixture and its own Spring context.
+
+**Confirmed working as far as it's possible to confirm in this sandbox**: `-Dtest=...test`
+(default profile) runs 0 tests for this class — correctly excluded, matching the existing `gui`
+tag convention, no interference with the normal suite. `-Pgui-tests -Dtest=...test` *does* select
+and attempt to run it — it fails, but only because the Spring context itself fails to start
+(`UnsatisfiedLinkError: Can't load library: .../libawt_xawt.so` — confirmed by first reproducing
+the exact same failure with a bare `JFrame` outside of Spring/JUnit entirely, in this same
+sandbox). This is an environment limitation (a real X server is reachable at `:0`, but this JDK's
+native AWT library won't load against it), not a defect in the test — but it also means **this
+test has never actually been executed successfully, only compiled and confirmed to be correctly
+wired into the test-selection machinery**. Run `./mvnw test -Pgui-tests` on a machine with a real,
+working AWT/X11 stack (or from an IDE) before trusting it; if it doesn't pass first try, the two
+most likely culprits are a race between the scan finishing and `applyGenreVisibility()` running
+on the EDT (the `await(...)` calls should absorb this, but increase `SCAN_TIMEOUT_MS` or add a
+small `flushEdt()` if not), or a path/working-directory assumption in `SCAN_PATH` not matching how
+your checkout resolves relative paths.
 
 ## Verification performed
 
@@ -377,10 +421,11 @@ Every file below is an **uncommitted working-tree change** as of this writing (v
   baseline 943 (also reproduced via `git stash`) plus the 8 new tests listed above (5 in
   `SongScannerTest`, replacing 1 removed, net +4; 3 in `SongLibraryServiceImplTest`; 1 in
   `RootFolderEntityTest`).
-- **Not verified**: the actual Swing GENRES-tab hide/show behavior and tab re-centering, visually.
-  This sandbox has no display attached, and `applyLicenseMode()` — the pattern
-  `applyGenreVisibility()` mirrors — has no dedicated unit test either, so there was no existing
-  harness to extend. If you're revisiting this with a display available: scan a library with no
-  genre folders at all and confirm the GENRES tab disappears and the remaining four tabs
-  re-center/re-width; then scan a Billboard-style layout with `use-top-folder-for-genre=false` and
-  confirm the Genres screen shows "60s"/"70s" rather than "Billboard".
+- `./mvnw -Dtest=GenreVisibilityFunctionalTest test` (default profile) — 0 tests run, confirming
+  the new GUI test is correctly excluded from the normal build.
+- `./mvnw -Pgui-tests -Dtest=GenreVisibilityFunctionalTest test` — selected and attempted, failed
+  only on Spring context startup (`UnsatisfiedLinkError: libawt_xawt.so`), confirmed to be this
+  sandbox's broken native AWT stack and not the test itself (see "GUI test coverage" above).
+- **Still not verified**: that `GenreVisibilityFunctionalTest` actually *passes*, and the visual
+  tab re-centering when GENRES hides (the remaining four tabs widening to fill the freed space).
+  Run `./mvnw test -Pgui-tests` on a machine with a real, working AWT/X11 stack to confirm both.
