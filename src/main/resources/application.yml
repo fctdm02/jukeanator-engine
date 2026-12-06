@@ -118,7 +118,7 @@ background-music:
   cycle-boundary-holdback: 20 # when a full played cycle completes, hold back this many of the most recently played/queued songs from the first picks of the next cycle (capped at half the pool) so no song repeats back-to-back across the cycle boundary
 
 song-player:
-  player-type: winamp   # vlc or detached-vlc (all operating systems) | winamp (windows only)
+  player-type: winamp   # vlc or video-vlc (all operating systems) | winamp (windows only)
   winamp-exe-path: C:\\Program Files (x86)\\Winamp\\winamp.exe
   winamp-ipc-timeout-ms: 2000 # winamp only: a Winamp IPC call not answered within this many ms means Winamp is hung; it is killed and relaunched
   winamp-stall-seconds: 15 # winamp only: a song reported as playing whose position has not advanced for this many seconds is skipped (e.g. a corrupt file); a song paused outside the application is resumed after this many seconds
