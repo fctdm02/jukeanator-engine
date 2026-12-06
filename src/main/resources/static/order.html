@@ -64,18 +64,20 @@
 
   <div class="container">
 
-<section id="flip-scroll">
+<section id="software">
 <div class="row-fluid">
 	<div class="span12">
       <h4>Software</h4>
 	  <!--
 	    The limits below must match LicenseFeatures.java in jukeanator-engine.
 	    The PayPal hosted_button_id values are listed in docs/license/paypal-buttons.md.
+	    On phones each license row is shown as a card (see .license-matrix in jukeanator-1.0.0.css);
+	    the data-label of each cell must match its column heading.
 	  -->
-	  <table class="table-bordered table-striped table-condensed cf">
-		  <thead class="cf">
+	  <table class="table-bordered table-striped table-condensed license-matrix">
+		  <thead>
 			  <tr>
-				  <th>&nbsp;<br/>&nbsp;<br/>License Type</th>
+				  <th>License Type</th>
 				  <th>License Term</th>
 				  <th>Album Capacity</th>
 				  <th>Song Capacity</th>
@@ -87,109 +89,99 @@
 				  <th>Bill Acceptor</th>
 				  <th>CC Reader</th>
 				  <th>Cost</th>
-				  <th>&nbsp;<br/>&nbsp;<br/>&nbsp;<br/>&nbsp;<br/></th>
+				  <th>&nbsp;</th>
 			  </tr>
 		  </thead>
 			<tbody>
-				<tr>
-					<td colspan="13" style="background-color:#E8E8E8;"><b>Home / Personal Use (non-commercial)</b></td>
+				<tr class="lm-section">
+					<td colspan="13">Home / Personal Use (non-commercial)</td>
 				</tr>
 				<tr>
-					<td><font color="#000000">&nbsp;<br/>&nbsp;<br/><b>Free/Trial</b></font></td>
-					<td><font color="#008000"><b>Perpetual</b></font></td>
-					<td><font color="#800000"><b>500 albums</b></font></td>
-					<td><font color="#800000"><b>5,000 songs</b></font></td>
-					<td><font color="#800000"><b>200 per run</b></font></td>
-					<td><font color="#800000"><b>200 songs</b></font></td>
-					<td><font color="#800000"><b>No</b></font></td>
-					<td><font color="#800000"><b>No</b></font></td>
-					<td><font color="#800000"><b>No</b></font></td>
-					<td><font color="#800000"><b>No</b></font></td>
-					<td><font color="#800000"><b>No</b></font></td>
-					<td><font color="#000000"><b>Free</b></font></td>
-					<td>
-						&nbsp;<br/>&nbsp;<br/>
-						<font color="#101010" size="-1"><a href="/download.html">Download</a></font>
+					<td class="lm-name">Free/Trial</td>
+					<td class="lm-yes" data-label="License Term">Perpetual</td>
+					<td class="lm-no" data-label="Album Capacity">500 albums</td>
+					<td class="lm-no" data-label="Song Capacity">5,000 songs</td>
+					<td class="lm-no" data-label="# Song Plays">200 per run</td>
+					<td class="lm-no" data-label="Queue Capacity">200 songs</td>
+					<td class="lm-no" data-label="Web Interface">No</td>
+					<td class="lm-no" data-label="Mobile App">No</td>
+					<td class="lm-no" data-label="Password Prot.">No</td>
+					<td class="lm-no" data-label="Bill Acceptor">No</td>
+					<td class="lm-no" data-label="CC Reader">No</td>
+					<td class="lm-cost" data-label="Cost">Free</td>
+					<td class="lm-buy">
+						<a class="btn" href="/download.html">Download</a>
 					</td>
 				</tr>
 				<tr>
-					<td><font color="#000000">&nbsp;<br/>&nbsp;<br/><b>Lite</b></font></td>
-					<td><font color="#008000"><b>Perpetual</b></font></td>
-					<td><font color="#008000"><b>No Limit</b></font></td>
-					<td><font color="#008000"><b>No Limit</b></font></td>
-					<td><font color="#008000"><b>No Limit</b></font></td>
-					<td><font color="#800000"><b>2,000 songs</b></font></td>
-					<td><font color="#800000"><b>No</b></font></td>
-					<td><font color="#800000"><b>No</b></font></td>
-					<td><font color="#800000"><b>No</b></font></td>
-					<td><font color="#800000"><b>No</b></font></td>
-					<td><font color="#800000"><b>No</b></font></td>
-					<td><font color="#000000"><b>$19.95</b></font></td>
-					<td>
-						&nbsp;<br/>&nbsp;<br/>
+					<td class="lm-name">Lite</td>
+					<td class="lm-yes" data-label="License Term">Perpetual</td>
+					<td class="lm-yes" data-label="Album Capacity">No Limit</td>
+					<td class="lm-yes" data-label="Song Capacity">No Limit</td>
+					<td class="lm-yes" data-label="# Song Plays">No Limit</td>
+					<td class="lm-no" data-label="Queue Capacity">2,000 songs</td>
+					<td class="lm-no" data-label="Web Interface">No</td>
+					<td class="lm-no" data-label="Mobile App">No</td>
+					<td class="lm-no" data-label="Password Prot.">No</td>
+					<td class="lm-no" data-label="Bill Acceptor">No</td>
+					<td class="lm-no" data-label="CC Reader">No</td>
+					<td class="lm-cost" data-label="Cost">$19.95</td>
+					<td class="lm-buy">
 						<form action="https://www.paypal.com/cgi-bin/webscr" method="post">
-							<font color="#101010" size="-2">
 							<input type="hidden" name="cmd" value="_s-xclick">
 							<input type="hidden" name="hosted_button_id" value="BJQDGZ44VXSZ8">
 							<input type="hidden" name="currency_code" value="USD">
 							<input type="image" src="https://www.paypalobjects.com/en_US/i/btn/btn_buynowCC_LG.gif" width="129" height="36" name="submit" alt="PayPal - The safer, easier way to pay online!">
 							<img alt="" border="0" src="https://www.paypalobjects.com/en_US/i/scr/pixel.gif" width="1" height="1">
-							</font>
 						</form>
 					</td>
 				</tr>
 				<tr>
-					<td><font color="#000000">&nbsp;<br/>&nbsp;<br/><b>Professional</b></font></td>
-					<td><font color="#008000"><b>Perpetual</b></font></td>
-					<td><font color="#008000"><b>No Limit</b></font></td>
-					<td><font color="#008000"><b>No Limit</b></font></td>
-					<td><font color="#008000"><b>No Limit</b></font></td>
-					<td><font color="#008000"><b>No Limit</b></font></td>
-					<td><font color="#008000"><b>Yes</b></font></td>
-					<td><font color="#800000"><b>No</b></font></td>
-					<td><font color="#800000"><b>No</b></font></td>
-					<td><font color="#800000"><b>No</b></font></td>
-					<td><font color="#800000"><b>No</b></font></td>
-					<td><font color="#000000"><b>$49.95</b></font></td>
-					<td>
-						&nbsp;<br/>&nbsp;<br/>
+					<td class="lm-name">Professional</td>
+					<td class="lm-yes" data-label="License Term">Perpetual</td>
+					<td class="lm-yes" data-label="Album Capacity">No Limit</td>
+					<td class="lm-yes" data-label="Song Capacity">No Limit</td>
+					<td class="lm-yes" data-label="# Song Plays">No Limit</td>
+					<td class="lm-yes" data-label="Queue Capacity">No Limit</td>
+					<td class="lm-yes" data-label="Web Interface">Yes</td>
+					<td class="lm-no" data-label="Mobile App">No</td>
+					<td class="lm-no" data-label="Password Prot.">No</td>
+					<td class="lm-no" data-label="Bill Acceptor">No</td>
+					<td class="lm-no" data-label="CC Reader">No</td>
+					<td class="lm-cost" data-label="Cost">$49.95</td>
+					<td class="lm-buy">
 						<form action="https://www.paypal.com/cgi-bin/webscr" method="post">
-							<font color="#101010" size="-2">
 							<input type="hidden" name="cmd" value="_s-xclick">
 							<input type="hidden" name="hosted_button_id" value="ZHQJBTRYSSL7U">
 							<input type="hidden" name="currency_code" value="USD">
 							<input type="image" src="https://www.paypalobjects.com/en_US/i/btn/btn_buynowCC_LG.gif" width="129" height="36" name="submit" alt="PayPal - The safer, easier way to pay online!">
 							<img alt="" border="0" src="https://www.paypalobjects.com/en_US/i/scr/pixel.gif" width="1" height="1">
-							</font>
 						</form>
 					</td>
 				</tr>
-				<tr>
-					<td colspan="13" style="background-color:#E8E8E8;"><b>Commercial Use (bars, venues, businesses)</b> <font size="-1">- the purchaser is solely responsible for public performance licenses; see the Licensing Notice below.</font></td>
+				<tr class="lm-section">
+					<td colspan="13">Commercial Use (bars, venues, businesses) <small>- the purchaser is solely responsible for public performance licenses; see the <a href="#licensing-notice">Licensing Notice</a> below.</small></td>
 				</tr>
 				<tr>
-					<td><font color="#000000">&nbsp;<br/>&nbsp;<br/><b>Commercial</b></font></td>
-					<td><font color="#008000"><b>Yearly Subscription</b></font></td>
-					<td><font color="#008000"><b>No Limit</b></font></td>
-					<td><font color="#008000"><b>No Limit</b></font></td>
-					<td><font color="#008000"><b>No Limit</b></font></td>
-					<td><font color="#008000"><b>No Limit</b></font></td>
-					<td><font color="#008000"><b>Yes</b></font></td>
-					<td><font color="#008000"><b>Yes</b></font></td>
-					<td><font color="#008000"><b>Yes</b></font></td>
-					<td><font color="#008000"><b>Yes</b></font></td>
-					<td><font color="#008000"><b>Yes</b></font></td>
-					<td><font color="#000000"><b>$199.95<br/>per year</b></font></td>
-					<td>
-						&nbsp;<br/>&nbsp;<br/>
+					<td class="lm-name">Commercial</td>
+					<td class="lm-yes" data-label="License Term">Yearly Subscription</td>
+					<td class="lm-yes" data-label="Album Capacity">No Limit</td>
+					<td class="lm-yes" data-label="Song Capacity">No Limit</td>
+					<td class="lm-yes" data-label="# Song Plays">No Limit</td>
+					<td class="lm-yes" data-label="Queue Capacity">No Limit</td>
+					<td class="lm-yes" data-label="Web Interface">Yes</td>
+					<td class="lm-yes" data-label="Mobile App">Yes</td>
+					<td class="lm-yes" data-label="Password Prot.">Yes</td>
+					<td class="lm-yes" data-label="Bill Acceptor">Yes</td>
+					<td class="lm-yes" data-label="CC Reader">Yes</td>
+					<td class="lm-cost" data-label="Cost">$199.95<br/>per year</td>
+					<td class="lm-buy">
 						<form action="https://www.paypal.com/cgi-bin/webscr" method="post">
-							<font color="#000000" size="-2">
 							<input type="hidden" name="cmd" value="_s-xclick">
 							<input type="hidden" name="hosted_button_id" value="QF9FA2N558PEQ">
 							<input type="hidden" name="currency_code" value="USD">
 							<input type="image" src="https://www.paypalobjects.com/en_US/i/btn/btn_subscribeCC_LG.gif" width="122" height="47" name="submit" alt="PayPal - The safer, easier way to pay online!">
 							<img alt="" border="0" src="https://www.paypalobjects.com/en_US/i/scr/pixel.gif" width="1" height="1">
-							</font>
 						</form>
 					</td>
 				</tr>
@@ -221,11 +213,11 @@
 	  </div>
 	  <b id="download-note">NOTE:</b>
 	  <br>
-	  <font color="#101010" size="-2">
+	  <span class="order-note">
 	  To install standalone JukeANator in Free/Trial mode, download <a href="/temp/jukeanator-engine-0.0.1-SNAPSHOT.war">jukeanator-engine-0.0.1-SNAPSHOT.war</a>,
 	  then follow the <a href="/windows_setup.html">Windows</a> or <a href="/linux_setup.html">Linux</a> setup guide
 	  (see the <a href="/download.html">Download</a> page for macOS).
-	  </font>	        
+	  </span>
 	</div>				    
 </div>   
 </section>

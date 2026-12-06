@@ -36,6 +36,19 @@ Still open:
 
 8: OpenAPI spec. Publish one so the mobile app can consume generated TypeScript clients.
 
+9: Ensure song/album submissions are still done asynchronously
+
+10: Need to handle case when useGenre=false and (useGenre=true and useTopFolders=false)
+
+11: Featured tab: Showing canned system/staff playlists
+
+12: Add mobile/web "Admin" screen (only accessible by me)
+
+13: Create playlists for 60s/70s/80s/90s/2000s billboard top hits
+
+14: Add user activity for mobile/web actions, as well as main UI, that is granular enough to 
+to be able to create automated UI tests
+
 
 OPEN ITEMS TRACKED IN OTHER DOCS
 ================================
