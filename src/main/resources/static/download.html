@@ -208,8 +208,6 @@
           <li><a href="#ug-background">Background music</a></li>
           <li><a href="#ug-player">Song player</a></li>
           <li><a href="#ug-ui">User interface and credits</a></li>
-          <li><a href="#ug-license">License</a></li>
-          <li><a href="#ug-web">Web payments and email</a></li>
           <li><a href="#ug-network">Network</a></li>
           <li><a href="#ug-database">Database and logging</a></li>
         </ul>
@@ -232,9 +230,6 @@
               <td>Where your data is stored. <code>filesystem</code> keeps it in files in the data folder, which needs no
                 setup and is right for nearly every jukebox. <code>jpa</code> stores it in a MySQL database instead (see
                 <a href="#ug-database">Database and logging</a>).</td></tr>
-            <tr><td><code>app.master-instance-url</code></td><td><code>https://www.jukeanator.com</code></td>
-              <td>Address of the JukeANator license server, which registers and validates your license. Do not
-                change it.</td></tr>
             <tr><td><code>app.jwt.secret</code></td><td>blank</td>
               <td>Secret key (32 or more characters) used to sign Web Interface sign-ins, normally set through the
                 <code>JWT_SECRET</code> environment variable. When blank, a new key is made at each start, so everyone
@@ -433,84 +428,6 @@
             <tr><td><code>touch-indicator-center-opacity</code></td><td><code>35</code></td>
               <td>How solid the center of the touch circle is, as a percentage (0 to 100). It fades to clear at the
                 edge.</td></tr>
-          </tbody>
-        </table>
-        </div>
-
-        <h4 id="ug-license">License (<code>license</code>)</h4>
-        <p>Your license is normally entered on the registration screen, which fills in these settings for you.</p>
-        <div class="settings-wrap">
-        <table class="table table-bordered table-condensed settings-table">
-          <thead><tr><th>Setting</th><th>Default</th><th>What it does</th></tr></thead>
-          <tbody>
-            <tr><td><code>directory</code></td><td>not set</td>
-              <td>Folder holding the license files (<code>JukeANator.CTL</code> and <code>ExtendCode.CTL</code>). When
-                not set, the data folder is used, then the folder JukeANator was started from, then
-                <code>C:\kiosk</code>.</td></tr>
-            <tr><td><code>customer-email</code><br><code>customer-name</code><br><code>location-name</code></td><td>not set</td>
-              <td>The registered customer's email address and name, and the name of the location. The email address is
-                required for subscription licenses.</td></tr>
-            <tr><td><code>auto-provision-email</code><br><code>auto-provision-passcode</code></td><td>not set</td>
-              <td>If both are set and no license is installed, JukeANator registers a license with them when it starts,
-                then clears both values. Useful when setting up several computers.</td></tr>
-            <tr><td><code>heartbeat-interval</code></td><td><code>6h</code></td>
-              <td>How often JukeANator reports to the license server.</td></tr>
-            <tr><td><code>revalidation-hour</code></td><td><code>6</code></td>
-              <td>Hour of the day at which a subscription license is checked again.</td></tr>
-            <tr><td><code>time-zone</code></td><td>not set</td>
-              <td>Time zone used for subscription billing quarters, for example <code>America/New_York</code>. When not
-                set, the computer's time zone is used.</td></tr>
-            <tr><td><code>demote-to-trial</code><br><code>demote-to-lite</code><br><code>demote-to-professional</code></td><td><code>false</code></td>
-              <td>For testing only: runs JukeANator as if it had a lower license than the one installed. The installed
-                license is not changed. Leave these <code>false</code>.</td></tr>
-          </tbody>
-        </table>
-        </div>
-
-        <h4 id="ug-web">Web payments and email</h4>
-        <p>These settings apply when guests add funds and choose songs through the Web Interface. Most jukeboxes can
-          leave them unchanged.</p>
-        <div class="settings-wrap">
-        <table class="table table-bordered table-condensed settings-table">
-          <thead><tr><th>Setting</th><th>Default</th><th>What it does</th></tr></thead>
-          <tbody>
-            <tr><td><code>add-funds.packages</code></td><td>$28, $14 and $7 packages</td>
-              <td>The credit packages offered on the Add Funds screen, one per line: an <code>id</code>, the
-                <code>price-usd</code>, the <code>credits</code>, any <code>bonus-credits</code> and an optional
-                <code>badge</code> such as <code>Best Value</code>. Keep each package's total credits divisible by
-                <code>web-cost-multiplier</code>, and each package more expensive per song than the card reader; a
-                warning is written to the log otherwise.</td></tr>
-            <tr><td><code>braintree.environment</code></td><td><code>sandbox</code></td>
-              <td>The Braintree (PayPal) payment account: <code>sandbox</code> for test payments, <code>production</code>
-                for real ones.</td></tr>
-            <tr><td><code>braintree.merchant-id</code><br><code>braintree.public-key</code><br><code>braintree.private-key</code></td><td>blank</td>
-              <td>Your Braintree account credentials, normally set through the <code>BRAINTREE_MERCHANT_ID</code>,
-                <code>BRAINTREE_PUBLIC_KEY</code> and <code>BRAINTREE_PRIVATE_KEY</code> environment variables.</td></tr>
-            <tr><td><code>braintree.customer-id-prefix</code></td><td><code>jukeanator-</code></td>
-              <td>Put in front of each user's number to form their Braintree customer id (for saved cards). Use a
-                different prefix on each computer that shares one Braintree account.</td></tr>
-            <tr><td><code>spring.mail.host</code><br><code>spring.mail.port</code><br><code>spring.mail.username</code><br><code>spring.mail.password</code></td><td><code>smtp.gmail.com</code>, <code>587</code></td>
-              <td>The mail server used to send email (account verification and receipts), normally set through the
-                <code>SMTP_HOST</code>, <code>SMTP_PORT</code>, <code>SMTP_USERNAME</code> and <code>SMTP_PASSWORD</code>
-                environment variables. Leave the <code>properties</code> lines under it unchanged.</td></tr>
-            <tr><td><code>email.from-address</code></td><td><code>JukeANator &lt;support@jukeanator.com&gt;</code></td>
-              <td>The sender of every email, as <code>Name &lt;address&gt;</code> or a plain address. Can also be set
-                through the <code>MAIL_FROM_ADDRESS</code> environment variable.</td></tr>
-            <tr><td><code>email.verification-required</code></td><td><code>true</code></td>
-              <td>A new Web Interface account must confirm its email address before it can sign in.</td></tr>
-            <tr><td><code>email.verification-base-url</code></td><td>not set</td>
-              <td>The public address of the Web Interface used in confirmation links. When not set, the address the
-                guest used is taken.</td></tr>
-            <tr><td><code>email.verification-token-ttl</code></td><td><code>24h</code></td>
-              <td>How long a confirmation link stays valid.</td></tr>
-            <tr><td><code>email.financial-ledger-recipients</code></td><td><code>support@jukeanator.com</code></td>
-              <td>Comma-separated list of addresses that receive the Financial Ledger earnings summary. Blank sends
-                none.</td></tr>
-            <tr><td><code>financial-ledger.jukebox-split-percentage</code></td><td><code>50</code></td>
-              <td>Percentage of each period's earnings due to the location owner in the Financial Ledger; the operator
-                receives the rest.</td></tr>
-            <tr><td><code>user-activity.retention-days</code></td><td><code>30</code></td>
-              <td>User activity records older than this many days are deleted each day.</td></tr>
           </tbody>
         </table>
         </div>
