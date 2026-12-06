@@ -235,8 +235,15 @@ public final class SongScanner {
 
       album.setId(nextId++);
 
+      // Only a real genre folder gets an id. The detached "None" placeholder that
+      // getParentGenre() falls back to (use-genre=false, or a flat Artist/Album layout with no
+      // spare folder for genre) must stay id-less: RootFolderEntity.initialize() skips id-less
+      // genres, which keeps "None" out of getGenres() -- otherwise a library with no genre folder
+      // at all would still report one "None" genre per album, and the scan's no-genre-folder
+      // auto-disable of song-library.use-genre would never trigger. This also matches what a
+      // library reloaded from its repository already looks like (parentGenre is transient there).
       GenreFolderEntity genre = album.getParentGenre();
-      if (genre != null && genre.getId() == null) {
+      if (genre != null && genre.getId() == null && album.hasGenreFolder()) {
         genre.setId(nextId++);
       }
 

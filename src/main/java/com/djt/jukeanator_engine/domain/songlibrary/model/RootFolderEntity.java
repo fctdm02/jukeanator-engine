@@ -130,8 +130,9 @@ public class RootFolderEntity extends FolderEntity {
       Integer genreId = genre.getId();
       // A null id means this album has no resolvable genre at all (AlbumFolderEntity's "None"
       // fallback, e.g. song-library.use-genre=false, or a use-top-folder-for-genre=false layout
-      // with no spare folder for genre -- see docs/TopFoldersForGenreAndNonGenreMode.md): it never got an id
-      // assigned (that only happens during a live scan's own id-assignment pass), so it isn't a
+      // with no spare folder for genre -- see docs/TopFoldersForGenreAndNonGenreMode.md): that
+      // placeholder is never given an id, not even by SongScanner's id-assignment pass (which only
+      // ids real genre folders -- see AlbumFolderEntity.hasGenreFolder()), so it isn't a
       // real, addressable genre and must be skipped here -- genresMap is a TreeMap and rejects a
       // null key outright (NullPointerException), and there's nothing stable to look it up by
       // anyway.

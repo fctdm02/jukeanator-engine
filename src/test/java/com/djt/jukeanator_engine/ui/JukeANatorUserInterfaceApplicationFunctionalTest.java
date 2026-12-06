@@ -227,6 +227,10 @@ class JukeANatorUserInterfaceApplicationFunctionalTest extends AbstractServiceIn
         "AWT is already headless in this JVM (another test started it first); run this class on "
             + "its own, from the IDE or with ./mvnw test -Pgui-tests");
 
+    // Runs before this class's Spring context (and so its UI) starts: close anything an earlier
+    // GUI test class left open, so findFrame() can only ever find this class's own frame.
+    SwingTestSupport.disposeAllWindows();
+
     Files.createDirectories(TEST_DATA_DIR);
     originalAdminPassword =
         Files.exists(ADMIN_PASSWORD_FILE) ? Files.readString(ADMIN_PASSWORD_FILE) : null;
@@ -248,10 +252,7 @@ class JukeANatorUserInterfaceApplicationFunctionalTest extends AbstractServiceIn
 
   @AfterAll
   static void restoreTestDataDir() throws Exception {
-    Optional<JukeANatorFrame> frame = findFrame();
-    if (frame.isPresent()) {
-      runOnEdt(frame.get()::dispose);
-    }
+    SwingTestSupport.disposeAllWindows();
     if (originalAdminPassword != null) {
       Files.writeString(ADMIN_PASSWORD_FILE, originalAdminPassword, StandardCharsets.UTF_8);
     } else {

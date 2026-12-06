@@ -3,6 +3,7 @@ package com.djt.jukeanator_engine.domain.songlibrary.service.utils;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -326,6 +327,32 @@ public class SongScannerTest {
     List<AlbumFolderEntity> albums = result.getAllAlbums();
     assertEquals(1, albums.size());
     assertEquals("None", albums.get(0).getParentGenre().getName());
+    assertFalse(albums.get(0).hasGenreFolder(), "the album should have no real genre folder");
+
+    // The "None" placeholder must not get an id, so initialize() leaves it out of getGenres() --
+    // otherwise SongLibraryServiceImpl's no-genre-folder auto-disable of song-library.use-genre
+    // could never trigger after a real scan.
+    assertNull(albums.get(0).getParentGenre().getId(), "the None placeholder should have no id");
+    result.initialize();
+    assertTrue(result.getGenres().isEmpty(),
+        "a library with no genre folder should report no genres, got: " + result.getGenres());
+  }
+
+  @Test
+  public void scanFileSystemForSongsGivesRealGenreFoldersAnIdAndReportsThemAsGenres(
+      @TempDir Path root) throws IOException {
+
+    writeFile(root.resolve("Rock/Billy Idol/Vital Idol"), "Billy Idol-01-Rebel Yell.mp3");
+
+    SongScanner scanner = newScanner(false, true, false);
+    RootFolderEntity result = scanner.scanFileSystemForSongs(root.toString());
+
+    AlbumFolderEntity album = result.getAllAlbums().get(0);
+    assertTrue(album.hasGenreFolder(), "Rock should be a real genre folder");
+    assertNotNull(album.getParentGenre().getId(), "a real genre folder should get an id");
+    result.initialize();
+    assertEquals(1, result.getGenres().size());
+    assertEquals("Rock", result.getGenres().iterator().next().getName());
   }
 
   @Test

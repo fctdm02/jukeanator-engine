@@ -1117,9 +1117,20 @@ public class SongLibraryServiceImpl
       // song-library.use-top-folder-for-genre -- genre isn't usable here; auto-disable it so the
       // rest of the application (and its UI) stops pretending there's a genre concept. Persisted
       // the same way the Settings screen itself saves a change, so it sticks across restarts.
+      // Best-effort: the new library has already been stored above, so a failure here must not
+      // fail the scan (which would also skip the initialize() below and leave ownRoot stale).
+      // saveOrApplyInMemory() still applies the change for this run if application.yml can't be
+      // written (e.g. no external config file at all, as under @SpringBootTest).
       if (songScanner.isUseGenre() && scannedRoot.getGenres().isEmpty()
           && this.applicationSettingsManager != null) {
-        this.applicationSettingsManager.save(Map.of("song-library.use-genre", Boolean.FALSE));
+        try {
+          this.applicationSettingsManager
+              .saveOrApplyInMemory(Map.of("song-library.use-genre", Boolean.FALSE));
+        } catch (RuntimeException e) {
+          log.warn("Unable to auto-disable song-library.use-genre after a scan with no genre "
+              + "folder; turning it off in the scanner for this run only", e);
+          songScanner.setUseGenre(false);
+        }
       }
 
       // Re-derive ownRoot/ownLocation from persisted state, same discovery path as startup.

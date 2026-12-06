@@ -6,25 +6,38 @@ import static com.djt.jukeanator_engine.ui.SwingTestSupport.find;
 import static com.djt.jukeanator_engine.ui.SwingTestSupport.findWindow;
 import static com.djt.jukeanator_engine.ui.SwingTestSupport.onEdt;
 import static com.djt.jukeanator_engine.ui.SwingTestSupport.runOnEdt;
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assumptions.assumeFalse;
 
 import java.awt.Frame;
 import java.awt.GraphicsEnvironment;
+import java.io.IOException;
+import java.io.UncheckedIOException;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.Comparator;
 import java.util.Optional;
+import java.util.stream.Stream;
 import javax.swing.JDialog;
 import javax.swing.JFileChooser;
 import javax.swing.JTabbedPane;
+import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.core.env.Environment;
 import org.springframework.test.annotation.DirtiesContext;
 import org.springframework.test.context.ActiveProfiles;
+import org.springframework.test.context.DynamicPropertyRegistry;
+import org.springframework.test.context.DynamicPropertySource;
 import com.djt.jukeanator_engine.AbstractServiceIntegrationTest;
+import com.djt.jukeanator_engine.config.ExternalConfigUpdater;
 import com.djt.jukeanator_engine.domain.songlibrary.service.SongLibraryService;
 import com.djt.jukeanator_engine.ui.components.JukeANatorFrame;
 import com.djt.jukeanator_engine.ui.components.UiComponentNames;
@@ -71,14 +84,57 @@ class GenreVisibilityFunctionalTest extends AbstractServiceIntegrationTest {
   private static final String SCAN_DIALOG_TITLE = "Select Music Folder to Scan";
   private static final long SCAN_TIMEOUT_MS = 120_000;
 
+  /**
+   * Stands in for the kiosk's external config dir, which {@code JukeANatorBackendApplication.main()}
+   * normally points {@code spring.config.additional-location} at. {@code @SpringBootTest} never
+   * runs main(), so without this there would be no external {@code application.yml} for the
+   * auto-disable to persist to, and this test would only cover the in-memory fallback. A throwaway
+   * temp dir, so the real kiosk config is never touched.
+   */
+  private static final Path EXTERNAL_CONFIG_DIR = createExternalConfigDir();
+
   @Autowired
   private SongLibraryService songLibraryService;
 
+  @Autowired
+  private Environment environment;
+
+  private static Path createExternalConfigDir() {
+    try {
+      return Files.createTempDirectory("jukeanator-genre-visibility-config");
+    } catch (IOException e) {
+      throw new UncheckedIOException(e);
+    }
+  }
+
+  @DynamicPropertySource
+  static void externalConfigLocation(DynamicPropertyRegistry registry) {
+    // Same format main() uses, so ExternalConfigUpdater.resolveExternalConfigFile() resolves it.
+    registry.add("spring.config.additional-location",
+        () -> "file:" + EXTERNAL_CONFIG_DIR.toAbsolutePath() + "/");
+  }
+
   @BeforeAll
-  static void checkDisplayAvailable() {
+  static void checkDisplayAvailable() throws Exception {
     assumeFalse(GraphicsEnvironment.isHeadless(),
         "AWT is already headless in this JVM (another test started it first); run this class on "
             + "its own, from the IDE or with ./mvnw test -Pgui-tests");
+
+    // Runs before this class's Spring context (and so its UI) starts: close anything an earlier
+    // GUI test class left open, so findFrame() can only ever find this class's own frame.
+    SwingTestSupport.disposeAllWindows();
+  }
+
+  /**
+   * Closing the Spring context (@DirtiesContext) does not close the Swing UI: dispose it here,
+   * pass or fail, so the next GUI test class cannot pick up this class's frame by mistake.
+   */
+  @AfterAll
+  static void disposeUiAndExternalConfigDir() throws Exception {
+    SwingTestSupport.disposeAllWindows();
+    try (Stream<Path> paths = Files.walk(EXTERNAL_CONFIG_DIR)) {
+      paths.sorted(Comparator.reverseOrder()).forEach(path -> path.toFile().delete());
+    }
   }
 
   @Test
@@ -109,6 +165,17 @@ class GenreVisibilityFunctionalTest extends AbstractServiceIntegrationTest {
     // must have been auto-disabled, durably (songLibraryService.isUseGenre() reflects the saved
     // setting, not just the scanner's own in-memory field).
     await(() -> !songLibraryService.isUseGenre(), "song-library.use-genre to auto-disable");
+
+    // ...and persisted to the external application.yml, the same way the Settings screen saves a
+    // change, so it sticks across restarts.
+    Path externalConfigFile = ExternalConfigUpdater.resolveExternalConfigFile(environment);
+    assertNotNull(externalConfigFile, "the test's external config dir should be resolvable");
+    assertEquals(EXTERNAL_CONFIG_DIR.resolve("application.yml").toAbsolutePath(),
+        externalConfigFile.toAbsolutePath(), "the auto-disable should target the test's config dir");
+    String externalYaml = Files.readString(externalConfigFile, StandardCharsets.UTF_8);
+    assertTrue(externalYaml.matches("(?s).*\\buse-genre:\\s*false\\b.*"),
+        "song-library.use-genre: false should be persisted to the external application.yml, got:\n"
+            + externalYaml);
 
     // JukeANatorEventListener.initializeUi() calls frame.applyGenreVisibility() right alongside
     // the setGenres(...) refresh that follows the scan -- give that a moment to run on the EDT.

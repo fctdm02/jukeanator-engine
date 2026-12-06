@@ -269,7 +269,36 @@ public class SongLibraryServiceImplTest {
 
     service.scanFileSystemForSongs(new ScanRequest("/scan/path"));
 
-    verify(applicationSettingsManager).save(Map.of("song-library.use-genre", Boolean.FALSE));
+    verify(applicationSettingsManager)
+        .saveOrApplyInMemory(Map.of("song-library.use-genre", Boolean.FALSE));
+  }
+
+  @Test
+  void scanFileSystemForSongs_stillSucceeds_whenAutoDisablingUseGenreFails(@TempDir Path tempDir)
+      throws Exception {
+
+    SongLibraryRepository songLibraryRepository = mock(SongLibraryRepository.class);
+    LocationService locationService = mock(LocationService.class);
+    SongScanner songScanner = mock(SongScanner.class);
+    ApplicationEventPublisher eventPublisher = mock(ApplicationEventPublisher.class);
+    ApplicationSettingsManager applicationSettingsManager = mock(ApplicationSettingsManager.class);
+    LocationEntity ownLocation = new LocationEntity(1, "Test Location", null, null, "hash");
+
+    SongLibraryServiceImpl service = newScanService("filesystem", tempDir.toString(),
+        songLibraryRepository, locationService, songScanner, eventPublisher, ownLocation);
+    service.setApplicationSettingsManager(applicationSettingsManager);
+
+    RootFolderEntity scannedRoot = buildRootWithNoGenre("/scan/path", "Flat Album");
+    when(songScanner.scanFileSystemForSongs(anyString(), any())).thenReturn(scannedRoot);
+    when(songScanner.isUseGenre()).thenReturn(true);
+    when(applicationSettingsManager.saveOrApplyInMemory(any()))
+        .thenThrow(new IllegalArgumentException("simulated validation failure"));
+
+    // The new library was already stored when the auto-disable runs, so its failure must not fail
+    // the scan -- genre is still turned off in the scanner for this run.
+    service.scanFileSystemForSongs(new ScanRequest("/scan/path"));
+
+    verify(songScanner).setUseGenre(false);
   }
 
   @Test
@@ -293,7 +322,7 @@ public class SongLibraryServiceImplTest {
 
     service.scanFileSystemForSongs(new ScanRequest("/scan/path"));
 
-    verify(applicationSettingsManager, never()).save(any());
+    verify(applicationSettingsManager, never()).saveOrApplyInMemory(any());
   }
 
   @Test
@@ -317,7 +346,7 @@ public class SongLibraryServiceImplTest {
 
     service.scanFileSystemForSongs(new ScanRequest("/scan/path"));
 
-    verify(applicationSettingsManager, never()).save(any());
+    verify(applicationSettingsManager, never()).saveOrApplyInMemory(any());
   }
 
   @Test

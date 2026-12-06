@@ -144,12 +144,35 @@ method `scanFileSystemForSongs(ScanRequest, ScanProgressMonitor)`, right after
 ```java
 if (songScanner.isUseGenre() && scannedRoot.getGenres().isEmpty()
     && this.applicationSettingsManager != null) {
-  this.applicationSettingsManager.save(Map.of("song-library.use-genre", Boolean.FALSE));
+  try {
+    this.applicationSettingsManager
+        .saveOrApplyInMemory(Map.of("song-library.use-genre", Boolean.FALSE));
+  } catch (RuntimeException e) {
+    log.warn("Unable to auto-disable song-library.use-genre ...", e);
+    songScanner.setUseGenre(false);
+  }
 }
 ```
 
-This calls the exact same persistence path the Settings screen itself uses to save a change
-(`ApplicationSettingsManager.save(Map<String,Object>)`): it writes the change to the external
+**This is best-effort and must never fail the scan.** By the time it runs, the new library has
+already been stored (`storeAggregateRoot`), so throwing here would report a failed scan for a
+library that was in fact replaced, and would also skip the `initialize()` that follows, leaving
+`ownRoot` stale. The first version called plain `save(...)`, which throws when the external
+`application.yml` can't be written. That always happens under `@SpringBootTest`, because only
+`JukeANatorBackendApplication.main()` sets `spring.config.additional-location`, so there is no
+external config file at all. It made `GenreVisibilityFunctionalTest` time out waiting for the
+auto-disable (see "First real GUI test run" below), and the same failure could happen in
+production if the yml file were locked or read-only.
+
+`ApplicationSettingsManager.saveOrApplyInMemory(Map<String,Object>)` was added for this. It is
+identical to `save(...)` (same validation, same persistence, same properties-bean update, same
+`ApplicationSettingsChangedEvent`), except that a failure to write the external `application.yml`
+is logged as a warning and the change is still applied in memory for the current run. The
+`catch` above only covers anything else going wrong (e.g. a validation error); it still turns
+genre off in the scanner so the rest of this run behaves consistently.
+
+Apart from that fallback, this uses the exact same persistence path the Settings screen itself
+uses to save a change (`ApplicationSettingsManager.save(Map<String,Object>)`): it writes the change to the external
 `application.yml`, updates the live `SongLibraryProperties` bean, and publishes
 `ApplicationSettingsChangedEvent`, which `SongLibraryServiceImpl`'s own existing settings-changed
 listener (`handleApplicationSettingsChangedEvent`, already present before this change) already
@@ -407,6 +430,54 @@ most likely culprits are a race between the scan finishing and `applyGenreVisibi
 on the EDT (the `await(...)` calls should absorb this, but increase `SCAN_TIMEOUT_MS` or add a
 small `flushEdt()` if not), or a path/working-directory assumption in `SCAN_PATH` not matching how
 your checkout resolves relative paths.
+
+### First real GUI test run (2026-12-06)
+
+The first run on a real Windows desktop (`-Pgui-tests` / Eclipse) produced two failures, neither
+of which was one of the culprits guessed above:
+
+- `GenreVisibilityFunctionalTest`: "Timed out after 15000 ms waiting for: song-library.use-genre
+  to auto-disable". Cause: the auto-disable called `ApplicationSettingsManager.save(...)`, which
+  threw because there is no external `application.yml` under `@SpringBootTest`, so `use-genre` was
+  never changed and the scan itself failed after the library had already been stored. Fixed by
+  making the auto-disable best-effort via `saveOrApplyInMemory(...)` (see Part 2a above). The test
+  now also points `spring.config.additional-location` (via `@DynamicPropertySource`) at a
+  throwaway temp dir, so it exercises the real persistence path and asserts that
+  `use-genre: false` was written to that dir's `application.yml`. The kiosk's real config dir is
+  never touched.
+- `JukeANatorUserInterfaceApplicationFunctionalTest.step01_...`: "the license agreement should be
+  accepted". This was a knock-on effect of the first failure. Closing a test's Spring context
+  (`@DirtiesContext`) does not close its Swing UI, and `GenreVisibilityFunctionalTest` (which runs
+  first, alphabetically) never disposed its frame. The next class's `findFrame()` returned that
+  stale frame, so it clicked Accept on a UI wired to the previous, already-closed context's
+  `LicenseService`, while asserting against the new context's one. Fixed by adding
+  `SwingTestSupport.disposeAllWindows()` and calling it from both GUI test classes' `@BeforeAll`
+  (before their own context and UI start) and `@AfterAll` (pass or fail).
+
+`SongLibraryServiceImplTest` also gained
+`scanFileSystemForSongs_stillSucceeds_whenAutoDisablingUseGenreFails`, and its three existing
+auto-disable tests now verify `saveOrApplyInMemory(...)` instead of `save(...)`.
+
+**Second run: the same timeout, with a different cause.** Even with the save made best-effort, the
+auto-disable never fired after a real scan, because `scannedRoot.getGenres()` was never empty.
+`SongScanner`'s id-assignment pass gave an id to whatever `album.getParentGenre()` returned,
+including the detached "None" placeholder (a new one per album). `RootFolderEntity.initialize()`
+then put each of those into `genresMap`, so a library with no genre folder at all still reported
+one "None" genre per album. The earlier assumption, that the placeholder "never got an id", was
+only true for a library reloaded from its repository (`parentGenre` is `transient`), not for a
+freshly scanned tree. The unit tests missed it because `SongLibraryServiceImplTest` builds its
+no-genre root by hand rather than through `SongScanner`.
+
+Fixed in `SongScanner`: only a real genre folder gets an id, using the new
+`AlbumFolderEntity.hasGenreFolder()` (true when an actual `GenreFolderEntity` sits between the
+album and the root). A freshly scanned tree now matches a reloaded one: the placeholder stays
+id-less and is left out of `getGenres()`. `SongScannerTest`'s flat-layout test now asserts this
+through a real scan, and a new test,
+`scanFileSystemForSongsGivesRealGenreFoldersAnIdAndReportsThemAsGenres`, guards the normal case.
+One side effect: in a freshly scanned library with no genre folder (including any library scanned
+with `use-genre=false`), `AlbumDto`/`SongDto` now carry a `null` genre id instead of a per-album
+"None" id. That is what such a library already looked like after a restart, so code that reads
+those DTOs already handles it.
 
 ## Verification performed
 

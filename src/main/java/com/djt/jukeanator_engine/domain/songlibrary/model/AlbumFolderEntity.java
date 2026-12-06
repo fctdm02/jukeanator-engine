@@ -124,6 +124,24 @@ public class AlbumFolderEntity extends FolderEntity implements LibraryItem {
     return parentGenre;
   }
 
+  /**
+   * Whether this album sits under a real {@link GenreFolderEntity} in the folder tree, as opposed
+   * to {@link #getParentGenre()}'s detached "None" placeholder (which is never a child of any
+   * folder, and so is not a real, addressable genre -- see
+   * {@code docs/TopFoldersForGenreAndNonGenreMode.md}).
+   */
+  public boolean hasGenreFolder() {
+
+    FolderEntity parentFolder = this.getParentFolder();
+    while (parentFolder != null && parentFolder instanceof RootFolderEntity == false) {
+      if (parentFolder instanceof GenreFolderEntity) {
+        return true;
+      }
+      parentFolder = parentFolder.getParentFolder();
+    }
+    return false;
+  }
+
   public boolean hasValidCoverArt() {
     return this.coverArt.isValid();
   }

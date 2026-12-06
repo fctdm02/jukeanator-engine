@@ -247,6 +247,24 @@ public class ApplicationSettingsManager {
    * @throws IllegalStateException with an operator-readable message if the file cannot be written
    */
   public SettingsSaveResult save(Map<String, Object> changed) {
+    return save(changed, false);
+  }
+
+  /**
+   * Same as {@link #save(Map)}, except that a failure to write the external {@code application.yml}
+   * (including there being no external config file at all, as under {@code @SpringBootTest}) is
+   * logged and tolerated rather than thrown: the change is still applied in memory and published,
+   * so it takes effect for this run only. For changes the application makes on its own (e.g. the
+   * library scan auto-disabling {@code song-library.use-genre}), where failing the caller's whole
+   * operation over an optional, persisted side effect would be worse than not persisting it.
+   *
+   * @throws IllegalArgumentException with an operator-readable message if a value is invalid
+   */
+  public SettingsSaveResult saveOrApplyInMemory(Map<String, Object> changed) {
+    return save(changed, true);
+  }
+
+  private SettingsSaveResult save(Map<String, Object> changed, boolean tolerateWriteFailure) {
 
     Map<String, Object> current = currentValues();
     Map<String, Object> diff = new LinkedHashMap<>();
@@ -270,21 +288,35 @@ public class ApplicationSettingsManager {
     try {
       ExternalConfigUpdater.persistValues(configFile, diff);
     } catch (IOException e) {
+      if (tolerateWriteFailure) {
+        log.warn("Unable to save settings {} to {} ({}); applying them for this run only",
+            diff.keySet(), configFile != null ? configFile : "the external application.yml",
+            e.getMessage());
+        return applyInMemory(diff, false);
+      }
       log.error("Unable to save settings {} to {}", diff.keySet(), configFile, e);
       throw new IllegalStateException("The settings could not be saved to "
           + (configFile != null ? configFile : "the external application.yml") + ": "
           + e.getMessage(), e);
     }
 
-    diff.forEach((path, value) -> bindings.get(path).setter().accept(value));
-    log.info("Settings saved from the Settings screen: {}", diff.keySet());
+    log.info("Settings saved to {}: {}", configFile, diff.keySet());
+    return applyInMemory(diff, true);
+  }
 
-    String applyWarning = null;
+  /** Updates the properties beans and publishes the change; {@code diff} is already validated. */
+  private SettingsSaveResult applyInMemory(Map<String, Object> diff, boolean persisted) {
+
+    diff.forEach((path, value) -> bindings.get(path).setter().accept(value));
+
+    String applyWarning = persisted ? null
+        : "The settings were applied, but could not be saved, so they will be lost on restart.";
     try {
       eventPublisher.publishEvent(new ApplicationSettingsChangedEvent(diff));
     } catch (RuntimeException e) {
       log.error("Applying the saved settings {} at runtime failed", diff.keySet(), e);
-      applyWarning = "The settings were saved, but some could not be applied right away ("
+      applyWarning = "The settings were " + (persisted ? "saved" : "changed")
+          + ", but some could not be applied right away ("
           + e.getMessage() + "). Restart JukeANator to use them.";
     }
 

@@ -217,6 +217,23 @@ public final class SwingTestSupport {
     return Optional.empty();
   }
 
+  /**
+   * Disposes every top-level window still open in this JVM (the JukeANator frame, any dialog it
+   * left open, ...). Call from each GUI test class's {@code @AfterAll}: closing a test's Spring
+   * context does not close its Swing UI, so a frame left behind by one class (e.g. after a failed
+   * assertion) would otherwise be found by the next class's frame lookup, which would then drive
+   * a UI wired to the previous, already-closed context.
+   */
+  public static void disposeAllWindows() throws Exception {
+    runOnEdt(() -> {
+      for (Window window : Window.getWindows()) {
+        if (window.isDisplayable()) {
+          window.dispose();
+        }
+      }
+    });
+  }
+
   // ── Interacting ─────────────────────────────────────────────────────────────
 
   /** Presses the button on the EDT, as a tap would (a disabled button ignores it). */
