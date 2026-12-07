@@ -12,34 +12,66 @@ Done so far:
 
 Still open:
 
-1: Money as minor units. Use a priceMinor (long) field for credit pack prices instead of
+1: WON'T DO - Money as minor units. Use a priceMinor (long) field for credit pack prices instead of
    BigDecimal/double; format on the client.
 
-2: DONE Idempotency on credit purchases. Accept an Idempotency-Key header on the Add Funds/purchase
+2: DONE - Idempotency on credit purchases. Accept an Idempotency-Key header on the Add Funds/purchase
    endpoint so mobile retries are de-duplicated without double-charging (see
    docs/AddFundsIdempotency.md).
 
-3: Pagination. Wrap Spring's Page<T> in a lean PageResponse<T> record for paged endpoints
-   (for example the artist list) so Spring's PageImpl JSON shape is not exposed.
+3: WON'T DO - Pagination. Wrap Spring's Page<T> in a lean PageResponse<T> record for paged
+   endpoints (for example the artist list) so Spring's PageImpl JSON shape is not exposed.
+   Not applicable: Page<T>/Pageable is not used anywhere in this codebase. The artist-list
+   endpoint returns a plain unpaginated List<ArtistDto>, and the endpoints that are actually
+   paginated already return a hand-rolled lean DTO (SearchResultDto) with manual int-based
+   paging -- exactly the shape this item asks for, already in place under a different name.
 
-4: Cover art URLs. Return either a CDN URL or null, letting the client render a gradient
-   placeholder when there is no art.
+4: WON'T DO - Cover art URLs. Return either a CDN URL or null, letting the client render a
+   gradient placeholder when there is no art.
+   Not worth it: the client already has working onerror-based fallback (an emoji placeholder,
+   not a gradient, but functionally equivalent) regardless of what the server sends, so nothing
+   is actually broken today -- at most a wasted request per missing cover. There is also no CDN
+   anywhere in this app and none planned; that half of the item is aspirational.
 
-5: Genre slugs. Send a stable slug (ROCK, NEW_RELEASES) plus a display label and two hex colors
-   per genre tile, so the mobile theme is data-driven instead of a hard-coded palette.
+5: WON'T DO - Genre slugs. Send a stable slug (ROCK, NEW_RELEASES) plus a display label and two
+   hex colors per genre tile, so the mobile theme is data-driven instead of a hard-coded palette.
+   Premise doesn't hold: there is no hard-coded genre palette in app.js to replace -- genre is
+   not rendered anywhere in the web/mobile UI today. Genre names are also fully open-ended
+   admin-controlled folder text with no fixed set behind them, so a stable slug enum isn't
+   derivable from current data without new curated admin tooling. Premature ahead of any actual
+   genre-browsing screen.
 
-6: Live updates. Push queue and now-playing changes to all connected devices over STOMP
+6: DONE - Live updates. Push queue and now-playing changes to all connected devices over STOMP
    (@MessageMapping controllers); REST endpoints publish to the topic after every mutation.
+   WebSocketConfig/LocationTopics carry queue, now-playing and playback-status over STOMP;
+   SongQueueServiceImpl and the playback lifecycle publish domain events that
+   WebSocketEventBroadcaster pushes to those topics after every mutation, and app.js already
+   subscribes to all of them. Covered by WebUiMasterPatronLifecycleTest and
+   WebUiMasterConnectedSlaveLifecycleTest.
 
-7: Auth. Patrons are anonymous but persistent (a device-bound JWT). Staff get a STAFF role that
+7: WON'T DO - Auth. Patrons are anonymous but persistent (a device-bound JWT). Staff get a STAFF role that
    unlocks queue skip and future admin endpoints. Resolve the venue/location on the server so one
    location's queue cannot leak into another.
+   The third sub-item (venue resolution) is already adequate as-is, not a gap: every
+   patron-facing queue mutation already calls the geo-fence check (SongQueueController's
+   requireAtLocation -- addSong, addMultipleSongs, and the shared changeQueue helper behind
+   moveSongUp/moveSongDown/removeSongDown). The admin-only queue endpoints (addAlbum, flushQueue,
+   randomizeQueue, saveQueueAsPlaylist, loadPlaylistIntoQueue) deliberately skip it -- do not wire
+   it in "for consistency": a future mobile/web admin tab is meant to manage a location remotely,
+   not just on-site, so admin actions must stay exempt from any physical-presence check. The
+   anonymous-JWT and STAFF-role sub-items above remain open.
 
-8: OpenAPI spec. Publish one so the mobile app can consume generated TypeScript clients.
+8: WON'T DO - OpenAPI spec. Publish one so the mobile app can consume generated TypeScript clients.
+   Not worth it: this isn't a general-purpose API with external/third-party consumers, just one
+   first-party web/mobile client maintained alongside the server -- an OpenAPI spec and generated
+   TypeScript client would be ceremony with no one to benefit from it.
 
-9: Ensure song/album submissions are still done asynchronously
+9: DONE - Ensure song/album submissions are still done asynchronously
+   (commit dcd7785: SongQueueServiceImpl.addMultipleSongsToQueue() now persists the queue once
+   per batch instead of once per song, so a large playlist/album add no longer blocks every
+   other synchronized queue operation for O(n^2) time while it runs).
 
-10: DONE Handle case when useGenre=true and useTopFolderForGenre=false: genre is now the folder one
+10: DONE - Handle case when useGenre=true and useTopFolderForGenre=false: genre is now the folder one
     level above the artist's folder instead of the top-level folder (see
     docs/TopFoldersForGenreAndNonGenreMode.md). Also added "No Genre Mode": if a scan finds no genre folder
     anywhere, useGenre is auto-disabled, and when useGenre=false genre is hidden entirely (no
@@ -55,21 +87,26 @@ Still open:
 14: Add user activity for mobile/web actions, as well as main UI, that is granular enough to 
 to be able to create automated UI tests
 
-15: DONE Equalizer and/or DSP plugins for VLC media player (for Linux)
+15: DONE - Equalizer and/or DSP plugins for VLC media player (for Linux)
 
 
 OPEN ITEMS TRACKED IN OTHER DOCS
 ================================
 - refactorings_todos.md: view interface and presenter layer (items 2 and 8), cover art cache and
   async image loading (items 3 and 4), credit math out of the view (item 7).
+  
 - WebPaymentsWithBraintree.md, "Follow-ups and open items": refund/dispute webhook, production
   go-live (PayPal, Venmo, Google Pay, Apple Pay), Add Funds restricted to master mode.
+  
 - EmailService.md, "Operational notes": purge abandoned PENDING accounts; remove the legacy
   receipt: block from C:\kiosk\config\application.yml.
+  
 - multi-tenant-mode.md and jpa-song-library-refactor-plan.md: run the JPA store and the
   MySql*ApplicationTests against a real database.
+  
 - master-slave-local-trial.md, "Before a real pairing": HTTPS for the master URL, Braintree
   production credentials, master database backups, late mobile spend after a finalized period.
+  
 - license/legacy-licensing-design.md, "Open items": unlicensed bill pulses, early renewals, order
   page pricing, legacy DB password rotation, hosting confirmation, engine self-update.
 
