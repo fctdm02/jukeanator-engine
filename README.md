@@ -389,7 +389,7 @@ The complete path from the current state to both apps being available in the sto
   - (done 2026-12-07) Under Settings, Integrations, Developer Portal, the API key is uploaded with its Key ID and Issuer ID, named `JukeANator App Store Connect` (the name `codemagic.yaml` expects).
   - (done 2026-12-07) Under Code signing identities, an Apple Distribution certificate is generated (`jukeanator_apple_distribution.p12` in `C:\Users\jukeanator\keystores\`, password kept outside git; expires 2027-12-07). The App Store provisioning profile `JukeANator App Store` for `com.jukeanator.app` was created at developer.apple.com and fetched into Codemagic.
   - (done 2026-12-07) `APP_STORE_APPLE_ID` in `codemagic.yaml` is set to the app's numeric Apple ID, 6844036861. Push it with the other changes.
-  - Start a build of the "iOS TestFlight" workflow on `main`. When App Store Connect has processed it, add internal testers in TestFlight.
+  - (done 2026-12-07) Start a build of the "iOS TestFlight" workflow on `main`. The first signed build (commit 5149fc1) finished in 2 min 40 s and uploaded to App Store Connect. When App Store Connect has processed it, add internal testers in TestFlight.
 - Testing: Windows has no iPhone simulator, so test each build on a real iPhone with the TestFlight app. Most of the UI can be checked first in a desktop browser.
 - A Mac is optional. One running a current macOS with Xcode can still build and run the app directly (`npm install`, then `npm run ios` from `mobile`, then Run in Xcode), and is the only way to use the iPhone simulator or inspect the app's page with Safari. Part 3 of the Apple checklist covers setting one up.
 
