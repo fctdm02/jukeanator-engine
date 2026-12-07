@@ -13,6 +13,7 @@ import com.djt.jukeanator_engine.domain.common.security.UserRole;
 import com.djt.jukeanator_engine.domain.songqueue.dto.SongIdentifier;
 import com.djt.jukeanator_engine.domain.user.dto.UserDto;
 import com.djt.jukeanator_engine.domain.user.model.PlaylistEntity;
+import com.djt.jukeanator_engine.domain.user.model.RefreshToken;
 import com.djt.jukeanator_engine.domain.user.model.UserAddFundsTransactionEntity;
 import com.djt.jukeanator_engine.domain.user.model.UserEntity;
 import com.djt.jukeanator_engine.domain.user.model.UserLocationAccountEntity;
@@ -32,6 +33,27 @@ class UserMapperVerificationTest {
 
     assertEquals(UserStatus.ACTIVE, user.getStatus());
     assertFalse(user.isPending());
+  }
+
+  @Test
+  void refreshTokensRoundTrip_andALegacyUserFileHasNone() {
+
+    UserEntity user = new UserEntity(1, "Jane", "Doe", "jane@example.com", "hash",
+        UserRole.ROLE_USER);
+    Instant now = Instant.parse("2026-12-07T12:00:00Z");
+    user.addRefreshToken(new RefreshToken("hash-1", "APP", now, now, now.plusSeconds(3600)), now);
+
+    UserEntity restored = UserMapper.toEntity(UserMapper.toDto(user));
+
+    assertEquals(1, restored.getRefreshTokens().size());
+    RefreshToken token = restored.findRefreshToken("hash-1");
+    assertNotNull(token);
+    assertEquals(RefreshToken.CLIENT_TYPE_APP, token.getClientType());
+    assertEquals(now.plusSeconds(3600), token.getExpiresAt());
+
+    UserDto legacy = new UserDto(1, "Jane", "Doe", "jane@example.com", "hash", List.of(),
+        List.of(), "ROLE_USER", null, null, null);
+    assertTrue(UserMapper.toEntity(legacy).getRefreshTokens().isEmpty());
   }
 
   @Test

@@ -53,6 +53,14 @@ Both run `sync-web`, then `cap sync` (copies `www` into the native projects and 
 
 Without a Mac, run `npm.cmd run sync` instead. It updates both `mobile/android` and `mobile/ios` without opening an IDE. Commit the result and push it, then start an iOS build in Codemagic.
 
+When a plugin has been added or upgraded (any change to `mobile/package.json`, including one pulled from git), first run `npm.cmd install` in the `mobile` folder, then sync. Every npm command here runs in `mobile`; in the repository root, `npm install` fails with "Could not read package.json" (ENOENT). Commit the updated `mobile/package-lock.json` with the plugin change, because Codemagic's iOS build runs `npm ci`, which installs exactly what the lock file lists. Use `npm run sync` (or `npm run android`), not `cap sync` alone, which skips copying the web UI.
+
+```
+cd C:\dev-wks\projects\jukeanator-engine\mobile
+npm.cmd install
+npm.cmd run sync
+```
+
 `cap sync` warns "does not have a Package.swift" for any plugin that does not support Swift Package Manager. Such a plugin is left out of the iOS build without any other error, so treat that warning as a failure: upgrade the plugin or replace it.
 
 To point a build at a different master (for example a test server), set `JUKEANATOR_API_BASE_URL` for that run. In PowerShell:
@@ -60,6 +68,41 @@ To point a build at a different master (for example a test server), set `JUKEANA
 ```
 $env:JUKEANATOR_API_BASE_URL = 'https://test.example.com'; npm run sync
 ```
+
+## Run on an Android phone over USB
+
+Use this to test a change on a real phone (the owner's Samsung Galaxy S24+) before uploading a build to Google Play. A real phone is better than the emulator on this PC, which has 8 GB of RAM.
+
+### Before you start
+
+- The app talks to the server in `JUKEANATOR_API_BASE_URL` (production, `https://www.jukeanator.com`, by default), never to the server running on this PC: the Android WebView blocks plain `http://` servers such as `http://localhost:8080`. So any server-side part of the change must be deployed to production first, or the app runs the new UI against the old server.
+- USB debugging must be on (once per phone): Settings, About phone, tap **Build number** seven times; then Settings, System (or directly), Developer options, turn on **USB debugging**.
+- Uninstall any copy of JukeANator installed from Google Play. It is signed with a different key, so Android Studio cannot install its build over it. (The reverse also applies: uninstall the Android Studio copy before installing a Play test release.)
+- Connect the phone by USB and tap **Allow** on the phone's prompt the first time.
+
+### Build and run
+
+In PowerShell, from the `mobile` folder. Run `npm.cmd install` only when `mobile/package.json` changed (a plugin added or upgraded, or such a change pulled from git):
+
+```
+cd C:\dev-wks\projects\jukeanator-engine\mobile
+npm.cmd install
+npm.cmd run android
+```
+
+`npm.cmd run android` copies the current web UI into the app, runs `cap sync`, and opens Android Studio. Then, in Android Studio:
+
+1. File, **Sync Project with Gradle Files** (the elephant icon at the top right), and wait for it to finish in the bottom status bar. A Gradle sync is needed after every sync from the command line; without it, Android Studio may build the old web files or plugins.
+2. Select the phone in the device list at the top.
+3. Click the green **Run** button. The app installs and opens on the phone.
+
+If Android Studio is already open, `npm.cmd run sync` instead of `npm.cmd run android` does the same copy without opening another window; then continue with step 1.
+
+### After testing
+
+- To see the app's console and network requests, open `chrome://inspect` in Chrome on the PC while the phone is connected, and click **inspect** under the JukeANator WebView. Its Console can also change `localStorage`, for example to test persistent sign-in with an expired JWT (see [PersistentSignIn.md](PersistentSignIn.md)).
+- Before uploading to Google Play, increase `versionCode` in `mobile/android/app/build.gradle` and build the signed bundle (Google checklist, Part 2, "Build").
+- The sync also updated `mobile/ios`; commit those changes with the Android ones, so the next iPhone build has the same web UI.
 
 ## Testing notes
 
@@ -93,7 +136,7 @@ These were set by hand in `mobile/ios/App/App/Info.plist`, which `cap sync` does
 
 Add a usage text for every new permission a feature needs, in the same plain style, before the build that uses it: `NSCameraUsageDescription` for QR code scanning, and a mention of nearby venues in the location text once the location picker is sorted by distance. Do not add a text for a feature that is not in the build; App Review can question it.
 
-The version shown to users (`MARKETING_VERSION`, now 1.0) is in `mobile/ios/App/App.xcodeproj/project.pbxproj`, in two places (Debug and Release). Change both before a release with a new version number. The build number is set automatically by Codemagic.
+The version shown to users (`MARKETING_VERSION`, now 1.0.1, matching Android's `versionName`) is in `mobile/ios/App/App.xcodeproj/project.pbxproj`, in two places (Debug and Release). Change both before a release with a new version number. The build number is set automatically by Codemagic.
 
 ## iOS builds with Codemagic
 
@@ -134,7 +177,7 @@ Testing without a Mac: Windows has no iOS Simulator, so iOS testing is done on a
 
 ## Still to do
 
-- Before the next Android upload (`versionCode` 2), retest voice search on Android with plugin 8.0.0: `npm.cmd run sync`, then Sync Project with Gradle Files in Android Studio, then run it on the phone. Deferred while the iPhone app is the priority; the internal testing release already out uses 7.0.1 and is not affected.
+- Before the next Android upload (`versionCode` 3), retest voice search on Android with plugin 8.0.0: `npm.cmd run sync`, then Sync Project with Gradle Files in Android Studio, then run it on the phone. Deferred while the iPhone app is the priority; the internal testing release already out uses 7.0.1 and is not affected.
 - iPhone testing of TestFlight build 1 (the setup and first install are done, 2026-12-07): voice search, the microphone, speech and location permission prompts, the geo-fence, Add Funds payment methods in the WebView, and safe areas around the notch.
 - Native plugins: a barcode scanner for jukebox QR codes, and push notifications. The geo-fence already works in the Android app through the WebView's location access (`AndroidManifest.xml` declares the location permissions); on iOS it uses the `Info.plist` location text and has not been tested on an iPhone yet.
 - Store submission: see [apple-appstore-submission-checklist.md](apple-appstore-submission-checklist.md) and [google-appstore-submission-checklist.md](google-appstore-submission-checklist.md).

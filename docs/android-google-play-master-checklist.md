@@ -63,6 +63,7 @@ npx.cmd cap add android
 - [ ] (done) On the phone: Settings, About phone, tap **Build number** seven times; then Settings, System (or directly), Developer options, turn on **USB debugging**. Connect by USB and tap Allow on the phone.
 - [ ] (done) In Android Studio, select the phone in the device list and click the green **Run** button. A real phone is better than the emulator on a PC with 8 GB of RAM.
 - [ ] (done) The server the app talks to must already have the CORS change deployed; otherwise the app opens but shows no data.
+- [ ] After a plugin is added or upgraded (any change to `mobile/package.json`, including one pulled from git): `npm.cmd install` in `mobile`, before the sync below. It must run in `mobile`; in the repository root it fails with "Could not read package.json" (ENOENT).
 - [ ] After every web UI or plugin change: `npm.cmd run android` (or `npm.cmd run sync`), then **Sync Project with Gradle Files** in Android Studio, then Run. A Gradle sync alone does not pick up new web files or plugins.
 
 ## Phase 5: Google Play developer account
@@ -110,7 +111,7 @@ Internal testing has no Google review and reaches up to 100 testers within minut
 ## Phase 9: Testing on a real Android phone
 
 - [ ] (not yet) Sign up, verify email, sign in and out, change password, delete the account.
-- [ ] (done for release 1) Native plugins (JukeANator: voice search). Retest after any plugin upgrade before the next upload (JukeANator: speech recognition 8.0.0 is untested on Android; retest before versionCode 2).
+- [ ] (done for release 1) Native plugins (JukeANator: voice search). Retest after any plugin upgrade before the next upload (JukeANator: speech recognition 8.0.0 is untested on Android; retest before versionCode 3).
 - [ ] (not yet) Every permission prompt, allowing and refusing; location features (JukeANator: the geo-fence at and away from a venue).
 - [ ] (not yet) Each payment method that will be offered, inside the app's WebView (card entry first). Hide methods that do not work.
 - [ ] (not yet) A small and a large phone, the oldest supported Android version (`minSdkVersion`) if a device is available, the system back button, poor network.
@@ -146,7 +147,7 @@ All under Play Console, the app, Policy, **App content**. Details and JukeANator
 
 ## Every later release
 
-- [ ] Change the web UI or plugins, then `npm.cmd run sync` in `mobile` and Sync Project with Gradle Files.
+- [ ] Change the web UI or plugins. If `mobile/package.json` changed, run `npm.cmd install` in `mobile` first. Then `npm.cmd run sync` in `mobile` and Sync Project with Gradle Files.
 - [ ] Increase `versionCode` (and `versionName` as wanted) in `mobile/android/app/build.gradle`.
 - [ ] Test on the phone from Android Studio, especially after a plugin upgrade.
 - [ ] Build the signed bundle (Phase 7) and upload it to Internal testing; test the Play install; then promote.
@@ -167,4 +168,5 @@ All under Play Console, the app, Policy, **App content**. Details and JukeANator
 - A comma in a keystore certificate field makes keystore creation fail.
 - Uninstall the Android Studio (debug) copy before installing the Play test release on the same phone.
 - `npm run sync` alone is not enough for Android Studio; run Sync Project with Gradle Files too.
+- A new or upgraded plugin in `mobile/package.json` needs `npm.cmd install` in `mobile` before the sync, and every npm command here runs in `mobile`, not the repository root. Use `npm.cmd run sync`, not `cap sync` alone, which skips copying the web UI.
 - An organization developer account avoids the 12 testers for 14 days rule.

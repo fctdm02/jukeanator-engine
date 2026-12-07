@@ -326,6 +326,14 @@ After any change to the web UI under `src/main/resources/static/app`, run `npm r
 $env:JUKEANATOR_API_BASE_URL = 'https://test.example.com'; npm run sync
 ```
 
+When a plugin has been added or upgraded (any change to `mobile/package.json`, including one pulled from git), first run `npm.cmd install` in the `mobile` folder, then sync. Every npm command here runs in `mobile`; in the repository root, `npm install` fails with "Could not read package.json" (ENOENT). Commit the updated `mobile/package-lock.json` with the plugin change, because Codemagic's iOS build runs `npm ci`, which installs exactly what the lock file lists. Use `npm run sync` (or `npm run android`), not `cap sync` alone, which skips copying the web UI.
+
+```
+cd C:\dev-wks\projects\jukeanator-engine\mobile
+npm.cmd install
+npm.cmd run sync
+```
+
 `npm run android` and `npm run sync` also update the iOS project in `mobile/ios`. To publish a web UI change to the iPhone app, commit and push `mobile/ios` after the sync, then start an iOS build in Codemagic (step 7). If the sync prints "does not have a Package.swift" for a plugin, that plugin is left out of the iOS build; upgrade or replace it.
 
 ## End-to-End Steps
@@ -352,7 +360,7 @@ The complete path from the current state to both apps being available in the sto
 
 - App icon and splash screen (done for Android and iOS): the icon is the "J" from the JukeANator wordmark and the splash screen is the whole wordmark, both on black. See "App icon and splash screen" in [docs/MobileApp.md](docs/MobileApp.md). The iOS images were generated on Windows with `npm run assets -- --ios`.
 - iOS permission texts (done): the location, microphone and speech-recognition prompts and the export-compliance flag are in `mobile/ios/App/App/Info.plist`. See "iOS project settings" in [docs/MobileApp.md](docs/MobileApp.md).
-- Voice search plugin (done): upgraded to `@capacitor-community/speech-recognition` 8.0.0, because 7.x was left out of the iOS build. The Android release already in Google Play internal testing (1.0, `versionCode` 1) was built with 7.0.1 and is not affected. Retest voice search on the Android phone before the next Android upload (`versionCode` 2), the first Android build with 8.0.0. This is deferred while the iPhone app is the priority.
+- Voice search plugin (done): upgraded to `@capacitor-community/speech-recognition` 8.0.0, because 7.x was left out of the iOS build. The Android release already in Google Play internal testing (1.0, `versionCode` 1) was built with 7.0.1 and is not affected. Retest voice search on the Android phone before the next Android upload (`versionCode` 3), the first Android build with 8.0.0. This is deferred while the iPhone app is the priority.
 - Payments: test Add Funds inside the app. Card entry (Braintree Hosted Fields) should work as-is; PayPal, Venmo and Google Pay may need native Capacitor plugins, because they switch to other apps or open pop-up windows. Production Braintree keys must be set on the server first.
 - Native features, which make the app more useful and help pass Apple's review (Apple rejects apps that are only a website in a wrapper): the Capacitor Geolocation plugin for the geo-fence, a barcode scanner for jukebox QR codes, and push notifications (for example "your song is up next").
 - Optional: open email verification links in the app instead of the phone's browser (Android App Links and iOS Universal Links).

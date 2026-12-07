@@ -175,6 +175,17 @@ public class AppProperties {
     public void setExpirationMs(long expirationMs) {
       this.expirationMs = expirationMs;
     }
+
+    // How long a persistent sign-in (mobile app, or 'Keep me signed in') survives without use.
+    private java.time.Duration refreshTokenTtl = java.time.Duration.ofDays(365);
+
+    public java.time.Duration getRefreshTokenTtl() {
+      return refreshTokenTtl;
+    }
+
+    public void setRefreshTokenTtl(java.time.Duration refreshTokenTtl) {
+      this.refreshTokenTtl = refreshTokenTtl;
+    }
   }
 
   public static class Logging {

@@ -3,6 +3,8 @@ package com.djt.jukeanator_engine.domain.user.model;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Collection;
+import java.util.Comparator;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Objects;
 import java.util.Set;
@@ -84,6 +86,15 @@ public class UserEntity extends AbstractPersistentEntity {
 
   @Column(name = "verification_token_expires_at")
   private Instant verificationTokenExpiresAt;
+
+  // One per signed-in device (persistent sign-in). A Set, not a List: locationAccounts is already
+  // an EAGER bag, and Hibernate cannot fetch two bags at once.
+  @ElementCollection(fetch = FetchType.EAGER)
+  @CollectionTable(name = "user_refresh_token", joinColumns = @JoinColumn(name = "user_id"))
+  private Set<RefreshToken> refreshTokens = new HashSet<>();
+
+  /** At most this many signed-in devices per user; the least recently used is signed out. */
+  public static final int MAX_REFRESH_TOKENS = 10;
 
   protected UserEntity() {} // for JPA
 
@@ -226,6 +237,60 @@ public class UserEntity extends AbstractPersistentEntity {
     }
   }
 
+  // --- Refresh tokens (persistent sign-in) --------------------------------------------------
+
+  public Set<RefreshToken> getRefreshTokens() {
+    if (refreshTokens == null) {
+      refreshTokens = new HashSet<>();
+    }
+    return refreshTokens;
+  }
+
+  /** Rehydration only (filesystem repository). */
+  public void setRefreshTokens(Collection<RefreshToken> refreshTokens) {
+    this.refreshTokens = refreshTokens == null ? new HashSet<>() : new HashSet<>(refreshTokens);
+  }
+
+  /** The token whose hash is {@code tokenHash}, or null. */
+  public RefreshToken findRefreshToken(String tokenHash) {
+    if (tokenHash == null) {
+      return null;
+    }
+    for (RefreshToken token : getRefreshTokens()) {
+      if (tokenHash.equals(token.getTokenHash())) {
+        return token;
+      }
+    }
+    return null;
+  }
+
+  /**
+   * Adds {@code token}, first dropping any expired tokens and, past {@link #MAX_REFRESH_TOKENS},
+   * the least recently used ones.
+   */
+  public void addRefreshToken(RefreshToken token, Instant now) {
+
+    Objects.requireNonNull(token, "token cannot be null");
+    getRefreshTokens().removeIf(t -> t.isExpired(now));
+    while (refreshTokens.size() >= MAX_REFRESH_TOKENS) {
+      refreshTokens.stream()
+          .min(Comparator.comparing(RefreshToken::getLastUsedAt))
+          .ifPresent(refreshTokens::remove);
+    }
+    refreshTokens.add(token);
+  }
+
+  /** Signs one device out; returns whether a token was removed. */
+  public boolean removeRefreshToken(String tokenHash) {
+    RefreshToken token = findRefreshToken(tokenHash);
+    return token != null && refreshTokens.remove(token);
+  }
+
+  /** Signs out every device except the one holding {@code keepTokenHash} (null = every device). */
+  public void removeRefreshTokensExcept(String keepTokenHash) {
+    getRefreshTokens().removeIf(t -> !t.getTokenHash().equals(keepTokenHash));
+  }
+
   // --- Placeholder identities and persistence support ---------------------------------------
 
   /**
@@ -292,6 +357,7 @@ public class UserEntity extends AbstractPersistentEntity {
       account.replaceJpaCollectionsWithPlainCopies();
     }
     this.searchHistory = new ArrayList<>(getSearchHistory());
+    this.refreshTokens = new HashSet<>(getRefreshTokens());
   }
 
   /** The email-address domain given to every closed (anonymized) account. */
@@ -323,6 +389,7 @@ public class UserEntity extends AbstractPersistentEntity {
     }
     this.verificationTokenHash = null;
     this.verificationTokenExpiresAt = null;
+    this.refreshTokens = new HashSet<>(); // signs out every device
   }
 
   public boolean isClosed() {

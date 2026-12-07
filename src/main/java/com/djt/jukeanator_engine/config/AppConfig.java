@@ -391,6 +391,9 @@ public class AppConfig {
             emailProperties.getVerificationBaseUrl(),
             emailProperties.getVerificationTokenTtl()));
     userService.setLocationService(locationService);
+    if (appProperties.getJwt().getRefreshTokenTtl() != null) {
+      userService.setRefreshTokenTtl(appProperties.getJwt().getRefreshTokenTtl());
+    }
     // Resolved lazily, at purchase time: FinancialLedgerService itself depends on UserService.
     userService.setFinancialLedgerServiceSupplier(financialLedgerServiceProvider::getIfAvailable);
     return userService;

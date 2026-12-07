@@ -5,12 +5,14 @@ import java.util.Collection;
 import java.util.List;
 import com.djt.jukeanator_engine.domain.common.security.UserRole;
 import com.djt.jukeanator_engine.domain.user.dto.PlaylistDto;
+import com.djt.jukeanator_engine.domain.user.dto.RefreshTokenDto;
 import com.djt.jukeanator_engine.domain.user.dto.UserAddFundsTransactionEntryDto;
 import com.djt.jukeanator_engine.domain.user.dto.UserDto;
 import com.djt.jukeanator_engine.domain.user.dto.UserLocationAccountDto;
 import com.djt.jukeanator_engine.domain.user.dto.UserRootDto;
 import com.djt.jukeanator_engine.domain.user.dto.UserSongCreditUsageEntryDto;
 import com.djt.jukeanator_engine.domain.user.model.PlaylistEntity;
+import com.djt.jukeanator_engine.domain.user.model.RefreshToken;
 import com.djt.jukeanator_engine.domain.user.model.UserAddFundsTransactionEntity;
 import com.djt.jukeanator_engine.domain.user.model.UserEntity;
 import com.djt.jukeanator_engine.domain.user.model.UserLocationAccountEntity;
@@ -54,7 +56,11 @@ public final class UserMapper {
         entity.getRole().name(),
         entity.getStatus().name(),
         entity.getVerificationTokenHash(),
-        entity.getVerificationTokenExpiresAt());
+        entity.getVerificationTokenExpiresAt(),
+        entity.getRefreshTokens().stream()
+            .map(t -> new RefreshTokenDto(t.getTokenHash(), t.getClientType(), t.getCreatedAt(),
+                t.getLastUsedAt(), t.getExpiresAt()))
+            .toList());
   }
 
   public static UserLocationAccountDto toDto(UserLocationAccountEntity account) {
@@ -152,6 +158,11 @@ public final class UserMapper {
     user.setStatus(dto.status() == null ? UserStatus.ACTIVE : UserStatus.valueOf(dto.status()));
     user.setVerificationTokenHash(dto.verificationTokenHash());
     user.setVerificationTokenExpiresAt(dto.verificationTokenExpiresAt());
+    // A user file written before persistent sign-in existed has none.
+    user.setRefreshTokens(dto.refreshTokens().stream()
+        .map(t -> new RefreshToken(t.tokenHash(), t.clientType(), t.createdAt(), t.lastUsedAt(),
+            t.expiresAt()))
+        .toList());
 
     for (UserLocationAccountDto accountDto : dto.locationAccounts()) {
       user.restoreLocationAccount(toEntity(accountDto));

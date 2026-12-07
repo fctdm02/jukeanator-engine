@@ -69,6 +69,7 @@ import com.djt.jukeanator_engine.domain.user.exception.EmailAlreadyRegisteredExc
 import com.djt.jukeanator_engine.domain.user.exception.IncorrectPasswordException;
 import com.djt.jukeanator_engine.domain.user.model.UserSongCreditUsageEntity;
 import com.djt.jukeanator_engine.domain.user.model.PlaylistEntity;
+import com.djt.jukeanator_engine.domain.user.model.RefreshToken;
 import com.djt.jukeanator_engine.domain.user.model.UserAddFundsTransactionEntity;
 import com.djt.jukeanator_engine.domain.user.model.UserEntity;
 import com.djt.jukeanator_engine.domain.user.model.UserLocationAccountEntity;
@@ -551,6 +552,135 @@ public class UserServiceTest extends AbstractServiceIntegrationTest {
 
     assertThrows(IllegalArgumentException.class, () -> userServiceImpl.register(new RegisterRequest(
         "X", "Y", "someone" + UserEntity.CLOSED_ACCOUNT_EMAIL_DOMAIN, "password123")));
+  }
+
+  // ─────────────────────────────────────────────────────────────────────────
+  // PERSISTENT SIGN-IN — refresh tokens (login rememberMe / refresh / logout)
+  // ─────────────────────────────────────────────────────────────────────────
+
+  /** Logs the registered patron in, remembered, and returns the response. */
+  private AuthResponse rememberedLogin(String clientType) throws InvalidCredentialsException {
+    when(passwordEncoder.matches("secret123", REGISTERED_PASSWORD_HASH)).thenReturn(true);
+    when(jwtUtil.generateToken(anyString(), anyString())).thenReturn("jwt");
+    return userServiceImpl.login(
+        new LoginRequest(REGISTERED_EMAIL, "secret123", true, clientType));
+  }
+
+  @Test
+  void login_withoutRememberMe_issuesNoRefreshToken() throws Exception {
+
+    when(passwordEncoder.matches("secret123", REGISTERED_PASSWORD_HASH)).thenReturn(true);
+    when(jwtUtil.generateToken(anyString(), anyString())).thenReturn("jwt");
+
+    AuthResponse response =
+        userServiceImpl.login(new LoginRequest(REGISTERED_EMAIL, "secret123"));
+
+    assertEquals("jwt", response.token());
+    assertNull(response.refreshToken());
+    assertTrue(registeredUser().getRefreshTokens().isEmpty());
+  }
+
+  @Test
+  void login_withRememberMe_storesOnlyTheHashOfANewRefreshToken() throws Exception {
+
+    clearInvocations(userRepository);
+    AuthResponse response = rememberedLogin("APP");
+
+    assertNotNull(response.refreshToken());
+    assertEquals(1, registeredUser().getRefreshTokens().size());
+    RefreshToken stored = registeredUser().getRefreshTokens().iterator().next();
+    assertFalse(stored.getTokenHash().equals(response.refreshToken()), "only the hash is stored");
+    assertEquals(RefreshToken.CLIENT_TYPE_APP, stored.getClientType());
+    assertTrue(stored.getExpiresAt().isAfter(Instant.now().plus(java.time.Duration.ofDays(364))));
+    verify(userRepository).storeAggregateRoot(userRoot);
+  }
+
+  @Test
+  void refresh_rotatesTheToken_andTheOldOneNoLongerWorks() throws Exception {
+
+    String first = rememberedLogin("WEB").refreshToken();
+    when(jwtUtil.generateToken(REGISTERED_EMAIL, UserRole.ROLE_USER.name())).thenReturn("jwt2");
+
+    AuthResponse refreshed = userServiceImpl.refresh(first);
+
+    assertEquals("jwt2", refreshed.token());
+    assertEquals(REGISTERED_EMAIL, refreshed.emailAddress());
+    assertNotNull(refreshed.refreshToken());
+    assertFalse(first.equals(refreshed.refreshToken()));
+    assertEquals(1, registeredUser().getRefreshTokens().size());
+    assertThrows(InvalidCredentialsException.class, () -> userServiceImpl.refresh(first));
+    assertNotNull(userServiceImpl.refresh(refreshed.refreshToken()).refreshToken());
+  }
+
+  @Test
+  void refresh_rejectsUnknownBlankAndExpiredTokens() throws Exception {
+
+    assertThrows(InvalidCredentialsException.class, () -> userServiceImpl.refresh("not-a-token"));
+    assertThrows(InvalidCredentialsException.class, () -> userServiceImpl.refresh(""));
+    assertThrows(InvalidCredentialsException.class, () -> userServiceImpl.refresh(null));
+
+    userServiceImpl.setRefreshTokenTtl(java.time.Duration.ofMillis(1));
+    String token = rememberedLogin("APP").refreshToken();
+    Thread.sleep(5);
+
+    assertThrows(InvalidCredentialsException.class, () -> userServiceImpl.refresh(token));
+    assertTrue(registeredUser().getRefreshTokens().isEmpty(), "the expired token is removed");
+  }
+
+  @Test
+  void refresh_refusedOnceTheAccountIsClosedOrPending() throws Exception {
+
+    String token = rememberedLogin("APP").refreshToken();
+    registeredUser().setStatus(UserStatus.PENDING);
+    assertThrows(InvalidCredentialsException.class, () -> userServiceImpl.refresh(token));
+
+    registeredUser().setStatus(UserStatus.ACTIVE);
+    String token2 = rememberedLogin("APP").refreshToken();
+    when(passwordEncoder.encode(anyString())).thenReturn("unusable");
+    userServiceImpl.deleteAccount(REGISTERED_EMAIL);
+    assertThrows(InvalidCredentialsException.class, () -> userServiceImpl.refresh(token2));
+  }
+
+  @Test
+  void logout_revokesOnlyThatDevice() throws Exception {
+
+    String phone = rememberedLogin("APP").refreshToken();
+    String browser = rememberedLogin("WEB").refreshToken();
+
+    userServiceImpl.logout(phone);
+    userServiceImpl.logout("unknown-token"); // silently ignored
+    userServiceImpl.logout(null);
+
+    assertThrows(InvalidCredentialsException.class, () -> userServiceImpl.refresh(phone));
+    assertNotNull(userServiceImpl.refresh(browser).token());
+  }
+
+  @Test
+  void changePassword_signsOutEveryOtherDevice() throws Exception {
+
+    String phone = rememberedLogin("APP").refreshToken();
+    String browser = rememberedLogin("WEB").refreshToken();
+    when(passwordEncoder.matches("secret123", REGISTERED_PASSWORD_HASH)).thenReturn(true);
+    when(passwordEncoder.encode("newPass123")).thenReturn("new-hash");
+
+    userServiceImpl.changePassword(REGISTERED_EMAIL,
+        new ChangePasswordRequest("secret123", "newPass123", phone));
+
+    assertThrows(InvalidCredentialsException.class, () -> userServiceImpl.refresh(browser));
+    assertNotNull(userServiceImpl.refresh(phone).token());
+  }
+
+  @Test
+  void addRefreshToken_keepsAtMostTheTenMostRecentlyUsedDevices() throws Exception {
+
+    String oldest = rememberedLogin("WEB").refreshToken();
+    Thread.sleep(2);
+    for (int i = 0; i < UserEntity.MAX_REFRESH_TOKENS; i++) {
+      rememberedLogin("APP");
+    }
+
+    assertEquals(UserEntity.MAX_REFRESH_TOKENS, registeredUser().getRefreshTokens().size());
+    assertThrows(InvalidCredentialsException.class, () -> userServiceImpl.refresh(oldest));
   }
 
   @Test

@@ -33,6 +33,7 @@ import com.djt.jukeanator_engine.domain.user.dto.HomePageDto;
 import com.djt.jukeanator_engine.domain.user.dto.LoginRequest;
 import com.djt.jukeanator_engine.domain.user.dto.PlaylistSummaryDto;
 import com.djt.jukeanator_engine.domain.user.dto.PricingConfigDto;
+import com.djt.jukeanator_engine.domain.user.dto.RefreshTokenRequest;
 import com.djt.jukeanator_engine.domain.user.dto.RegisterRequest;
 import com.djt.jukeanator_engine.domain.user.dto.UpdateProfileRequest;
 import com.djt.jukeanator_engine.domain.user.dto.UserHomePageDto;
@@ -99,6 +100,25 @@ public class UserController {
       throws InvalidCredentialsException {
 
     return ResponseEntity.ok(userService.login(request));
+  }
+
+  /**
+   * Persistent sign-in: a new JWT and a new refresh token for a still-valid refresh token. 401 when
+   * the token is unknown, already used or expired (the client then shows the login screen).
+   */
+  @PostMapping("/refresh")
+  public ResponseEntity<AuthResponse> refresh(@RequestBody RefreshTokenRequest request)
+      throws InvalidCredentialsException {
+
+    return ResponseEntity.ok(userService.refresh(request == null ? null : request.refreshToken()));
+  }
+
+  /** Signs this device out (revokes its refresh token). Always 204, known token or not. */
+  @PostMapping("/logout")
+  public ResponseEntity<Void> logout(@RequestBody(required = false) RefreshTokenRequest request) {
+
+    userService.logout(request == null ? null : request.refreshToken());
+    return ResponseEntity.noContent().build();
   }
 
   /**

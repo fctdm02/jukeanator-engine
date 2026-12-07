@@ -30,6 +30,7 @@ app:
   jwt:
     secret: ${JWT_SECRET:}   # set via the JWT_SECRET environment variable (32+ characters); blank = random key per run
     expiration-ms: 86400000   # 24 hours
+    refresh-token-ttl: 365d   # persistent sign-in (mobile app, or web 'Keep me signed in'): signed out after this long without use
   logging:
     file-path: logs/jukeanator-service.log
     max-file-size: 5MB

@@ -74,6 +74,8 @@ public class SecurityConfig {
             // ── Public: auth endpoints ────────────────────────────────────────
             .requestMatchers("/api/users/register", "/api/users/login",
                 "/api/users/resend-verification").permitAll()
+            // The refresh token in the body is the credential (the JWT may have expired).
+            .requestMatchers(HttpMethod.POST, "/api/users/refresh", "/api/users/logout").permitAll()
             .requestMatchers(HttpMethod.GET, "/api/users/verify").permitAll()
             .requestMatchers(HttpMethod.GET, "/api/users/credit-packages", "/api/users/home-public",
                 "/api/users/own-location-id", "/api/users/own-location",

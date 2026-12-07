@@ -89,6 +89,21 @@ html, body {
   width: 100%;
 }
 
+/* Web-only 'Keep me signed in' checkbox on the login form (the mobile app always stays signed in) */
+.auth-box form label.remember-me {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  color: #fff;
+  font-size: 0.9rem;
+  cursor: pointer;
+}
+
+.auth-box form label.remember-me input {
+  width: auto;
+  margin: 0;
+}
+
 .auth-box .error-msg {
   color: #ff6b6b;
   font-size: 0.85rem;

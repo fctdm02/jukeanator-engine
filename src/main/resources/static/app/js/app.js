@@ -16,7 +16,8 @@
     token: localStorage.getItem('jwt'),
     role: localStorage.getItem('role'),
     emailAddress: localStorage.getItem('emailAddress'),
-    locationId: null,      // this instance's own location; fetched once at boot (see init below)
+    refreshToken: localStorage.getItem('refreshToken'), // persistent sign-in; see refreshSession
+    locationId: null,     // this instance's own location; fetched once at boot (see init below)
     currentLocation: null, // {locationId, name, logoName} shown in the header; fetched at boot
     locations: [],         // full picker list from GET /api/locations; empty on standalone/slave
                             // (master-only endpoint) — see init below
@@ -140,14 +141,133 @@
     return state.token ? { Authorization: `Bearer ${state.token}` } : {};
   }
 
+  // ── Persistent sign-in ──────────────────────────────────────────────────
+  // Login returns a 24-hour JWT, plus a long-lived refresh token when asked to remember the
+  // patron (always in the native app; on the web only with 'Keep me signed in'). When the JWT
+  // expires, the refresh token is exchanged at /api/users/refresh for a new JWT and a new refresh
+  // token (each refresh token works once), so a remembered patron never sees the login screen.
+  // In the native app everything is also mirrored to Capacitor Preferences (UserDefaults /
+  // SharedPreferences), because the OS can evict a WebView's localStorage.
+  const REFRESH_TOKEN_KEY = 'refreshToken';
+  const LAST_LOGIN_EMAIL_KEY = 'lastLoginEmail'; // prefills the login form; kept on sign-out
+  const PREFERENCES_PLUGIN = 'Preferences';
+  const NATIVE_AUTH_KEY = 'jukeanatorAuth';
+  const CLIENT_TYPE = IN_NATIVE_APP ? 'APP' : 'WEB';
+
+  function nativePreferencesAvailable() {
+    const cap = window.Capacitor;
+    return IN_NATIVE_APP && typeof cap.nativePromise === 'function'
+      && Array.isArray(cap.PluginHeaders)
+      && cap.PluginHeaders.some((h) => h.name === PREFERENCES_PLUGIN);
+  }
+
+  /** Copies the sign-in to native Preferences (native app only; fire-and-forget). */
+  function mirrorAuthToNative() {
+    if (!nativePreferencesAvailable()) return;
+    const value = JSON.stringify({
+      token: state.token, role: state.role, emailAddress: state.emailAddress,
+      refreshToken: state.refreshToken, lastLoginEmail: localStorage.getItem(LAST_LOGIN_EMAIL_KEY),
+    });
+    window.Capacitor.nativePromise(PREFERENCES_PLUGIN, 'set', { key: NATIVE_AUTH_KEY, value })
+      .catch(() => { /* localStorage still has it */ });
+  }
+
+  /** Restores the sign-in from native Preferences at startup (native app only). */
+  async function restoreAuthFromNative() {
+    if (!nativePreferencesAvailable()) return;
+    let saved = null;
+    try {
+      const result = await window.Capacitor.nativePromise(PREFERENCES_PLUGIN, 'get',
+        { key: NATIVE_AUTH_KEY });
+      saved = result && result.value ? JSON.parse(result.value) : null;
+    } catch {
+      return;
+    }
+    if (!saved) {
+      mirrorAuthToNative(); // first launch since Preferences was added: seed it
+      return;
+    }
+    const restore = (key, value) => {
+      if (value) localStorage.setItem(key, value); else localStorage.removeItem(key);
+    };
+    state.token = saved.token || null;
+    state.role = saved.role || null;
+    state.emailAddress = saved.emailAddress || null;
+    state.refreshToken = saved.refreshToken || null;
+    restore('jwt', state.token);
+    restore('role', state.role);
+    restore('emailAddress', state.emailAddress);
+    restore(REFRESH_TOKEN_KEY, state.refreshToken);
+    restore(LAST_LOGIN_EMAIL_KEY, saved.lastLoginEmail || localStorage.getItem(LAST_LOGIN_EMAIL_KEY));
+  }
+
+  /** True when `token` (a JWT) expires within the next minute, or cannot be read. */
+  function jwtExpiringSoon(token) {
+    try {
+      const part = token.split('.')[1].replace(/-/g, '+').replace(/_/g, '/');
+      const exp = JSON.parse(atob(part)).exp;
+      return typeof exp !== 'number' || exp * 1000 <= Date.now() + 60000;
+    } catch {
+      return true;
+    }
+  }
+
+  // One refresh at a time: concurrent 401s all wait on the same request, since each refresh
+  // token can be used only once.
+  let refreshInFlight = null;
+
+  /**
+   * Exchanges the refresh token for a new sign-in. Resolves true on success; false otherwise. A
+   * refused token is dropped, but one that merely could not be sent (offline, server down) is kept
+   * for the next attempt.
+   */
+  function refreshSession() {
+    if (!state.refreshToken) return Promise.resolve(false);
+    if (!refreshInFlight) {
+      const presented = state.refreshToken;
+      refreshInFlight = (async () => {
+        try {
+          const res = await fetch(`${API_BASE}/api/users/refresh`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ refreshToken: presented }),
+          });
+          if (res.ok) {
+            setAuth(await res.json());
+            return true;
+          }
+          if ((res.status === 401 || res.status === 403) && state.refreshToken === presented) {
+            state.refreshToken = null;
+            localStorage.removeItem(REFRESH_TOKEN_KEY);
+            mirrorAuthToNative();
+          }
+          return false;
+        } catch {
+          return false;
+        } finally {
+          refreshInFlight = null;
+        }
+      })();
+    }
+    return refreshInFlight;
+  }
+
   function setAuth(auth) {
     state.token = auth.token;
     state.role = auth.role;
     state.emailAddress = auth.emailAddress;
+    // Every login/register/refresh response says whether this device stays signed in.
+    state.refreshToken = auth.refreshToken || null;
     localStorage.setItem('jwt', auth.token);
     localStorage.setItem('role', auth.role);
     localStorage.setItem('emailAddress', auth.emailAddress);
-    reconnectWebSocket(); // so /user/queue/... now reaches this user
+    localStorage.setItem(LAST_LOGIN_EMAIL_KEY, auth.emailAddress);
+    if (state.refreshToken) localStorage.setItem(REFRESH_TOKEN_KEY, state.refreshToken);
+    else localStorage.removeItem(REFRESH_TOKEN_KEY);
+    mirrorAuthToNative();
+    // So /user/queue/... now reaches this user. Not before the startup connect (a refresh at
+    // startup), which would otherwise open a second connection.
+    if (stompClient) reconnectWebSocket();
   }
 
   function clearAuth() {
@@ -155,10 +275,26 @@
     state.token = null;
     state.role = null;
     state.emailAddress = null;
+    state.refreshToken = null;
     localStorage.removeItem('jwt');
     localStorage.removeItem('role');
     localStorage.removeItem('emailAddress');
+    localStorage.removeItem(REFRESH_TOKEN_KEY);
+    mirrorAuthToNative();
     if (wasSignedIn) reconnectWebSocket(); // stop receiving the previous user's updates
+  }
+
+  /** Explicit sign-out: also revokes this device's refresh token on the server. */
+  function signOut() {
+    const refreshToken = state.refreshToken;
+    clearAuth();
+    if (refreshToken) {
+      fetch(`${API_BASE}/api/users/logout`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ refreshToken }),
+      }).catch(() => { /* it expires on its own */ });
+    }
   }
 
   // ── API helper ──────────────────────────────────────────────────────────
@@ -210,14 +346,31 @@
   // Remembered so a reload (or the next visit) reopens the location whose credits the patron has.
   const SELECTED_LOCATION_KEY = 'selectedLocationId';
 
-  async function api(path, options = {}) {
+  async function api(path, options = {}, isRetry = false) {
+    const sentToken = state.token;
     const res = await fetch(API_BASE + locationScopedPath(path), {
       ...options,
       headers: { 'Content-Type': 'application/json', ...authHeaders(), ...(options.headers || {}) },
     });
+    if (res.status === 401 && sentToken && !isRetry) {
+      // Expired JWT: a remembered patron gets a new one silently and the call is retried once.
+      // (Another call may already have refreshed it while this one was in flight.)
+      if (state.token && state.token !== sentToken) return api(path, options, true);
+      if (state.refreshToken) {
+        if (await refreshSession()) return api(path, options, true);
+        if (state.refreshToken) {
+          // The refresh could not be sent (offline, server down): stay signed in and try again
+          // on the next call rather than signing the patron out.
+          const err = new Error(`${options.method || 'GET'} ${path} failed: 401`);
+          err.status = 401;
+          throw err;
+        }
+      }
+    }
     if (res.status === 401 && state.token) {
-      // Stale/invalid token (e.g. left over from before the user store was reset) -
-      // treat this the same as "not logged in" instead of surfacing a raw failure.
+      // Stale/invalid token (e.g. left over from before the user store was reset, or a refresh
+      // token that was refused) - treat this the same as "not logged in" instead of surfacing a
+      // raw failure.
       clearAuth();
       renderLogin();
     }
@@ -1350,7 +1503,7 @@
     document.getElementById('privacyBtn').addEventListener('click', () => navigateSub('privacy'));
     document.getElementById('simulateLocationBtn')?.addEventListener('click', showSimulateLocationDialog);
     document.getElementById('logoutBtn').addEventListener('click', async () => {
-      clearAuth();
+      signOut();
       await refreshLocations();
       renderMain('music');
     });
@@ -1476,7 +1629,10 @@
       try {
         await api('/api/users/change-password', {
           method: 'POST',
-          body: JSON.stringify({ currentPassword: current, newPassword: newPw }),
+          // Signs out every other device; this one stays signed in.
+          body: JSON.stringify({
+            currentPassword: current, newPassword: newPw, currentRefreshToken: state.refreshToken,
+          }),
         });
         goBack();
       } catch (err) {
@@ -1511,6 +1667,7 @@
       btn.disabled = true; btn.textContent = 'Deleting…';
       try {
         await api('/api/users/me', { method: 'DELETE' });
+        localStorage.removeItem(LAST_LOGIN_EMAIL_KEY); // the account is gone: nothing to prefill
         clearAuth();
         renderMain('music');
       } catch {
@@ -1647,8 +1804,9 @@
             ${notice ? `<div class="notice-msg" id="loginNotice">${escHtml(notice)}</div>` : ''}
             ${errorMessage ? `<div class="error-msg">${escHtml(errorMessage)}</div>` : ''}
             ${resendEmail ? '<button type="button" id="loginResendBtn" class="auth-btn">Resend Verification Email</button>' : ''}
-            <label>Email <input type="email" id="loginEmail" autocomplete="email" required></label>
+            <label>Email <input type="email" id="loginEmail" autocomplete="username" required></label>
             <label>Password ${peekablePassword('loginPassword', { autocomplete: 'current-password' })}</label>
+            ${IN_NATIVE_APP ? '' : '<label class="remember-me"><input type="checkbox" id="loginRememberMe"> Keep me signed in</label>'}
             <button type="submit" class="auth-btn">Login</button>
             <button type="button" id="showRegisterBtn" class="auth-btn">Create Account</button>
             <button type="button" id="loginCancelBtn" class="auth-btn">Cancel</button>
@@ -1661,6 +1819,10 @@
       renderMain(state.currentMainTab);
     });
     wirePasswordPeeks(contentPanel);
+    const lastLoginEmail = localStorage.getItem(LAST_LOGIN_EMAIL_KEY);
+    if (!resendEmail && lastLoginEmail) {
+      document.getElementById('loginEmail').value = lastLoginEmail;
+    }
     if (resendEmail) {
       document.getElementById('loginEmail').value = resendEmail;
       document.getElementById('loginResendBtn').addEventListener('click', async () => {
@@ -1680,6 +1842,9 @@
           body: JSON.stringify({
             emailAddress,
             password: document.getElementById('loginPassword').value,
+            // The app always stays signed in; the website only when the patron asks.
+            rememberMe: IN_NATIVE_APP || !!document.getElementById('loginRememberMe')?.checked,
+            clientType: CLIENT_TYPE,
           }),
         });
         setAuth(auth);
@@ -1822,6 +1987,9 @@
             lastName: document.getElementById('registerLastName').value,
             emailAddress: document.getElementById('registerEmail').value,
             password,
+            // Only matters when registration signs straight in (email verification off).
+            rememberMe: IN_NATIVE_APP,
+            clientType: CLIENT_TYPE,
           }),
         });
         if (!auth.token) {
@@ -4663,6 +4831,12 @@
 
   // ── Init ────────────────────────────────────────────────────────────────
   (async () => {
+    // Persistent sign-in: restore what the OS may have evicted from the WebView, and renew an
+    // expired JWT before anything (including the websocket) uses it.
+    await restoreAuthFromNative();
+    if (state.token && state.refreshToken && jwtExpiringSoon(state.token)) {
+      await refreshSession();
+    }
     try {
       state.locationId = await api('/api/users/own-location-id');
     } catch {

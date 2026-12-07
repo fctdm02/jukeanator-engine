@@ -13,7 +13,21 @@ import java.util.Objects;
 public record UserDto(Integer persistentIdentity, String firstName, String lastName,
     String emailAddress, String passwordHash, List<String> searchHistory,
     List<UserLocationAccountDto> locationAccounts, String role, String status,
-    String verificationTokenHash, Instant verificationTokenExpiresAt) implements Serializable {
+    String verificationTokenHash, Instant verificationTokenExpiresAt,
+    List<RefreshTokenDto> refreshTokens) implements Serializable {
+
+  /** No refresh tokens (no signed-in devices). */
+  public UserDto(Integer persistentIdentity, String firstName, String lastName,
+      String emailAddress, String passwordHash, List<String> searchHistory,
+      List<UserLocationAccountDto> locationAccounts, String role, String status,
+      String verificationTokenHash, Instant verificationTokenExpiresAt) {
+    this(persistentIdentity, firstName, lastName, emailAddress, passwordHash, searchHistory,
+        locationAccounts, role, status, verificationTokenHash, verificationTokenExpiresAt, null);
+  }
+
+  public List<RefreshTokenDto> refreshTokens() {
+    return refreshTokens == null ? List.of() : refreshTokens;
+  }
 
   public List<String> searchHistory() {
     return searchHistory == null ? List.of() : searchHistory;

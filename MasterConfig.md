@@ -123,7 +123,10 @@ Keys and secrets are never put in the launch script. Set them permanently for th
 - `DISCOGS_CONSUMER_SECRET` (default `dummy`): **Required.** Discogs API consumer secret
 - `JWT_SECRET` (default blank: random key per run): **Required.** Signing key for web login
   tokens, 32+ random characters. When unset, every restart signs out all web users and tokens from
-  other instances / `GeneratePostmanJwtToken` are rejected
+  other instances / `GeneratePostmanJwtToken` are rejected. Remembered sign-ins (mobile app, or web
+  'Keep me signed in') recover silently through their refresh token, but signing keys still
+  should not change between restarts. The refresh-token lifetime is `app.jwt.refresh-token-ttl` in
+  `application.yml` (default `365d`); see [docs/PersistentSignIn.md](docs/PersistentSignIn.md)
 - `DB_URL` (default `jdbc:mysql://localhost:3306/jukeanator`): JDBC URL of the MySQL database
 - `DB_USERNAME` (default `jukeanator`): MySQL user
 - `DB_PASSWORD` (default `password`): **Required.** MySQL password. Never leave the default in

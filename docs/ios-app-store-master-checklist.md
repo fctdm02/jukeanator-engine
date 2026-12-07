@@ -65,6 +65,7 @@ npx.cmd cap add ios
 - [ ] (done) **Export compliance flag** in `Info.plist`: `ITSAppUsesNonExemptEncryption` set to `false` when the app uses only standard HTTPS. App Store Connect then stops asking the encryption question on every upload.
 - [ ] (done) **App icon and splash screens**: put the source images in `mobile/assets` (`icon-only.png` at 1024 x 1024, `splash.png`, `splash-dark.png`), then run `npm.cmd run assets -- --ios`. The App Store icon must have no transparency and no rounded corners. Delete any placeholder images the new asset catalog no longer uses.
 - [ ] (done) The version shown to users is `MARKETING_VERSION` in `mobile/ios/App/App.xcodeproj/project.pbxproj` (two lines, Debug and Release). The build number is set by Codemagic.
+- [ ] After a plugin is added or upgraded (any change to `mobile/package.json`, including one pulled from git): `npm.cmd install` in `mobile`, before the sync below. It must run in `mobile`; in the repository root it fails with "Could not read package.json" (ENOENT). Commit the updated `mobile/package-lock.json` too: Codemagic runs `npm ci`, which installs exactly what the lock file lists.
 - [ ] After every web UI or plugin change: `npm.cmd run sync` in `mobile` (updates both `mobile/ios` and `mobile/android`), then commit and push.
 
 ## Phase 4: Apple Developer Program enrollment
@@ -183,7 +184,7 @@ Details and JukeANator-specific answers are in the detailed checklist, Parts 5 t
 
 ## Every later release
 
-- [ ] Change the web UI or plugins, then `npm.cmd run sync` in `mobile`, and check for "does not have a Package.swift" warnings.
+- [ ] Change the web UI or plugins. If `mobile/package.json` changed, run `npm.cmd install` in `mobile` first. Then `npm.cmd run sync` in `mobile`, and check for "does not have a Package.swift" warnings.
 - [ ] For a new user-visible version, change both `MARKETING_VERSION` lines in `project.pbxproj`. The build number increments automatically.
 - [ ] Add an `Info.plist` usage text for any new permission, and revisit App Privacy for any new data collected.
 - [ ] Commit and push, then start the iOS TestFlight workflow in Codemagic (change the workflow in the dialog).
@@ -207,3 +208,4 @@ Details and JukeANator-specific answers are in the detailed checklist, Parts 5 t
 - The start-build dialog defaults to the first workflow in `codemagic.yaml`.
 - Builds may queue for several minutes on the free plan.
 - One forwarded TestFlight invitation is enough to test on someone else's iPhone; use an external group with a public link for more people.
+- A new or upgraded plugin in `mobile/package.json` needs `npm.cmd install` in `mobile` before the sync, and every npm command here runs in `mobile`, not the repository root. Use `npm.cmd run sync`, not `cap sync` alone, which skips copying the web UI. Commit `mobile/package-lock.json` with the plugin change, or Codemagic's `npm ci` fails or installs the old version.

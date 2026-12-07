@@ -5,6 +5,7 @@ import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.security.SecureRandom;
+import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Base64;
@@ -71,6 +72,7 @@ import com.djt.jukeanator_engine.domain.user.exception.PaymentException;
 import com.djt.jukeanator_engine.domain.user.exception.QueueAccessDeniedException;
 import com.djt.jukeanator_engine.domain.user.exception.UserServiceException;
 import com.djt.jukeanator_engine.domain.user.model.PlaylistEntity;
+import com.djt.jukeanator_engine.domain.user.model.RefreshToken;
 import com.djt.jukeanator_engine.domain.user.model.UserAddFundsTransactionEntity;
 import com.djt.jukeanator_engine.domain.user.model.UserEntity;
 import com.djt.jukeanator_engine.domain.user.model.UserLocationAccountEntity;
@@ -103,6 +105,12 @@ public class UserServiceImpl implements UserService, AggregateRootService<UserRo
   // See setFinancialLedgerServiceSupplier() / setLocationService().
   private volatile Supplier<FinancialLedgerService> financialLedgerServiceSupplier = () -> null;
   private volatile LocationService locationService;
+
+  // app.jwt.refresh-token-ttl: how long a persistent sign-in survives without use -- see
+  // setRefreshTokenTtl().
+  private volatile Duration refreshTokenTtl = DEFAULT_REFRESH_TOKEN_TTL;
+
+  public static final Duration DEFAULT_REFRESH_TOKEN_TTL = Duration.ofDays(365);
 
   private UserRootEntity userRoot;
 
@@ -214,8 +222,12 @@ public class UserServiceImpl implements UserService, AggregateRootService<UserRo
 
     if (!requireVerification) {
       UserEntity user = createUser(firstName, lastName, emailAddress, request.password(), role);
-      String token = jwtUtil.generateToken(user.getEmailAddress(), user.getRole().name());
-      return new AuthResponse(token, user.getEmailAddress(), user.getRole().name());
+      String refreshToken = null;
+      if (request.rememberMe()) {
+        refreshToken = issueRefreshToken(user, request.clientType());
+        this.userRepository.storeAggregateRoot(this.userRoot);
+      }
+      return authResponseFor(user, refreshToken);
     }
 
     String baseUrl = resolveVerificationBaseUrl(requestBaseUrl);
@@ -359,8 +371,88 @@ public class UserServiceImpl implements UserService, AggregateRootService<UserRo
           + "Check your inbox for the link we sent to " + user.getEmailAddress() + ".");
     }
 
+    String refreshToken = null;
+    if (request.rememberMe()) {
+      refreshToken = issueRefreshToken(user, request.clientType());
+      this.userRepository.storeAggregateRoot(this.userRoot);
+    }
+    return authResponseFor(user, refreshToken);
+  }
+
+  @Override
+  public synchronized AuthResponse refresh(String refreshToken)
+      throws InvalidCredentialsException {
+
+    if (refreshToken == null || refreshToken.isBlank()) {
+      throw new InvalidCredentialsException("Invalid refresh token");
+    }
+    String tokenHash = sha256Hex(refreshToken);
+    UserEntity user = userHoldingRefreshToken(tokenHash);
+    RefreshToken token = user == null ? null : user.findRefreshToken(tokenHash);
+    if (token == null) {
+      throw new InvalidCredentialsException("Invalid refresh token");
+    }
+
+    // Single use: the presented token is gone whether or not a new one is issued.
+    user.removeRefreshToken(tokenHash);
+    if (token.isExpired(Instant.now()) || user.isClosed() || user.isPending()) {
+      this.userRepository.storeAggregateRoot(this.userRoot);
+      throw new InvalidCredentialsException("Refresh token expired or account unavailable");
+    }
+
+    String newRefreshToken = issueRefreshToken(user, token.getClientType(), token.getCreatedAt());
+    this.userRepository.storeAggregateRoot(this.userRoot);
+    return authResponseFor(user, newRefreshToken);
+  }
+
+  @Override
+  public synchronized void logout(String refreshToken) {
+
+    if (refreshToken == null || refreshToken.isBlank()) {
+      return;
+    }
+    String tokenHash = sha256Hex(refreshToken);
+    UserEntity user = userHoldingRefreshToken(tokenHash);
+    if (user != null && user.removeRefreshToken(tokenHash)) {
+      this.userRepository.storeAggregateRoot(this.userRoot);
+    }
+  }
+
+  /** Sets {@code app.jwt.refresh-token-ttl} (default {@link #DEFAULT_REFRESH_TOKEN_TTL}). */
+  public void setRefreshTokenTtl(Duration refreshTokenTtl) {
+    requireNonNull(refreshTokenTtl, "refreshTokenTtl cannot be null");
+    if (refreshTokenTtl.isNegative() || refreshTokenTtl.isZero()) {
+      throw new IllegalArgumentException("refreshTokenTtl must be positive");
+    }
+    this.refreshTokenTtl = refreshTokenTtl;
+  }
+
+  private AuthResponse authResponseFor(UserEntity user, String refreshToken) {
     String token = jwtUtil.generateToken(user.getEmailAddress(), user.getRole().name());
-    return new AuthResponse(token, user.getEmailAddress(), user.getRole().name());
+    return new AuthResponse(token, user.getEmailAddress(), user.getRole().name(), refreshToken);
+  }
+
+  /** Adds a new refresh token to {@code user} (caller stores the root); returns the raw token. */
+  private String issueRefreshToken(UserEntity user, String clientType) {
+    return issueRefreshToken(user, clientType, null);
+  }
+
+  private String issueRefreshToken(UserEntity user, String clientType, Instant firstIssuedAt) {
+
+    byte[] bytes = new byte[32];
+    secureRandom.nextBytes(bytes);
+    String rawToken = Base64.getUrlEncoder().withoutPadding().encodeToString(bytes);
+    Instant now = Instant.now();
+    user.addRefreshToken(new RefreshToken(sha256Hex(rawToken), clientType,
+        firstIssuedAt == null ? now : firstIssuedAt, now, now.plus(refreshTokenTtl)), now);
+    return rawToken;
+  }
+
+  private UserEntity userHoldingRefreshToken(String tokenHash) {
+    return userRoot.getUsers().stream()
+        .filter(u -> u.findRefreshToken(tokenHash) != null)
+        .findFirst()
+        .orElse(null);
   }
 
   @Override
@@ -465,6 +557,10 @@ public class UserServiceImpl implements UserService, AggregateRootService<UserRo
     AccountValidator.requireValidPassword(request.newPassword());
 
     user.setPasswordHash(passwordEncoder.encode(request.newPassword()));
+    // Every other signed-in device must sign in again with the new password.
+    String currentRefreshToken = request.currentRefreshToken();
+    user.removeRefreshTokensExcept(currentRefreshToken == null || currentRefreshToken.isBlank()
+        ? null : sha256Hex(currentRefreshToken));
     this.userRepository.storeAggregateRoot(this.userRoot);
   }
 

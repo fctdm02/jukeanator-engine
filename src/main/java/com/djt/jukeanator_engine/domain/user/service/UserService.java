@@ -88,6 +88,22 @@ public interface UserService {
   AuthResponse login(LoginRequest request) throws InvalidCredentialsException;
 
   /**
+   * Persistent sign-in: exchanges a refresh token (from a remembered login) for a new JWT and a
+   * new refresh token. The presented token is consumed, and the new one's lifetime starts afresh.
+   *
+   * @throws InvalidCredentialsException if the token is unknown, already used, or expired, or its
+   *         account is closed or no longer verified
+   */
+  @PublicServiceMethod
+  AuthResponse refresh(String refreshToken) throws InvalidCredentialsException;
+
+  /**
+   * Signs out the device holding {@code refreshToken}; silently does nothing for an unknown token.
+   */
+  @PublicServiceMethod
+  void logout(String refreshToken);
+
+  /**
    *
    * @param emailAddress
    * @return
@@ -125,7 +141,9 @@ public interface UserService {
   PricingConfigDto getPricingConfig(Integer locationId);
 
   /**
-   * 
+   * Also signs out every other device: every refresh token except
+   * {@code request.currentRefreshToken()} is revoked.
+   *
    * @param emailAddress
    * @param request
    */
