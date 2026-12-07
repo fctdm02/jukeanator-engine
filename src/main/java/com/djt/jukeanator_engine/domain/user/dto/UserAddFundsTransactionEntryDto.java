@@ -13,7 +13,7 @@ import java.util.Objects;
 public record UserAddFundsTransactionEntryDto(Integer persistentIdentity, Integer locationId,
     String packageId,
     int creditsAwarded, int bonusCredits, BigDecimal amountUsd, String paymentSource,
-    String paymentTransactionId, Instant timestamp, int resultingBalance)
+    String paymentTransactionId, Instant timestamp, int resultingBalance, String idempotencyKey)
     implements Serializable {
 
   @Override

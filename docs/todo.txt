@@ -15,8 +15,9 @@ Still open:
 1: Money as minor units. Use a priceMinor (long) field for credit pack prices instead of
    BigDecimal/double; format on the client.
 
-2: Idempotency on credit purchases. Accept an Idempotency-Key header on the Add Funds/purchase
-   endpoint so mobile retries are de-duplicated without double-charging.
+2: DONE Idempotency on credit purchases. Accept an Idempotency-Key header on the Add Funds/purchase
+   endpoint so mobile retries are de-duplicated without double-charging (see
+   docs/AddFundsIdempotency.md).
 
 3: Pagination. Wrap Spring's Page<T> in a lean PageResponse<T> record for paged endpoints
    (for example the artist list) so Spring's PageImpl JSON shape is not exposed.

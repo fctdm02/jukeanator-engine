@@ -67,7 +67,7 @@ class UserMapperVerificationTest {
         7, -2, UserSongCreditUsageType.QUEUE_ADD, Instant.now(), 1, 2, 12, "sync-1"));
     account.addAddFundsTransaction(new UserAddFundsTransactionEntity(
         account.nextAddFundsTransactionIdentity(), 7, "pkg-7", 12, 2, new BigDecimal("7.00"),
-        "Visa", "tx-1", Instant.now(), 14));
+        "Visa", "tx-1", Instant.now(), 14, "idempotency-key-1"));
     user.getOrCreateLocationAccount(9);
 
     UserEntity restored = UserMapper.toEntity(UserMapper.toDto(user));
@@ -85,6 +85,8 @@ class UserMapperVerificationTest {
     assertEquals(1, restoredAccount.getAddFundsTransactions().size());
     assertEquals(Integer.valueOf(7),
         restoredAccount.getAddFundsTransactions().iterator().next().getLocationId());
+    assertEquals("idempotency-key-1",
+        restoredAccount.getAddFundsTransactions().iterator().next().getIdempotencyKey());
     assertEquals(2, restoredAccount.getPlaylists().size(),
         "rehydration restores the stored playlists without seeding another My Favorites");
   }

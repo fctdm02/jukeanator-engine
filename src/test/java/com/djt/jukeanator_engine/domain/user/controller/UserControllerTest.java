@@ -409,7 +409,7 @@ class UserControllerTest extends AbstractControllerTest {
     AddFundsRequest request = new AddFundsRequest(12, "pkg-7", "fake-nonce");
     AddFundsResponseDto responseDto = new AddFundsResponseDto(20, 12, 2,
         "PayPal", "txn-123", java.time.Instant.now(), 12, "Main Street Pub");
-    when(userService.addFunds("jane@example.com", request)).thenReturn(responseDto);
+    when(userService.addFunds("jane@example.com", request, null)).thenReturn(responseDto);
 
     mockMvc.perform(post("/api/users/add-funds")
             .contentType(MediaType.APPLICATION_JSON)
@@ -419,7 +419,25 @@ class UserControllerTest extends AbstractControllerTest {
         .andExpect(jsonPath("$.locationId", is(12)))
         .andExpect(jsonPath("$.paymentSource", is("PayPal")));
 
-    verify(userService).addFunds("jane@example.com", request);
+    verify(userService).addFunds("jane@example.com", request, null);
+  }
+
+  @Test
+  void addFunds_forwardsTheIdempotencyKeyHeaderToTheService() throws Exception {
+    SecurityContextHolder.getContext().setAuthentication(
+        new UsernamePasswordAuthenticationToken("jane@example.com", null, List.of()));
+    AddFundsRequest request = new AddFundsRequest(12, "pkg-7", "fake-nonce");
+    AddFundsResponseDto responseDto = new AddFundsResponseDto(20, 12, 2,
+        "PayPal", "txn-123", java.time.Instant.now(), 12, "Main Street Pub");
+    when(userService.addFunds("jane@example.com", request, "retry-key-1")).thenReturn(responseDto);
+
+    mockMvc.perform(post("/api/users/add-funds")
+            .contentType(MediaType.APPLICATION_JSON)
+            .header("Idempotency-Key", "retry-key-1")
+            .content(objectMapper.writeValueAsString(request)))
+        .andExpect(status().isOk());
+
+    verify(userService).addFunds("jane@example.com", request, "retry-key-1");
   }
 
   @Test
@@ -427,7 +445,7 @@ class UserControllerTest extends AbstractControllerTest {
     SecurityContextHolder.getContext().setAuthentication(
         new UsernamePasswordAuthenticationToken("jane@example.com", null, List.of()));
     AddFundsRequest request = new AddFundsRequest(12, "pkg-7", "fake-nonce");
-    when(userService.addFunds("jane@example.com", request))
+    when(userService.addFunds("jane@example.com", request, null))
         .thenThrow(new PaymentException("Payment declined: Do Not Honor"));
 
     mockMvc.perform(post("/api/users/add-funds")

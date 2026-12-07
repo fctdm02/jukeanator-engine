@@ -4088,6 +4088,10 @@
     document.getElementById('pmCloseBtn').addEventListener('click', dismissPaymentMethodSheet);
 
     let paying = false;
+    // One key per sheet-open, reused across every retry of this same purchase attempt (e.g. the
+    // patron tapping Pay again after a timeout) so the server can recognize a retry and avoid
+    // charging twice; a fresh sheet-open gets a fresh key.
+    const idempotencyKey = crypto.randomUUID();
     async function submitPayment(nonce, saveCard = false) {
       if (paying) return;
       paying = true;
@@ -4096,6 +4100,7 @@
       try {
         const response = await api('/api/users/add-funds', {
           method: 'POST',
+          headers: { 'Idempotency-Key': idempotencyKey },
           // The credits are bought for, and usable only at, the selected location.
           body: JSON.stringify({
             locationId: state.locationId, packageId: pkg.id, paymentMethodNonce: nonce, saveCard,

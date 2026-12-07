@@ -4,6 +4,7 @@ import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.Set;
 import jakarta.persistence.CascadeType;
 import jakarta.persistence.CollectionTable;
@@ -330,6 +331,17 @@ public class UserLocationAccountEntity extends AbstractPersistentEntity {
 
   public Integer nextAddFundsTransactionIdentity() {
     return UserEntity.nextIdentity(getAddFundsTransactions(), 1);
+  }
+
+  /**
+   * The earlier purchase that carried this Idempotency-Key header, if any -- lets
+   * {@code UserServiceImpl.addFunds()} replay a retried request instead of charging again.
+   */
+  public Optional<UserAddFundsTransactionEntity> findAddFundsTransactionByIdempotencyKey(
+      String idempotencyKey) {
+    return getAddFundsTransactions().stream()
+        .filter(t -> idempotencyKey.equals(t.getIdempotencyKey()))
+        .findFirst();
   }
 
   /**

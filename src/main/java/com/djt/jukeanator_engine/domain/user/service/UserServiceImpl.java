@@ -12,6 +12,7 @@ import java.util.HashSet;
 import java.util.HexFormat;
 import java.util.List;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 import java.util.function.Supplier;
@@ -502,7 +503,8 @@ public class UserServiceImpl implements UserService, AggregateRootService<UserRo
    * once in that location's financial ledger -- like a swipe on its own card reader.
    */
   @Override
-  public synchronized AddFundsResponseDto addFunds(String emailAddress, AddFundsRequest request) {
+  public synchronized AddFundsResponseDto addFunds(String emailAddress, AddFundsRequest request,
+      String idempotencyKey) {
 
     UserEntity user = requireUser(emailAddress);
 
@@ -514,6 +516,21 @@ public class UserServiceImpl implements UserService, AggregateRootService<UserRo
     if (locationService != null && appIsMaster()
         && locationService.getLocationByIdNullIfNotExists(locationId) == null) {
       throw new PaymentException("Unknown location: " + locationId);
+    }
+
+    // A retry carrying a key already recorded for this patron/location: replay what already
+    // happened instead of charging Braintree again. Deliberately unconditional once found -- see
+    // docs/AddFundsIdempotency.md for why a mismatched package/nonce on the same key still
+    // replays rather than being rejected.
+    if (idempotencyKey != null && !idempotencyKey.isBlank()) {
+      UserLocationAccountEntity existingAccount = user.getLocationAccountNullIfNotExists(locationId);
+      if (existingAccount != null) {
+        Optional<UserAddFundsTransactionEntity> replay =
+            existingAccount.findAddFundsTransactionByIdempotencyKey(idempotencyKey);
+        if (replay.isPresent()) {
+          return responseFromReplayedTransaction(replay.get(), locationId);
+        }
+      }
     }
 
     CreditPackageDto pkg = getCreditPackages(locationId).stream()
@@ -540,7 +557,7 @@ public class UserServiceImpl implements UserService, AggregateRootService<UserRo
     UserLocationAccountEntity account = user.getOrCreateLocationAccount(locationId);
     int previousBalance = account.getNumCredits();
     UserAddFundsTransactionEntity transaction =
-        recordAddFundsTransaction(account, pkg, chargeResult, now);
+        recordAddFundsTransaction(account, pkg, chargeResult, now, idempotencyKey);
     try {
       this.userRepository.storeAggregateRoot(this.userRoot);
       // Last, so a failure here only has the in-memory credit and the charge to undo.
@@ -1094,7 +1111,8 @@ public class UserServiceImpl implements UserService, AggregateRootService<UserRo
    * to it. Callers persist the user root afterward, and only then broadcast the new balance.
    */
   private UserAddFundsTransactionEntity recordAddFundsTransaction(UserLocationAccountEntity account,
-      CreditPackageDto pkg, PaymentChargeResult chargeResult, Instant timestamp) {
+      CreditPackageDto pkg, PaymentChargeResult chargeResult, Instant timestamp,
+      String idempotencyKey) {
 
     int newBalance = account.getNumCredits() + pkg.credits() + pkg.bonusCredits();
     account.setNumCredits(newBalance);
@@ -1102,7 +1120,17 @@ public class UserServiceImpl implements UserService, AggregateRootService<UserRo
     Integer persistentIdentity = account.nextAddFundsTransactionIdentity();
     return account.addAddFundsTransaction(new UserAddFundsTransactionEntity(persistentIdentity,
         account.getLocationId(), pkg.id(), pkg.credits(), pkg.bonusCredits(), pkg.priceUsd(),
-        chargeResult.paymentSource(), chargeResult.transactionId(), timestamp, newBalance));
+        chargeResult.paymentSource(), chargeResult.transactionId(), timestamp, newBalance,
+        idempotencyKey));
+  }
+
+  /** Replays a retried Add Funds request's original response -- see {@link #addFunds}. */
+  private AddFundsResponseDto responseFromReplayedTransaction(
+      UserAddFundsTransactionEntity transaction, Integer locationId) {
+    return new AddFundsResponseDto(transaction.getResultingBalance(),
+        transaction.getCreditsAwarded(), transaction.getBonusCredits(),
+        transaction.getPaymentSource(), transaction.getPaymentTransactionId(),
+        transaction.getTimestamp(), locationId, locationNameOf(locationId));
   }
 
   /**

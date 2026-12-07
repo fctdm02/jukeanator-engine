@@ -64,12 +64,26 @@ public class UserAddFundsTransactionEntity extends AbstractPersistentEntity {
   @Column(name = "resulting_balance", nullable = false)
   private int resultingBalance;
 
+  // The client-generated Idempotency-Key header that produced this purchase, if any -- null for
+  // every purchase whose client predates idempotency support. See UserServiceImpl.addFunds().
+  @Column(name = "idempotency_key", length = 100)
+  private String idempotencyKey;
+
   protected UserAddFundsTransactionEntity() {} // for JPA
 
+  /** No idempotency key (a client that predates idempotency support). */
   public UserAddFundsTransactionEntity(Integer persistentIdentity, Integer locationId,
       String packageId, int creditsAwarded, int bonusCredits, BigDecimal amountUsd,
       String paymentSource, String paymentTransactionId, Instant timestamp,
       int resultingBalance) {
+    this(persistentIdentity, locationId, packageId, creditsAwarded, bonusCredits, amountUsd,
+        paymentSource, paymentTransactionId, timestamp, resultingBalance, null);
+  }
+
+  public UserAddFundsTransactionEntity(Integer persistentIdentity, Integer locationId,
+      String packageId, int creditsAwarded, int bonusCredits, BigDecimal amountUsd,
+      String paymentSource, String paymentTransactionId, Instant timestamp,
+      int resultingBalance, String idempotencyKey) {
     super(persistentIdentity);
     this.locationId = locationId;
     this.packageId = packageId;
@@ -80,6 +94,7 @@ public class UserAddFundsTransactionEntity extends AbstractPersistentEntity {
     this.paymentTransactionId = paymentTransactionId;
     this.timestamp = timestamp;
     this.resultingBalance = resultingBalance;
+    this.idempotencyKey = idempotencyKey;
   }
 
   void setLocationAccount(UserLocationAccountEntity locationAccount) {
@@ -136,5 +151,9 @@ public class UserAddFundsTransactionEntity extends AbstractPersistentEntity {
 
   public int getResultingBalance() {
     return resultingBalance;
+  }
+
+  public String getIdempotencyKey() {
+    return idempotencyKey;
   }
 }

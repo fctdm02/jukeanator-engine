@@ -118,7 +118,8 @@ public final class UserMapper {
           entity.getPaymentSource(),
           entity.getPaymentTransactionId(),
           entity.getTimestamp(),
-          entity.getResultingBalance()));
+          entity.getResultingBalance(),
+          entity.getIdempotencyKey()));
     }
 
     return dtos;
@@ -204,7 +205,8 @@ public final class UserMapper {
             addFundsDto.paymentSource(),
             addFundsDto.paymentTransactionId(),
             addFundsDto.timestamp(),
-            addFundsDto.resultingBalance()));
+            addFundsDto.resultingBalance(),
+            addFundsDto.idempotencyKey()));
       }
     }
 

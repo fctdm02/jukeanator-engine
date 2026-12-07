@@ -149,9 +149,17 @@ public interface UserService {
    *
    * @param emailAddress
    * @param request
+   * @param idempotencyKey the client's {@code Idempotency-Key} header, or null if it sent none; a
+   *     retry carrying a key already recorded for this patron and location replays the original
+   *     response instead of charging again
    * @throws PaymentException if the package is unknown, the nonce is missing, or the charge fails
    */
-  AddFundsResponseDto addFunds(String emailAddress, AddFundsRequest request);
+  AddFundsResponseDto addFunds(String emailAddress, AddFundsRequest request, String idempotencyKey);
+
+  /** Equivalent to {@link #addFunds(String, AddFundsRequest, String)} with no idempotency key. */
+  default AddFundsResponseDto addFunds(String emailAddress, AddFundsRequest request) {
+    return addFunds(emailAddress, request, null);
+  }
 
   /** A payment gateway client token for the web UI's payment-method sheet to initialize its SDK with. */
   String generatePaymentClientToken();

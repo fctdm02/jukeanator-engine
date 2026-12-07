@@ -11,6 +11,7 @@ import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
@@ -192,8 +193,9 @@ public class UserController {
 
   @PostMapping("/add-funds")
   public ResponseEntity<AddFundsResponseDto> addFunds(@AuthenticationPrincipal String emailAddress,
-      @RequestBody AddFundsRequest request) {
-    return ResponseEntity.ok(userService.addFunds(emailAddress, request));
+      @RequestBody AddFundsRequest request,
+      @RequestHeader(value = "Idempotency-Key", required = false) String idempotencyKey) {
+    return ResponseEntity.ok(userService.addFunds(emailAddress, request, idempotencyKey));
   }
 
   /** A payment gateway client token for the web UI's payment-method sheet to initialize its SDK with. */

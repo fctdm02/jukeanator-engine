@@ -14,6 +14,7 @@ import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 import java.math.BigDecimal;
@@ -628,6 +629,54 @@ public class UserServiceTest extends AbstractServiceIntegrationTest {
     verify(eventPublisher).publishEvent(any(UserCreditsChangedEvent.class));
     verify(eventPublisher).publishEvent(any(PurchaseCompletedEvent.class));
     verify(paymentGateway).charge(eq(new BigDecimal("7.00")), eq("fake-nonce"));
+  }
+
+  @Test
+  void addFunds_withSameIdempotencyKeyRetried_replaysTheOriginalResponseWithoutChargingAgain() {
+
+    when(paymentGateway.charge(any(BigDecimal.class), anyString()))
+        .thenReturn(PaymentChargeResult.success("txn-123", "PayPal"));
+
+    AddFundsResponseDto first = userServiceImpl.addFunds(REGISTERED_EMAIL,
+        addFundsAt(LOC, "pkg-7", "fake-nonce"), "retry-key-1");
+    AddFundsResponseDto retried = userServiceImpl.addFunds(REGISTERED_EMAIL,
+        addFundsAt(LOC, "pkg-7", "fake-nonce"), "retry-key-1");
+
+    assertEquals(first, retried);
+    assertEquals(20, credits(), "the retry must not add a second helping of credits");
+    verify(paymentGateway, times(1)).charge(any(BigDecimal.class), anyString());
+    verify(userRepository, times(1)).storeAggregateRoot(userRoot);
+    verify(eventPublisher, times(1)).publishEvent(any(PurchaseCompletedEvent.class));
+  }
+
+  @Test
+  void addFunds_withoutAnIdempotencyKeyRepeated_chargesEveryTime() {
+
+    when(paymentGateway.charge(any(BigDecimal.class), anyString()))
+        .thenReturn(PaymentChargeResult.success("txn-123", "PayPal"));
+
+    userServiceImpl.addFunds(REGISTERED_EMAIL, addFundsAt(LOC, "pkg-7", "fake-nonce"));
+    userServiceImpl.addFunds(REGISTERED_EMAIL, addFundsAt(LOC, "pkg-7", "fake-nonce"));
+
+    verify(paymentGateway, times(2)).charge(any(BigDecimal.class), anyString());
+  }
+
+  @Test
+  void addFunds_withTheSameIdempotencyKeyAtADifferentLocation_isTreatedAsANewPurchase() {
+
+    when(paymentGateway.charge(any(BigDecimal.class), anyString()))
+        .thenReturn(PaymentChargeResult.success("txn-123", "PayPal"));
+    Integer otherLocation = Integer.valueOf(99);
+
+    userServiceImpl.addFunds(REGISTERED_EMAIL, addFundsAt(LOC, "pkg-7", "fake-nonce"),
+        "shared-key");
+    userServiceImpl.addFunds(REGISTERED_EMAIL, addFundsAt(otherLocation, "pkg-7", "fake-nonce"),
+        "shared-key");
+
+    // The key is scoped per (patron, location), matching the location_mobile_credit_usage/
+    // location_transaction mirror-sync convention -- reuse at a different location is a new
+    // purchase, not a reused retry.
+    verify(paymentGateway, times(2)).charge(any(BigDecimal.class), anyString());
   }
 
   @Test
