@@ -2,9 +2,11 @@
 
 The complete path from the current code base to the JukeANator iPhone app being live on the App Store, followed by the write-ups to give App Review. The Android equivalent is [google-appstore-submission-checklist.md](google-appstore-submission-checklist.md). Background on the Capacitor wrapper is in [MobileApp.md](MobileApp.md), and on payments in [WebPaymentsWithBraintree.md](WebPaymentsWithBraintree.md) and [per-location-accounts.md](per-location-accounts.md).
 
+A reusable, platform-only summary of the whole procedure (accounts, Capacitor, Codemagic, TestFlight, submission) is [ios-app-store-master-checklist.md](ios-app-store-master-checklist.md).
+
 Items marked (done) are already in the code base. Apple's guideline numbers are cited as of November 2026; confirm the current wording at developer.apple.com/app-store/review/guidelines before submitting.
 
-**Where it stands (2026-12-05):** the Apple Developer enrollment is submitted (enrollment ID P7M7327R67) and Apple is verifying the organization (Part 12, section 2). Codemagic is set up on the free plan, and its unsigned compile check of `mobile/ios` succeeded (Part 11, section 5), so the project builds with Apple's tools. Nothing else can be done until Apple approves the enrollment. Then continue with the membership payment and the Team ID (Part 12, section 2), the agreements, App ID, app record and API key (Part 12, sections 3 to 6), the Codemagic integration, certificate and profile (Part 11, section 5), and the first iOS TestFlight build.
+**Where it stands (2026-12-07):** the Apple Developer membership is active, and all Apple account steps are done: Team ID, EU trader status, App ID, app record (Apple ID 6844036861) and the App Store Connect API key (Part 12). Codemagic has the API key integration, an Apple Distribution certificate and the App Store profile (Part 11, section 5). The first signed build (commit 5149fc1) was built by Codemagic, uploaded, and processed in TestFlight as build 1. The internal group "JukeANator testers" receives every new build automatically, and the app was installed through TestFlight on a housemate's iPhone, where it opened and appeared to work. Next: thorough testing on an iPhone (Part 2, "Test on real iPhones"), then the store listing (Parts 5 to 9) and submission.
 
 ---
 
@@ -123,7 +125,7 @@ Edit this note so that it lists only what the submitted build actually does. A r
 - [ ] Add Funds with each payment method that will be offered (card first). Hide the rest. Check that the receipt email arrives and names the location.
 - [ ] Credits bought at one location do not show or work at another.
 - [ ] Rotation, small and large iPhones, dark surroundings (the UI is dark), poor network (an offline location gives a clear message).
-- [ ] TestFlight: upload a build (Product, Archive, Distribute App on a Mac, or the cloud build service's upload step, Part 11) and test it through TestFlight on at least one other person's phone.
+- [ ] TestFlight: upload a build (Product, Archive, Distribute App on a Mac, or the cloud build service's upload step, Part 11) and test it through TestFlight on at least one other person's phone. Upload and install done 2026-12-07: build 1 from Codemagic, installed on a housemate's iPhone through a forwarded internal invitation; it opened and appeared to work. The checks above are still to do on that phone. Apple requires no minimum number of testers; this testing is for our own confidence.
 
 ### App Store Connect listing
 
@@ -338,7 +340,7 @@ fastlane beta
 
 **Set up TestFlight itself**, in App Store Connect (My Apps > the app > TestFlight), once a first build has been uploaded (manually or via `fastlane beta`):
 
-- **Internal testing:** add people who already have a role on the App Store Connect team (up to 100) as internal testers. They get the build immediately, no Apple review needed — the fastest way to get it onto a second iPhone for Part 2's "Test on real iPhones" checklist.
+- **Internal testing:** add people who already have a role on the App Store Connect team (up to 100) as internal testers. They get the build immediately, no Apple review needed — the fastest way to get it onto a second iPhone for Part 2's "Test on real iPhones" checklist. Done 2026-12-07 with Codemagic instead of fastlane: internal group **JukeANator testers** (TestFlight tab, **+** next to INTERNAL TESTING), automatic distribution on, tester Thomas Myers. Each invitation link works once, for the Apple Account that redeems it; the first one was forwarded to and redeemed on a housemate's iPhone (Part 11, section 5).
 - **External testing:** create a group, add testers by email (or share a public TestFlight link, up to 10,000 testers total). The first build sent to an external group needs a one-time, lightweight "Beta App Review" from Apple (usually under a day); after that, new builds in the same group go out without review unless they change significantly. External testing needs a short "What to test" note and the Beta App Description filled in.
 - Builds expire from TestFlight after 90 days, so a beta that runs longer needs a fresh upload before then.
 
@@ -655,7 +657,10 @@ Before the first build:
 - [ ] Next year: the distribution certificate and the profile expire on Dec 7, 2027. Generate a new certificate in Codemagic, regenerate the profile with it at Apple, and fetch it again.
 - [ ] (done 2026-12-07) Put the app's numeric Apple ID (App Store Connect > the app > App Information > Apple ID) into `APP_STORE_APPLE_ID` in `codemagic.yaml`: **6844036861**. The build-number step needs it.
 - [ ] (done 2026-12-07: first signed build finished green, 2 min 40 s, commit 5149fc1; Build the signed .ipa 32 s, Publishing 1 min 12 s) Start a build: the application > Start new build > branch `main` > workflow **iOS TestFlight**. The dialog defaults to the first workflow in the file, iOS compile check (unsigned), so change it; if iOS TestFlight is missing, click the refresh button next to the list. The build may sit with all steps grey for several minutes while it waits for a free macOS machine; that is a queue, not a failure. The unsigned compile check took under a minute (57 seconds on 2026-12-05); the signed build adds signing, packaging and the upload, so expect a few minutes, plus App Store Connect's processing time afterwards.
-- [ ] When App Store Connect has processed the build (it emails when ready), add internal testers in TestFlight (Part 3, step 7) and install it with the TestFlight app on an iPhone.
+- [ ] (done 2026-12-07) When App Store Connect has processed the build, add internal testers in TestFlight (Part 3, step 7) and install it with the TestFlight app on an iPhone. Build 1 showed in App Store Connect > Apps > JukeANator > **TestFlight** tab as "Ready to Submit, expires in 90 days" within minutes, with no export-compliance question (Info.plist declares no non-exempt encryption). Internal group **JukeANator testers** created with the **+** next to INTERNAL TESTING, automatic distribution on (cannot be changed later), so every new Codemagic build reaches the group. Thomas Myers added as the internal tester; the invitation email went to `tom.myers@jukeanator.com`.
+- [ ] (done 2026-12-07) First install, without an iPhone of our own: the invitation email was forwarded to a housemate, who installed TestFlight with their own Apple Account, tapped **View in TestFlight** on the iPhone, accepted, and opened the app. It started and appeared to work; no thorough testing yet. An invitation's link is single-use: once redeemed, it is tied to the Apple Account that redeemed it, so forwarding works for one person per invitation, not as a way to add more testers.
+- [ ] Not a requirement: Apple sets no minimum number of testers or testing period before App Store submission (unlike Google Play's closed-test rule for new personal accounts). TestFlight testing is for our own confidence; App Review judges the submitted build itself.
+- [ ] To add more testers who are not App Store Connect users: create an **External Testing** group, fill in Test Information, and add the build. The first build of a version needs Beta App Review (often about a day). Then invite by email, or turn on a **public link** that anyone can open in TestFlight (with an optional tester limit). Internal testers must be App Store Connect users of the team (up to 100).
 
 Notes:
 
@@ -663,7 +668,8 @@ Notes:
 - **The server URL** baked into the bundled UI comes from `JUKEANATOR_API_BASE_URL` in `codemagic.yaml` (production). To build against a test server, change it there for that build.
 - **If a build fails,** the build log in Codemagic shows the failing step, and the Xcode logs are kept as artifacts. Signing errors almost always mean the profile or certificate setup above is incomplete, not a problem in the project.
 - **Free tier:** the free personal plan includes 500 macOS build minutes per month (shown on the Billing page as **Free macOS minutes personal use**, as of 2026-12-05), far more than occasional TestFlight builds need. No card is on file; do not click **Enable subscription**.
-- **Build history:** the Builds page (left menu) lists every build with its workflow, branch, commit and duration. Build #1 (2026-12-05) was the compile check from commit 187967b.
+- **Build history:** the Builds page (left menu) lists every build with its workflow, branch, commit and duration. Build #1 (2026-12-05) was the compile check from commit 187967b. The first iOS TestFlight build (2026-12-07, commit 5149fc1, 2 min 40 s) became TestFlight build 1; the build-number step reads the newest TestFlight build, so the next upload becomes build 2.
+- **TestFlight builds expire after 90 days.** Build 1 expires about 2027-03-07; start a new Codemagic build before then if testing continues.
 
 ---
 

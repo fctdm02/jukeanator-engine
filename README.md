@@ -12,6 +12,7 @@ This file is for developers: building the application with Maven, running it fro
 - [LinuxConfig.md](LinuxConfig.md): the same for Linux Mint.
 - [MasterConfig.md](MasterConfig.md): the MySQL database and master mode setup.
 - [docs/MobileApp.md](docs/MobileApp.md): how the iOS/Android app wraps the Web/Mobile UI (see also "Mobile App Packaging/Deployment" below).
+- [docs/ios-app-store-master-checklist.md](docs/ios-app-store-master-checklist.md) and [docs/android-google-play-master-checklist.md](docs/android-google-play-master-checklist.md): reusable step-by-step procedures for building a Capacitor app on Windows and publishing it on the App Store (with Codemagic) and Google Play.
 
 # Setting Up a Development PC
 
@@ -221,6 +222,8 @@ Due to Maven's design, elements are inherited from the parent POM to the project
 
 The JukeANator iPhone and Android apps are the same Web/Mobile UI that the server serves at `/app/` (`src/main/resources/static/app`), packaged as native apps with [Capacitor](https://capacitorjs.com/). There is one UI codebase; the `mobile` folder holds only the wrapper project. How the wrapper works is described in [docs/MobileApp.md](docs/MobileApp.md).
 
+The whole procedure, from an empty Windows PC to each store, is summarized as a reusable master checklist for each platform: [docs/ios-app-store-master-checklist.md](docs/ios-app-store-master-checklist.md) (Capacitor, Apple Developer, App Store Connect, Codemagic, TestFlight) and [docs/android-google-play-master-checklist.md](docs/android-google-play-master-checklist.md) (Capacitor, Android Studio, Play Console, internal testing). The detailed store checklists remain the record of JukeANator's own answers and review arguments.
+
 The app is built with the server URL `https://www.jukeanator.com` and the app ID `com.jukeanator.app`. The app ID is used as both the iOS bundle ID and the Android application ID, and it can never be changed once the app is uploaded to either store.
 
 ## Installation/Setup
@@ -389,8 +392,11 @@ The complete path from the current state to both apps being available in the sto
   - (done 2026-12-07) Under Settings, Integrations, Developer Portal, the API key is uploaded with its Key ID and Issuer ID, named `JukeANator App Store Connect` (the name `codemagic.yaml` expects).
   - (done 2026-12-07) Under Code signing identities, an Apple Distribution certificate is generated (`jukeanator_apple_distribution.p12` in `C:\Users\jukeanator\keystores\`, password kept outside git; expires 2027-12-07). The App Store provisioning profile `JukeANator App Store` for `com.jukeanator.app` was created at developer.apple.com and fetched into Codemagic.
   - (done 2026-12-07) `APP_STORE_APPLE_ID` in `codemagic.yaml` is set to the app's numeric Apple ID, 6844036861. Push it with the other changes.
-  - (done 2026-12-07) Start a build of the "iOS TestFlight" workflow on `main`. The first signed build (commit 5149fc1) finished in 2 min 40 s and uploaded to App Store Connect. When App Store Connect has processed it, add internal testers in TestFlight.
-- Testing: Windows has no iPhone simulator, so test each build on a real iPhone with the TestFlight app. Most of the UI can be checked first in a desktop browser.
+  - (done 2026-12-07) Start a build of the "iOS TestFlight" workflow on `main`. The first signed build (commit 5149fc1) finished in 2 min 40 s and uploaded to App Store Connect.
+  - (done 2026-12-07) In App Store Connect (Apps, JukeANator, TestFlight tab), build 1 was processed within minutes ("Ready to Submit", no export-compliance question). An internal group "JukeANator testers" was created with automatic distribution on, so every new Codemagic build reaches it, and Thomas Myers was added as a tester.
+  - (done 2026-12-07) The invitation email was forwarded to a housemate with an iPhone, who installed TestFlight with their own Apple Account, accepted the invitation and opened the app; it started and appeared to work. Thorough testing is still to do.
+- Testing: Windows has no iPhone simulator, so test each build on a real iPhone with the TestFlight app. Most of the UI can be checked first in a desktop browser. Still to test on an iPhone: voice search, the location prompt, the Add Funds payment methods inside the app, and the layout around the notch.
+- Testers: internal testers must be App Store Connect users of the team (up to 100), and each invitation link works once, for the Apple Account that redeems it. For anyone else, create an External Testing group; after a one-time Beta App Review, invite by email or share a public TestFlight link. Apple sets no minimum number of testers or testing period before App Store submission, unlike Google Play's closed-test rule for new personal accounts.
 - A Mac is optional. One running a current macOS with Xcode can still build and run the app directly (`npm install`, then `npm run ios` from `mobile`, then Run in Xcode), and is the only way to use the iPhone simulator or inspect the app's page with Safari. Part 3 of the Apple checklist covers setting one up.
 
 ### 8. Prepare the store listings

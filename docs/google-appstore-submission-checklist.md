@@ -2,6 +2,8 @@
 
 The complete path from the current code base to the JukeANator Android app being live on Google Play, followed by the write-ups that justify it to Google's review. The iPhone equivalent is [apple-appstore-submission-checklist.md](apple-appstore-submission-checklist.md). Background on the Capacitor wrapper is in [MobileApp.md](MobileApp.md), and on payments in [WebPaymentsWithBraintree.md](WebPaymentsWithBraintree.md) and [per-location-accounts.md](per-location-accounts.md).
 
+A reusable, platform-only summary of the whole procedure (tools, Capacitor, Play Console account, signing, internal testing, release) is [android-google-play-master-checklist.md](android-google-play-master-checklist.md).
+
 Items marked (done) are already in the code base. Google's policies are cited as of November 2026; confirm the current wording in the Play Console Policy Center before submitting.
 
 **Where it stands (2026-11-26, unchanged since):** the organization developer account is fully set up and verified (Part 2, "Accounts"). Release 1 (1.0, `versionCode` 1) is in **internal testing**, the beta phase: it is available without Google review to the "JukeANator testers" email list, where testers see the temporary name "com.jukeanator.app (unreviewed)" (Part 2, "Test on real Android phones"). It is installed from Google Play on the owner's Samsung Galaxy S24+. Android work is paused while the iPhone app is set up. Before the next upload (`versionCode` 2), retest voice search with speech-recognition 8.0.0 (Part 2, "App features"). Then the store listing, App content forms and the production release follow (Part 2, from "Play Console: App content" on, and Part 10).
