@@ -120,3 +120,5 @@ ITEMS DEFERRED TO A LATER DATE
     is set correctly -- no fallback to folder structure needed, unlike use-top-folder-for-genre
     (see docs/TopFoldersForGenreAndNonGenreMode.md, item 10 above). Not implemented yet: songs cannot be
     assumed to have a genre tag at all today, so this must stay off by default and opt-in only.
+
+    

@@ -364,10 +364,17 @@ The complete path from the current state to both apps being available in the sto
 
 - Google Play Console (done 2026-11-26, organization account): 25 USD one-time, at play.google.com/console. A personal account must run a closed test with at least 12 testers for 14 days before the app can be published; an organization account does not, but needs a D-U-N-S number.
 - Apple Developer Program: 99 USD per year, at developer.apple.com. Enroll as the organization Digital Jukebox Technologies, L.L.C., with the same D-U-N-S number as Google Play. Verification usually takes a few business days and can take about two weeks, so start early. In order:
-  - Check that Apple's D-U-N-S lookup tool (developer.apple.com/enroll/duns-lookup) finds the company, with the legal name exactly as in the Dun & Bradstreet record.
-  - Create an Apple Account for `tom.myers@jukeanator.com` with two-factor authentication, separate from any personal Apple Account.
-  - Enroll at developer.apple.com/programs/enroll (or in the Apple Developer app on an iPhone) as Company / Organization. Answer Apple's verification phone call, which may come from an unknown number, then pay the fee from the link in Apple's email.
-  - In the Apple developer account, register the App ID `com.jukeanator.app`. In App Store Connect, create the app record and note its numeric Apple ID, then create an App Store Connect API key for Codemagic. The API key file (`.p8`) can be downloaded only once; keep it outside git, next to the Android upload keystore.
+  - (done 2026-12-05) Check that Apple's D-U-N-S lookup tool (developer.apple.com/enroll/duns-lookup) finds the company, with the legal name exactly as in the Dun & Bradstreet record.
+  - (done 2026-12-05) Create an Apple Account for `tom.myers@jukeanator.com` with two-factor authentication, separate from any personal Apple Account.
+  - (done) Enroll at developer.apple.com/programs/enroll (or in the Apple Developer app on an iPhone) as Company / Organization. Submitted on the website on 2026-12-05 (enrollment ID P7M7327R67) and accepted by Apple on 2026-12-06.
+  - (done 2026-12-07) Sign in at developer.apple.com/account, accept the Apple Developer Program License Agreement, and pay the 99 USD membership fee.
+  - (done 2026-12-07) Apple processes the payment, which can take up to 48 hours. Here the membership was active the same day: App Store Connect opened as Digital Jukebox Technologies, L.L.C. with an empty Apps list.
+  - (done 2026-12-07) Team ID: **6HGC365Y5V**, on the Membership details card of the Account page at developer.apple.com/account.
+  - (done 2026-12-07) In App Store Connect (top menu, •••, Business), the EU trader status is declared as **Trader**, as on Google Play, and shows as Active.
+  - (done 2026-12-07) In the Apple developer account, the App ID `com.jukeanator.app` (description JukeANator, no capabilities yet) is registered.
+  - (done 2026-12-07) In App Store Connect, the app record JukeANator is created (company name JukeANator, SKU `jukeanator-ios`), Apple ID **6844036861**.
+  - (done 2026-12-07) App Store Connect API key for Codemagic: Team Key `Codemagic`, App Manager access, Key ID `Y9RVVQX37S`, Issuer ID `879bb04c-fa15-46a7-bc61-4f4d2c1f7d47`. The key file `AuthKey_Y9RVVQX37S.p8` (downloadable only once) is in `C:\Users\jukeanator\keystores\`, next to the Android upload keystore, and never goes in git. Keep a backup copy.
+  - Next: the Codemagic setup in step 7.
   - Click-by-click steps: [docs/apple-appstore-submission-checklist.md](docs/apple-appstore-submission-checklist.md), Part 12.
 - Both stores require a privacy policy URL (`https://www.jukeanator.com/privacy_policy.html` exists) and an in-app way to delete the account (already in the Profile screen).
 
@@ -379,9 +386,9 @@ The complete path from the current state to both apps being available in the sto
   - Commit and push `codemagic.yaml`, `mobile/ios` and the `mobile/package.json` and `package-lock.json` changes.
   - Sign up at codemagic.io with "Sign up with GitHub" (account `fctdm02`), and let the Codemagic GitHub App access only `jukeanator-engine`. The free plan needs no credit card.
   - Add the repository as an application, and choose `codemagic.yaml` as its configuration.
-  - Under Integrations, Developer Portal, upload the API key with its Key ID and Issuer ID, and name it `JukeANator App Store Connect` (the name `codemagic.yaml` expects).
-  - Under Code signing identities, generate an Apple Distribution certificate, then fetch the App Store provisioning profile for `com.jukeanator.app`, creating it at developer.apple.com first if none exists.
-  - Replace `0000000000` in `APP_STORE_APPLE_ID` in `codemagic.yaml` with the app's numeric Apple ID, and push.
+  - (done 2026-12-07) Under Settings, Integrations, Developer Portal, the API key is uploaded with its Key ID and Issuer ID, named `JukeANator App Store Connect` (the name `codemagic.yaml` expects).
+  - (done 2026-12-07) Under Code signing identities, an Apple Distribution certificate is generated (`jukeanator_apple_distribution.p12` in `C:\Users\jukeanator\keystores\`, password kept outside git; expires 2027-12-07). The App Store provisioning profile `JukeANator App Store` for `com.jukeanator.app` was created at developer.apple.com and fetched into Codemagic.
+  - (done 2026-12-07) `APP_STORE_APPLE_ID` in `codemagic.yaml` is set to the app's numeric Apple ID, 6844036861. Push it with the other changes.
   - Start a build of the "iOS TestFlight" workflow on `main`. When App Store Connect has processed it, add internal testers in TestFlight.
 - Testing: Windows has no iPhone simulator, so test each build on a real iPhone with the TestFlight app. Most of the UI can be checked first in a desktop browser.
 - A Mac is optional. One running a current macOS with Xcode can still build and run the app directly (`npm install`, then `npm run ios` from `mobile`, then Run in Xcode), and is the only way to use the iPhone simulator or inspect the app's page with Safari. Part 3 of the Apple checklist covers setting one up.
