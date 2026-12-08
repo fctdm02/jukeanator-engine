@@ -41,14 +41,16 @@ Follow these steps for every new test build of the mobile app. The web UI is bun
 
 ### Before either platform
 
-1. **Deploy the server first, if the release needs it.** The app talks to production (`https://www.jukeanator.com`). If the release depends on a server change (a new endpoint, a migration, a `SecurityConfig` change), deploy it first (`mvnw clean deploy -Pprod`, see "Deploying to the Production Server" in README.md) and check that it is up. Otherwise testers get the new UI against the old server.
+1. **Deploy to production first, whenever the web UI or the server changed.** Deploy with `mvnw clean deploy -Pprod` (see "Deploying to the Production Server" in README.md) and check that the site is up. There are two reasons:
+   - The app talks to production (`https://www.jukeanator.com`). If the release depends on a server change (a new endpoint, a migration, a `SecurityConfig` change), testers would otherwise get the new UI against the old server.
+   - Every production deploy adds 1 to the UI version in `src/main/resources/static/app/js/version.js` (the last part of `1.0.0.N`), which My Account shows as "Help (1.0.0.N)". The app bundles whatever number that file has when the web UI is synced (step 4). Without a deploy, a build with a changed UI shows the same number as the previous build, and the website does not have the change either. So deploy before the sync, not after.
 2. **Increase the version numbers.**
    - Android, every upload: increase `versionCode` by one in `mobile/android/app/build.gradle`. Google Play rejects a bundle whose version code it has seen before. Also set `versionName` (the version testers see, for example `1.0.2`).
    - iOS: set `MARKETING_VERSION` in `mobile/ios/App/App.xcodeproj/project.pbxproj` (two lines, Debug and Release) to the same value as `versionName`. This is optional for a TestFlight build and required for a new App Store version. Never change `CURRENT_PROJECT_VERSION`: Codemagic sets the build number.
 3. **Install packages, only if a plugin changed.** If `mobile/package.json` changed (a plugin added or upgraded, including a change pulled from git), run `npm.cmd install` in the `mobile` folder (see the commands below). In the repository root it fails with "Could not read package.json" (ENOENT).
 4. **Copy the web UI into both native projects** with `npm.cmd run sync` in the `mobile` folder. It runs `sync-web` and then `cap sync`, and updates both `mobile/android` and `mobile/ios`. Do not run `cap sync` alone: it skips copying the web UI. Never edit files in `mobile/www`; they are regenerated on every sync.
 5. **Check the sync output.** It lists the plugins found for Android and for iOS; every plugin in `mobile/package.json` should appear in both lists. A "does not have a Package.swift" warning means that plugin is left out of the iOS build without any other error: treat it as a failure, and upgrade or replace the plugin.
-6. **Commit and push.** Include the web UI and server changes, `mobile/package.json` and `mobile/package-lock.json`, and everything the sync changed in `mobile/android` and `mobile/ios`. Codemagic builds the iOS app from what is pushed to `main`, and its `npm ci` installs exactly what `mobile/package-lock.json` lists.
+6. **Commit and push.** Include the web UI and server changes, the `version.js` that the deploy in step 1 increased, `mobile/package.json` and `mobile/package-lock.json`, and everything the sync changed in `mobile/android` and `mobile/ios`. Then the iOS build shows the same UI version as the Android build and the website. Codemagic builds the iOS app from what is pushed to `main`, and its `npm ci` installs exactly what `mobile/package-lock.json` lists.
 
 The commands for steps 3 and 4, in PowerShell (skip `npm.cmd install` when `mobile/package.json` did not change):
 
@@ -65,6 +67,8 @@ $env:JUKEANATOR_API_BASE_URL = 'https://test.example.com'; npm.cmd run sync
 ```
 
 Before uploading, test the build on a phone (see "Run on an Android phone over USB" below), especially after a plugin change.
+
+To check which build is installed, open My Account (signed in). The Help row shows the UI version and the store version, for example "Help (1.0.0.5 · app 1.0.2 build 4)": the UI version from step 1, then `versionName` and `versionCode` on Android, or `MARKETING_VERSION` and the Codemagic build number on iOS. The store version and build must match what Play Console or TestFlight lists for the release (for example `4 (1.0.2)` or `1.0.2 (4)`). The website shows only the UI version. Builds made before 2026-12-08 show plain "Help".
 
 ### Android
 
@@ -304,6 +308,7 @@ To change the artwork, replace the files in `mobile/assets` (or edit and re-run 
 
 - **Geo-fence location.** The web UI reads the position with `navigator.geolocation`. In the Android app, Capacitor's WebView asks the patron for the location permissions declared in `AndroidManifest.xml`. On iOS, the WebView asks for permission using the `NSLocationWhenInUseUsageDescription` text in `mobile/ios/App/App/Info.plist`.
 - **Voice search.** A microphone button in the search bars uses the phone's own speech recognizer through the `@capacitor-community/speech-recognition` plugin. `app.js` calls it through Capacitor's native bridge (`Capacitor.nativePromise`), because the UI loads no bundler or `@capacitor/core`, and shows the button only when the plugin is in the build. On Android the plugin adds the microphone permission itself. On iOS, the permission prompts use the `NSMicrophoneUsageDescription` and `NSSpeechRecognitionUsageDescription` texts in `Info.plist`; without them iOS would close the app the first time the microphone is tapped. The plugin was upgraded from 7.0.1 to 8.0.0 on 2026-12-04, because 7.x does not support Swift Package Manager and was left out of the iOS build. The methods and events `app.js` uses did not change. The Android release in Google Play internal testing (1.0, `versionCode` 1, 2026-11-26) was built with 7.0.1, so the next Android upload is the first Android build with 8.0.0. After pulling a change to `mobile/package.json`, run `npm install` in `mobile` before `npm run android`.
+- **Store version on My Account.** The `@capacitor/app` plugin (8.1.2, added 2026-12-08) gives `app.js` the installed app's store version and build (`App.getInfo`), which the Help row on My Account shows after the UI version. Like voice search, it is called through `Capacitor.nativePromise`, and the row shows only the UI version when the plugin is not in the build (the website, or older app builds). It needs no permission and no `Info.plist` text. Side effect on Android: Android's own Back button (the "<" at the bottom of the screen, or the back gesture) is handled by this plugin. Without it, Back closes the app from any screen; this was seen on 2026-12-08 in the internal testing release, where Back on View Queue went to the phone's home screen. With the plugin and no back-button listener of its own, Back should go back through the app's screen history (which `app.js` records with `history.pushState`), as the on-screen back arrow does, and close the app only from the first screen. That is expected from Capacitor's documentation and not yet tested; see "Still to do".
 
 ## iOS project settings
 
@@ -357,6 +362,7 @@ Testing without a Mac: Windows has no iOS Simulator, so iOS testing is done on a
 
 ## Still to do
 
+- Before the next Android upload, test Android's own Back button (the "<" at the bottom of the screen, or the back swipe gesture; not the app's on-screen back arrow) with the `@capacitor/app` plugin (added 2026-12-08, see Native features): from a sub-screen such as View Queue or My Account it should return to the previous screen, and from the home screen it should close the app. Also check that My Account's Help row shows the store version and build.
 - Before the next Android upload (`versionCode` 3), retest voice search on Android with plugin 8.0.0: `npm.cmd run sync`, then Sync Project with Gradle Files in Android Studio, then run it on the phone. Deferred while the iPhone app is the priority; the internal testing release already out uses 7.0.1 and is not affected.
 - iPhone testing of TestFlight build 1 (the setup and first install are done, 2026-12-07): voice search, the microphone, speech and location permission prompts, the geo-fence, Add Funds payment methods in the WebView, and safe areas around the notch.
 - Native plugins: a barcode scanner for jukebox QR codes, and push notifications. The geo-fence already works in the Android app through the WebView's location access (`AndroidManifest.xml` declares the location permissions); on iOS it uses the `Info.plist` location text and has not been tested on an iPhone yet.
