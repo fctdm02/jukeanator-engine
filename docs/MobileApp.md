@@ -35,25 +35,22 @@ The iOS project was added the same way, from Windows, on 2026-12-04 (`npx cap ad
 
 On this PC, PowerShell's execution policy blocks `npm.ps1`, so run `npm.cmd` and `npx.cmd` instead of `npm` and `npx`.
 
-## Day-to-day workflow
+## Day-to-day Workflow for Deploying New Builds to Google Play/Apple App Store
 
-After changing the web UI, copy it into the native projects and open the IDE:
+Follow these steps for every new test build of the mobile app. The web UI is bundled inside the app, so patrons and testers get a web UI change only through a new build. Do **Before either platform** first, then the **Android** and **iOS** steps, in either order.
 
-```
-npm run android
-```
+### Before either platform
 
-or on a Mac:
+1. **Deploy the server first, if the release needs it.** The app talks to production (`https://www.jukeanator.com`). If the release depends on a server change (a new endpoint, a migration, a `SecurityConfig` change), deploy it first (`mvnw clean deploy -Pprod`, see "Deploying to the Production Server" in README.md) and check that it is up. Otherwise testers get the new UI against the old server.
+2. **Increase the version numbers.**
+   - Android, every upload: increase `versionCode` by one in `mobile/android/app/build.gradle`. Google Play rejects a bundle whose version code it has seen before. Also set `versionName` (the version testers see, for example `1.0.2`).
+   - iOS: set `MARKETING_VERSION` in `mobile/ios/App/App.xcodeproj/project.pbxproj` (two lines, Debug and Release) to the same value as `versionName`. This is optional for a TestFlight build and required for a new App Store version. Never change `CURRENT_PROJECT_VERSION`: Codemagic sets the build number.
+3. **Install packages, only if a plugin changed.** If `mobile/package.json` changed (a plugin added or upgraded, including a change pulled from git), run `npm.cmd install` in the `mobile` folder (see the commands below). In the repository root it fails with "Could not read package.json" (ENOENT).
+4. **Copy the web UI into both native projects** with `npm.cmd run sync` in the `mobile` folder. It runs `sync-web` and then `cap sync`, and updates both `mobile/android` and `mobile/ios`. Do not run `cap sync` alone: it skips copying the web UI. Never edit files in `mobile/www`; they are regenerated on every sync.
+5. **Check the sync output.** It lists the plugins found for Android and for iOS; every plugin in `mobile/package.json` should appear in both lists. A "does not have a Package.swift" warning means that plugin is left out of the iOS build without any other error: treat it as a failure, and upgrade or replace the plugin.
+6. **Commit and push.** Include the web UI and server changes, `mobile/package.json` and `mobile/package-lock.json`, and everything the sync changed in `mobile/android` and `mobile/ios`. Codemagic builds the iOS app from what is pushed to `main`, and its `npm ci` installs exactly what `mobile/package-lock.json` lists.
 
-```
-npm run ios
-```
-
-Both run `sync-web`, then `cap sync` (copies `www` into the native projects and updates plugins), then open Android Studio or Xcode, where the app is run on an emulator or a connected phone.
-
-Without a Mac, run `npm.cmd run sync` instead. It updates both `mobile/android` and `mobile/ios` without opening an IDE. Commit the result and push it, then start an iOS build in Codemagic.
-
-When a plugin has been added or upgraded (any change to `mobile/package.json`, including one pulled from git), first run `npm.cmd install` in the `mobile` folder, then sync. Every npm command here runs in `mobile`; in the repository root, `npm install` fails with "Could not read package.json" (ENOENT). Commit the updated `mobile/package-lock.json` with the plugin change, because Codemagic's iOS build runs `npm ci`, which installs exactly what the lock file lists. Use `npm run sync` (or `npm run android`), not `cap sync` alone, which skips copying the web UI.
+The commands for steps 3 and 4, in PowerShell (skip `npm.cmd install` when `mobile/package.json` did not change):
 
 ```
 cd C:\dev-wks\projects\jukeanator-engine\mobile
@@ -61,13 +58,196 @@ npm.cmd install
 npm.cmd run sync
 ```
 
-`cap sync` warns "does not have a Package.swift" for any plugin that does not support Swift Package Manager. Such a plugin is left out of the iOS build without any other error, so treat that warning as a failure: upgrade the plugin or replace it.
-
-To point a build at a different master (for example a test server), set `JUKEANATOR_API_BASE_URL` for that run. In PowerShell:
+To build against a server other than production (for example a test server), set `JUKEANATOR_API_BASE_URL` for that run instead:
 
 ```
-$env:JUKEANATOR_API_BASE_URL = 'https://test.example.com'; npm run sync
+$env:JUKEANATOR_API_BASE_URL = 'https://test.example.com'; npm.cmd run sync
 ```
+
+Before uploading, test the build on a phone (see "Run on an Android phone over USB" below), especially after a plugin change.
+
+### Android
+
+Android builds are made locally in Android Studio and uploaded to Google Play by hand.
+
+#### 1. Open the project in Android Studio
+
+1. Open Android Studio on the `mobile/android` project. If it is closed, `npm.cmd run android` in the `mobile` folder does the same sync as `npm.cmd run sync` and then opens it.
+2. Choose **File, Sync Project with Gradle Files** (the elephant icon at the top right) and wait until the bottom status bar shows it has finished. Without it, Android Studio may build the old web files or plugins.
+
+#### 2. Build the signed bundle
+
+1. Choose **Build, Generate Signed App Bundle or APK...** (in newer versions **Build, Generate Signed App Bundle / APK**).
+2. Select **Android App Bundle** (not APK) and click **Next**.
+3. On the key store page:
+   - **Key store path:** click **Choose existing...** and select `C:\Users\jukeanator\keystores\jukeanator-upload.jks`.
+   - **Key store password** and **Key password:** from the password manager.
+   - **Key alias:** `upload` (use the folder icon to pick it if it is empty).
+   - **Remember passwords** can be ticked to save typing next time.
+   - Click **Next**.
+4. On the build variant page, click **release** so it is highlighted (if nothing is highlighted, nothing is built), leave the destination folder as suggested (`mobile\android\app`), and click **Create**.
+5. Wait for the build (a minute or two; progress in the bottom status bar). A notification says the bundle was generated, with a **locate** link. The file is `mobile\android\app\release\app-release.aab` (ignored by git).
+
+#### 3. Upload it to Internal testing in Play Console
+
+1. Open play.google.com/console and sign in as tom.myers@jukeanator.com, which owns the developer account.
+2. Select the **JukeANator** app.
+3. In the left menu, click **Test and release** to expand it, then **Testing** to expand it, then **Internal testing**. The page may open on the **Testers** tab (the tester email list); that is the right page. If the window is narrow, the left menu covers part of the page; collapse it with the panel icon next to "Google Play Console" at the top left.
+4. Click the blue **Create new release** button at the top right of the page.
+5. On the **Create internal testing release** page, under **App bundles**, click **Upload** and choose `mobile\android\app\release\app-release.aab`. When the upload finishes, the file name appears under the upload box with a table below it. Its **Version** column shows the `versionCode`, then the `versionName` in brackets, as set in `mobile/android/app/build.gradle` (for example `4 (1.0.2)` for `versionCode 4`, `versionName "1.0.2"`); check that it is the new version. If Play instead shows an error that the version code has already been used, increase `versionCode` (Before either platform, step 2), rebuild the bundle and upload it again.
+6. **Previous release:** the bundle from the previous release is listed under **Not included**. Leave it there (do not click **Include**), so testers get only the new version.
+7. **Release name:** Play fills in the version (for example `4 (1.0.2)`); keep it.
+8. **Release notes:** the box contains three lines. Keep the first and last lines (`<en-US>` and `</en-US>`, which tell Play the language) and replace only the middle line, "Enter or paste your release notes for en-US here", with what testers should try, for example: Stays signed in after closing the app. Remembers your email on the login screen.
+9. Click **Next** (bottom right). Warnings about a missing deobfuscation file or native debug symbols are normal for this app and can be ignored.
+10. On the **Preview and confirm** page, click **Save and publish** (older consoles: **Start rollout to Internal testing**, then **Rollout**).
+
+Internal testing has no Google review, so the update usually reaches testers within minutes.
+
+#### 4. Testers
+
+- Testers are managed under **Internal testing, Testers**, on the "JukeANator testers" email list. Add each tester's Google account email there (up to 100).
+- Send new testers the **opt-in link** from the same page. Each tester opens it once, accepts, then installs the app from Google Play. Existing testers get the update through the Play Store.
+- Until the store listing is reviewed, testers see the temporary name "com.jukeanator.app (unreviewed)". That is expected.
+- On a phone that has the Android Studio copy of the app, uninstall it before installing the Play test release; the two are signed with different keys.
+
+### iOS
+
+No Mac is needed: Codemagic builds, signs and uploads the iPhone app from what is pushed to `main` (see "iOS builds with Codemagic" below for the one-time setup). The `npm run ios` script opens Xcode and works only on a Mac, so it is not part of this workflow.
+
+#### 1. Start the build in Codemagic
+
+1. Make sure **Before either platform** is done, including step 6 (commit and push): Codemagic builds the pushed code, not this PC's working copy.
+2. Open codemagic.io, sign in, and open the **jukeanator-engine** app in the Applications list.
+3. Click **Start new build** (top right).
+4. In the dialog, choose branch **main** and workflow **iOS TestFlight**, then click **Start new build**. The dialog defaults to the first workflow in `codemagic.yaml`, **iOS compile check (unsigned)**, which only checks that the code compiles and uploads nothing.
+5. The build may wait in a queue for a few minutes on the free plan. Then its steps can be watched live:
+   - **Install npm dependencies** (`npm ci`) installs from the committed `mobile/package-lock.json`; a lock file that was not committed fails here.
+   - **Copy the web UI and sync Capacitor** bundles the pushed web UI against `https://www.jukeanator.com`. Its log should list every plugin in `mobile/package.json`, with no "does not have a Package.swift" warning.
+   - **Apply signing profiles.**
+   - **Set the build number** prints `Build number: N`, one more than the newest build in TestFlight.
+   - **Build the signed .ipa** usually takes 5 to 15 minutes.
+   - **Publishing** uploads the build to App Store Connect.
+6. A green check means the upload succeeded. If a step fails, open it to read the error; the `.ipa` and the Xcode logs are under **Artifacts**.
+
+#### 2. Wait for Apple to process the build
+
+1. Open appstoreconnect.apple.com, then **Apps, JukeANator, TestFlight**.
+2. The new build appears under **iOS Builds** with the `MARKETING_VERSION` and the build number printed in step 1.5. It shows **Processing** for 10 to 30 minutes; Apple emails when it is done.
+3. If it shows **Missing Compliance**, click it and answer the encryption question. `Info.plist` already declares no special encryption (`ITSAppUsesNonExemptEncryption`), so this normally does not appear.
+
+#### 3. Internal testers
+
+TestFlight has two kinds of tester: internal (this step) and external (step 4). TestFlight shows each build as version (build number), for example **1.0.1 (2)**: the `MARKETING_VERSION` and the build number Codemagic set.
+
+**Which App Store Connect screen does what.** Adding testers is spread over several screens that look alike:
+
+- **TestFlight, Builds, iOS** (left menu): every uploaded build, grouped by version, with its status. **Ready to Submit** means the build is available to the internal group but has not been submitted for external review; it is not an error. **Testing** means testers can install it. **Expired** builds no longer open.
+- **TestFlight, INTERNAL TESTING, JukeANator testers**: the internal group. Its **Testers** tab lists each tester with the installed build and device; its **+** opens an **Add Testers to the Group** dialog that lists only existing team members, with no field for a new email address.
+- **Users and Access** (top menu, outside TestFlight): the App Store Connect team. A new internal tester is added here first, never in TestFlight.
+- **TestFlight, EXTERNAL TESTING, JukeANator beta**: the external group. While it has no builds and no testers it shows no tabs, only a "To start testing with external testers" box with **Add Builds** and **Invite Testers** links; after that it has **Testers**, **Builds** and **Settings** tabs.
+- **TestFlight, Additional, Test Information**: the app description and reviewer details for external testing. If it was never saved, the same form opens as a **Test Information** dialog in the middle of **Add Builds** for an external group (with **Previous**, **Cancel** and **Next** buttons); **Next** stays greyed out until the required fields are filled in.
+
+**How internal testing works**
+
+- Internal testers are members of the App Store Connect team (Users and Access), up to 100, in the **JukeANator testers** group. They need no review: a build is available to them as soon as processing finishes, and Apple emails "JukeANator 1.0.1 (2) for iOS is now available to test".
+- The workflow uploads with `submit_to_testflight: false`; the internal group still gets each new build automatically when **automatic distribution** is on for that group. If it is off, open the group's **Builds** tab, click **+** and add the build.
+- Testers get the update in the TestFlight app, which installs the newest build by default. Older builds stay installable on purpose under **Previous Builds** until they expire. To retire an old build early, click it and choose **Expire Build** (cannot be undone).
+- The group's **Testers** tab shows, for each tester, which build is installed and on which device.
+- Use internal testing only for trusted people: each internal tester gets a (limited) login to the App Store Connect team. Everyone else goes through external testing (step 4).
+- A TestFlight invitation email can be accepted on any iPhone, with that phone's own Apple ID, and the installs are then recorded under the invited email. This is not a way to share the app: everyone outside the App Store Connect team goes through external testing.
+- Every TestFlight build expires 90 days after upload and then no longer opens, so upload a new build at least every 90 days while testing continues. Expiring a build early also stops it opening on phones that still have it, until they update in TestFlight.
+
+**Inviting an internal tester.** The **+** on the group's **Testers** tab only lists people who are already team members; it has no field for a new email address. Add the person to the team first.
+
+Internal testing needs two separate acceptances by the tester, with a step by the account owner in between:
+
+- **First acceptance, joining the team:** the owner invites the person in **Users and Access** (steps 1 to 6 below), and the person accepts the App Store Connect team invitation email. Until they accept, they are not listed in the TestFlight **Add Testers** dialog, so they cannot be added as a tester yet. Ask them to tell you when they have accepted, and to check their spam folder if the email does not arrive.
+- **Owner's step:** add the person to **JukeANator testers** in TestFlight (step 7). This sends the TestFlight invitation at once.
+- **Second acceptance, joining the test:** the person accepts the TestFlight invitation on their iPhone and installs the app (step 8).
+
+Apple designed internal testing for a company's own staff, who already belong to the team. For anyone else, external testing (step 4) is simpler for the tester: one TestFlight invitation (or the public link), no team invitation and no App Store Connect access, at the cost of a Beta App Review for each version.
+
+The steps:
+
+1. In App Store Connect, open **Users and Access** (top menu, or the link in the Add Testers dialog).
+2. On the **People** tab, click the blue **+** (above the user list). A **New User** dialog opens. Enter the person's first name, last name and email. Use the email address of the Apple Account signed in on their iPhone, so they accept the invitation with the same account they use in TestFlight.
+3. **Roles:** tick exactly one box, **Customer Support** (**Next** stays greyed out until a role is ticked). Roles decide what the person can see and change in App Store Connect; any role can be an internal tester, so pick the one that grants the least. Customer Support can read and reply to App Store customer reviews and cannot change the app, its builds, prices, payments or the team. Leave **Admin**, **Finance**, **Sales**, **Developer**, **App Manager** and **Marketing** unticked: they grant access to builds and certificates, the app's listing and pricing, sales figures or banking and tax details.
+4. **Additional Resources:** leave every box unticked. These are extra permissions on top of the role (sales and finance reports, signing certificates and profiles, creating new apps, API keys) that a tester never needs. Some boxes are greyed out until a role is ticked; that is normal.
+5. Click **Next**. An **App Access For** (person's name) dialog lists the account's apps with checkboxes. JukeANator is the only app and is already ticked, so nothing needs to change; if more apps are ever added, tick only **JukeANator**, so the person sees no other app on the account.
+6. Click **Invite**. Apple emails the person an invitation to join the team (this is not yet the TestFlight invitation). They open it and accept it, signing in with their Apple Account. Until then, **Users and Access** shows them as invited, and they may not be listed in the Add Testers dialog yet.
+7. In TestFlight, open **JukeANator testers**, then the **Testers** tab, click **+**. In the **Add Testers to the Group** dialog, tick the person's email and click **Add**. They now appear in the group's tester list.
+8. Apple sends a second email, the TestFlight invitation. On the iPhone the person installs the free **TestFlight** app from the App Store, taps **View in TestFlight** in the email (or enters the redeem code from the email in TestFlight), and taps **Install** for JukeANator. TestFlight installs the newest build.
+9. Check the group's **Testers** tab: the person's status changes from invited to **Installed** with the build number, for example **Installed 1.0.1 (2)**.
+
+**What the tester sees.** The tester's side is confusing, because the team invitation goes through Apple's developer website, which is built for developers and mentions the paid Apple Developer Program. One tester enrolled in the program by mistake and then believed she had been charged 99 USD; the membership and fee she saw were the account owner's (Digital Jukebox Technologies), not hers. Send new internal testers the message below before inviting them, and walk them through it.
+
+First email, the team invitation (from Apple, about joining Digital Jukebox Technologies, L.L.C. in App Store Connect):
+
+- Opening the link leads to an Apple sign-in page. The tester signs in with the Apple Account they use on their iPhone. They should not create a new Apple Account if they already have one.
+- Apple may show account setup pages, for example "personalize your experience": name, country or region, language, and Apple's terms. Filling these in and agreeing to the terms is free. Marketing email options can be declined.
+- Apple's pages may offer to join or enroll in the **Apple Developer Program**, or show membership details and the 99 USD annual fee. The tester must not enroll: joining a team as a tester needs no membership and no payment. A membership or fee shown for Digital Jukebox Technologies is the account owner's own paid membership, which covers the whole team.
+- When the invitation is accepted, App Store Connect opens (with almost nothing in it for a Customer Support user), or a page says the tester has joined the team. The tester does not need App Store Connect for anything after that and can close it. The owner then adds them in TestFlight (step 7 above).
+
+Second email, the TestFlight invitation (from TestFlight, "invited you to test JukeANator"):
+
+- It arrives a few minutes after the owner adds the tester to the group; check the spam folder (AOL and Yahoo often file it there). It has a **View in TestFlight** button and a redeem code.
+- On the iPhone, tap **View in TestFlight**. If it does not open, install TestFlight from the App Store, tap **Redeem** in TestFlight and enter the code.
+- Tap **Accept**, then **Install**. JukeANator installs to the home screen like any app. TestFlight and the app are free; nothing in this step asks for payment.
+- On first launch the app asks for location (used to confirm the patron is at the venue when queueing a song) and the microphone (voice search). Then the tester signs in with a JukeANator patron account, or registers one and opens the verification email first.
+- From then on, TestFlight offers each new build as an update. A build stops opening after 90 days, or earlier if the owner expires it, until the tester updates.
+
+If a tester believes they were charged, they can check in a few minutes:
+
+- developer.apple.com/account, **Membership details**: "Apple Developer" or no membership means the free account only and no payment. "Apple Developer Program" with an expiration date a year away means a membership was bought.
+- iPhone **Settings**, their name, **Media and Purchases**, **View Account**, **Purchase History**, or reportaproblem.apple.com: a purchase in the Apple Developer app is listed there as Apple Developer Program, 99 USD.
+- Their email, including spam: a paid enrollment always sends a receipt or order confirmation with an order number.
+
+No membership, no purchase and no receipt means nothing was charged; an unfinished enrollment expires on its own. If a charge does appear, they request a refund at developer.apple.com/contact (**Membership and Account**) or reportaproblem.apple.com, stating that it was made by mistake while accepting a team invitation, and should do so promptly.
+
+Message to send new internal testers before inviting them (adapt as needed):
+
+> You will get two emails from Apple. The first invites you to join Digital Jukebox Technologies in App Store Connect: open it, sign in with the Apple Account you use on your iPhone, fill in any setup pages and accept. Do not enroll in the Apple Developer Program and do not pay anything; you do not need it, and any membership or 99 USD fee you see is mine, not yours. Tell me when you have accepted. The second email comes from TestFlight a few minutes after I add you: open it on your iPhone, tap View in TestFlight, then Accept and Install. Check your spam folder for both.
+
+To remove an internal tester, remove them from the group; to also end their App Store Connect access, remove them under **Users and Access**.
+
+#### 4. External testers
+
+External testers can be anyone with an iPhone; they install through a **Public Link** or an email invitation. Builds for them need Apple's Beta App Review.
+
+**Before the first submission, prepare a demo account.** Register a dedicated patron account on production (www.jukeanator.com), not a personal or admin account, and activate it from the verification email. Optionally give it a few credits so the reviewer does not need to buy credits. Keep its password in the password manager.
+
+**One-time: Test Information**
+
+1. In TestFlight, in the left menu under **Additional**, click **Test Information**. (If this was skipped, the same fields appear as a **Test Information** dialog during **Add Builds** for the external group; fill them in there the same way.)
+2. Under **Beta App Information**, fill in:
+   - **Beta App Description**, for example: JukeANator lets patrons browse a venue's jukebox library, buy credits, and queue songs from their phone.
+   - **Feedback Email**, for example tom.myers@jukeanator.com.
+   - **Marketing URL:** `https://www.jukeanator.com`.
+   - **Privacy Policy URL:** `https://www.jukeanator.com/privacy_policy.html` (required for external testing).
+3. Under **Beta App Review Information**, fill in the contact name, phone and email, tick **Sign-in required**, and enter the demo account's email and password.
+4. In **Review Notes**, explain the geo-fence, or the reviewer may report that songs cannot be queued. For example: Patrons sign in, browse the music library, buy credits and queue songs to a jukebox at a venue. Adding songs to a venue's queue requires the phone to be physically at that venue (location check), so outside a venue the reviewer can browse, search (including voice search) and manage the account, but queueing is refused. The app stays signed in after it is closed.
+5. Click **Save**.
+
+**One-time: create the external group**
+
+1. Click the blue **+** next to **EXTERNAL TESTING**, name the group (for example **JukeANator beta**) and click **Create**.
+
+**Every build: add it and submit it for review**
+
+1. Open the external group. While it is still empty, it shows no tabs, only a "To start testing with external testers" box: click **Add Builds** there. Once the group has a build, it has **Testers**, **Builds** and **Settings** tabs: open **Builds** and click **+**. Select the new build and click **Next**.
+2. Fill in **What to Test**, which testers see in TestFlight, for example: Sign in once; the app should keep you signed in after closing it. Sign out and check that your email is remembered on the login screen.
+3. Click **Submit for Review**. The build shows **Waiting for Review**, then **In Review**, then **Approved** or **Rejected** (with Apple's reasons); Apple emails each change. The first review typically takes about a day. Later builds of the same version are often approved within hours or automatically; a new version gets a short review.
+
+**After approval: invite testers** (in the group's **Testers** tab, or the **Invite Testers** link while the group has no testers)
+
+Unlike internal testers, external testers are added directly by email in TestFlight; they are never added under **Users and Access** and get no App Store Connect access. Testers can be added before approval, but they receive nothing to install until the build is approved.
+
+- **Public Link:** click **Enable Public Link**, optionally set a tester limit, and share the link. Anyone who opens it on an iPhone installs the free **TestFlight** app, then the JukeANator app. This is the simplest way to reach patrons and friends.
+- **By email:** click **+**, choose **Add New Testers**, and enter each tester's email and name; each gets a TestFlight invitation email, and installs as in step 8 of "Inviting an internal tester". **Add Existing Testers** lists only people who are already testers in another group.
+
+Existing external testers get each later approved build as an update in TestFlight.
+
+Testers (internal and external) can send screenshots and comments from inside TestFlight; they appear under **Feedback** in the TestFlight left menu in App Store Connect.
 
 ## Run on an Android phone over USB
 

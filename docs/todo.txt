@@ -89,6 +89,16 @@ to be able to create automated UI tests
 
 15: DONE - Equalizer and/or DSP plugins for VLC media player (for Linux)
 
+17: Show the app version in the mobile app (for example "Version 1.0.1 (3)"), so testers and
+    patrons can tell which build they have and quote it in problem reports, even when a change
+    is not visible. Today the only places are the phone's settings (Android: Settings, Apps,
+    JukeANator, App info; iPhone: the TestFlight app, or Settings, General, iPhone Storage).
+    Open question: where in the UI it belongs (account menu, Settings or Help screen).
+    Approach: read the installed version and build with the @capacitor/app plugin
+    (App.getInfo()), called through Capacitor.nativePromise like the Preferences plugin in
+    app.js; add the plugin to mobile/package.json, then npm.cmd install and npm.cmd run sync,
+    and commit mobile/package-lock.json.
+
 
 OPEN ITEMS TRACKED IN OTHER DOCS
 ================================
