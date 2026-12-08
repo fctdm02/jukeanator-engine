@@ -2,7 +2,9 @@
 <html lang="en">
 <head>
 <meta charset="UTF-8">
-<meta name="viewport" content="width=393, initial-scale=1.0">
+<!-- viewport-fit=cover lets iOS report env(safe-area-inset-*) so the app shell can pad itself below
+     the status bar / notch (the iOS app's web view extends behind it); the inset is 0 elsewhere. -->
+<meta name="viewport" content="width=393, initial-scale=1.0, viewport-fit=cover">
 <title>JukeANator</title>
 <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png">
 <link rel="icon" type="image/png" sizes="32x32" href="/favicon-32x32.png">
@@ -38,6 +40,8 @@
 
   <!-- config.js sets the server base URL (empty here; the native app build overrides it). -->
   <script src="js/config.js"></script>
+  <!-- version.js sets the UI version shown on My Account (bumped by each production deploy). -->
+  <script src="js/version.js"></script>
   <script src="js/app.js"></script>
 </body>
 </html>

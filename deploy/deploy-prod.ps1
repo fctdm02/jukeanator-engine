@@ -15,7 +15,8 @@
 #
 # -SshHost (or the JUKEANATOR_DEPLOY_HOST environment variable) names the server's entry in
 # %USERPROFILE%\.ssh\config; the default is jukeanator-prod. -SkipBuild deploys the WAR already in
-# target\. The server-side steps (checksum, database backup, switch, restart, automatic rollback,
+# target\ (without bumping the UI version; a build first runs deploy\bump-ui-version.ps1, which adds
+# 1 to the build number in static/app/js/version.js). The server-side steps (checksum, database backup, switch, restart, automatic rollback,
 # and publishing the WAR as the website download under /temp/) are in deploy\jukeanator-deploy.sh,
 # which is uploaded with the WAR on every run.
 param(
@@ -55,6 +56,9 @@ function Copy-ToServer([string]$what, [string]$source, [string]$target, [int]$at
 }
 
 if (-not $SkipBuild) {
+  # Every production build gets a new UI version (My Account's "Help (version)"). With -SkipBuild
+  # the Maven prod profile has already bumped it, or the WAR in target\ is redeployed as built.
+  Invoke-Native 'UI version bump' { & powershell -NoProfile -ExecutionPolicy Bypass -File deploy\bump-ui-version.ps1 }
   Write-Host 'Building the WAR (tests skipped)...'
   Invoke-Native 'Build' { & .\mvnw.cmd -q -DskipTests package }
 }

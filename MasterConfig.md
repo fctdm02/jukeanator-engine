@@ -320,6 +320,17 @@ APT::Periodic::Update-Package-Lists "1";
 APT::Periodic::Unattended-Upgrade "1";
 ```
 
+Updates are installed only on the last Sunday of each month at 3:00 AM Detroit time, instead of every morning. Create `/etc/systemd/system/apt-daily-upgrade.timer.d/monthly.conf`:
+
+```
+[Timer]
+OnCalendar=
+OnCalendar=Sun *-*~07/1 03:00:00 America/Detroit
+RandomizedDelaySec=0
+```
+
+then run `systemctl daemon-reload` and `systemctl restart apt-daily-upgrade.timer`. `systemctl list-timers apt-daily-upgrade.timer` shows the next run. The package lists are still refreshed daily, but nothing is installed in between. To install updates right away (for example after an urgent security notice), run `unattended-upgrade -v`.
+
 fail2ban needs no extra configuration: its default `sshd` jail blocks addresses that keep failing to sign in. Check it with `fail2ban-client status`.
 
 Add a 2 GB swap file (the VPS has little memory, and swap keeps a memory spike from killing MySQL or Java):
@@ -556,7 +567,7 @@ WorkingDirectory=/var/lib/jukeanator
 EnvironmentFile=/etc/jukeanator/jukeanator.env
 ExecStart=/usr/bin/java -Xms256m -Xmx1g -Djava.awt.headless=true -Dfile.encoding=UTF-8 --enable-native-access=ALL-UNNAMED -jar /opt/jukeanator/jukeanator-engine.war --app.config-dir=/var/lib/jukeanator/config --app.data-dir=/var/lib/jukeanator
 SuccessExitStatus=143
-Restart=on-failure
+Restart=always
 RestartSec=10
 TimeoutStopSec=60
 NoNewPrivileges=true
@@ -578,6 +589,15 @@ journalctl -u jukeanator -f
 ```
 
 The first start takes about a minute; Flyway creates the tables. Press Ctrl+C to stop following the log. `curl -I http://127.0.0.1:8080/` must answer `200`.
+
+`Restart=always` starts the application again whenever it exits on its own, even with a normal exit code; `systemctl stop` and `systemctl restart` are not affected. Because of `Requires=mysql.service`, stopping MySQL also stops the application, and starting MySQL again would not start it. An automatic MySQL update once left the site down for hours that way. So create `/etc/systemd/system/mysql.service.d/start-jukeanator.conf`, which makes every MySQL start also start the application:
+
+```
+[Unit]
+Wants=jukeanator.service
+```
+
+and run `systemctl daemon-reload`. The watchdog in Step 16 covers any other way the application can end up stopped or hung.
 
 ### Step 10: nginx
 
@@ -817,12 +837,14 @@ ls -l /var/backups/jukeanator
 
 `Persistent=true` runs a missed backup at the next boot. The backups stay on the same server, so they do not protect against losing the server itself; copy one to another computer from time to time with `scp jukeanator-prod:/var/backups/jukeanator/jukeanator_<date>.sql.gz .`
 
-**Restore.** Stop the application, load the backup, and start it again:
+**Restore.** Pause the watchdog (Step 16), stop the application, load the backup, and start it again:
 
 ```
+jukeanator-watchdog pause
 systemctl stop jukeanator
 gunzip -c /var/backups/jukeanator/jukeanator_<date>.sql.gz | mysql jukeanator
 systemctl start jukeanator
+jukeanator-watchdog resume
 ```
 
 To check a backup without touching the live data, load it into a scratch database (`CREATE DATABASE restore_test;`, then `gunzip -c ... | mysql restore_test`), compare row counts, and drop it.
@@ -834,9 +856,11 @@ The new database starts empty apart from what the application creates.
 **Existing master data (optional).** To move an existing master's data, export its `jukeanator` database with a tool such as DBeaver or `mysqldump`, leaving out the `license_customer` and `license_machine` tables if the legacy license data is imported below. Copy the file to the server and load it with the application stopped:
 
 ```
+jukeanator-watchdog pause
 systemctl stop jukeanator
 mysql jukeanator < /root/import/master-export.sql
 systemctl start jukeanator
+jukeanator-watchdog resume
 ```
 
 Both databases must have the same schema version, so the export must come from the same build of the application.
@@ -856,9 +880,10 @@ Restart the application afterwards (`systemctl restart jukeanator`), and delete 
 
 Accounts are created through the web UI (**Create Account**). Until the DNS records exist, verification emails do not arrive, so a new account can be activated and given credits directly in the database instead.
 
-The application keeps all accounts in memory, so changes made in the database are only seen after a restart. Stop the application first, make the change, then start it:
+The application keeps all accounts in memory, so changes made in the database are only seen after a restart. Pause the watchdog (Step 16) and stop the application first, make the change, then start it:
 
 ```
+jukeanator-watchdog pause
 systemctl stop jukeanator
 mysql jukeanator
 ```
@@ -890,7 +915,7 @@ UPDATE user_account SET role = 'ROLE_ADMIN', version = version + 1, date_updated
  WHERE email_address = 'tmyers1@yahoo.com';
 ```
 
-Then `EXIT;` and `systemctl start jukeanator`.
+Then `EXIT;`, `systemctl start jukeanator` and `jukeanator-watchdog resume`.
 
 Use `example.com` addresses for test accounts, so no email ever goes to a real person. Disable or re-password test accounts before going live.
 
@@ -913,6 +938,67 @@ ss -tlnp
 ```
 
 MySQL (3306, 33060), the application (8080), OpenDKIM (8891) and PostSRSd (10001, 10002) must show `127.0.0.1` only.
+
+### Step 16: Watchdog
+
+A watchdog checks the application every minute. If the service is stopped or failed, it starts it again (which also starts MySQL). If the service is running but `http://127.0.0.1:8080/` has not answered `200` on three checks in a row, it restarts it. Either way it emails `root` (forwarded in Step 11), at most once every 30 minutes. It leaves the application alone while a deploy is running, during the first five minutes after a start, and while it is paused.
+
+Copy the script from the PC:
+
+```
+scp deploy/jukeanator-watchdog.sh jukeanator-prod:/usr/local/sbin/jukeanator-watchdog
+```
+
+On the server, run `chmod 750 /usr/local/sbin/jukeanator-watchdog` and create `/etc/systemd/system/jukeanator-watchdog.service`:
+
+```
+[Unit]
+Description=JukeANator watchdog: restart the application if it is down or not answering
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/sbin/jukeanator-watchdog
+```
+
+and `/etc/systemd/system/jukeanator-watchdog.timer`:
+
+```
+[Unit]
+Description=Run the JukeANator watchdog every minute
+
+[Timer]
+OnBootSec=5min
+OnUnitActiveSec=1min
+AccuracySec=5s
+
+[Install]
+WantedBy=timers.target
+```
+
+Enable it:
+
+```
+systemctl daemon-reload
+systemctl enable --now jukeanator-watchdog.timer
+```
+
+Its messages are in `journalctl -u jukeanator-watchdog.service`.
+
+**Stopping the application on purpose.** The watchdog would start a stopped application again within a minute, so pause it first, for example before restoring a backup (Step 12), importing data (Step 13) or editing accounts in the database (Step 14):
+
+```
+jukeanator-watchdog pause
+systemctl stop jukeanator
+```
+
+When done, start the application and resume the watchdog:
+
+```
+systemctl start jukeanator
+jukeanator-watchdog resume
+```
+
+A pause lasts two hours unless given another length (`jukeanator-watchdog pause 4` for four hours) and also ends at a reboot, so a forgotten pause cannot leave the site down for long. `jukeanator-watchdog status` shows whether it is paused. Deploys need no pause: the watchdog waits while the deploy script runs.
 
 ### Updating the application
 
@@ -980,6 +1066,8 @@ A version that changed the database schema cannot simply be rolled back; restore
 - `/var/log/nginx/jukeanator.access.log`: every web request
 - `/var/log/mail.log`: sent and received mail
 - `systemctl list-timers jukeanator-db-backup.timer`: when the next backup runs
+- `jukeanator-watchdog pause` / `resume` / `status`: pause the watchdog before stopping the application on purpose (Step 16)
+- `journalctl -u jukeanator-watchdog.service`: what the watchdog found and did
 - `fail2ban-client status sshd`: addresses blocked for failed SSH sign-ins
 
 ### Still to do when the domain moves to the server

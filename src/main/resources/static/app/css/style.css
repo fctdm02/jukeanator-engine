@@ -27,6 +27,9 @@ html, body {
   height: 852px;
   max-height: 100vh;
   max-height: 100dvh;
+  /* Keeps every screen clear of the iOS status bar / notch, which the native app's web view sits
+     behind (needs viewport-fit=cover in index.html); 0 on desktop browsers and Android. */
+  padding-top: env(safe-area-inset-top, 0px);
   background: linear-gradient(180deg, #0c2d3a 0%, #152535 30%, #1e1530 62%, #28101e 100%);
   position: relative;
   overflow: hidden;
@@ -38,11 +41,26 @@ html, body {
   overflow-x: hidden;
 }
 
+/* No visible scrollbars anywhere inside the phone frame, as on a phone: on desktop, Windows would
+   otherwise draw a full-width track inside the 393px frame. Wheel, trackpad and touch scrolling
+   are unaffected. */
+#app-shell,
+#app-shell * {
+  scrollbar-width: none;
+}
+
+#app-shell ::-webkit-scrollbar {
+  display: none;
+}
+
 .centered-view {
   display: flex;
   align-items: center;
   justify-content: center;
-  min-height: 852px;
+  /* 100% of #contentPanel, never a fixed 852px: the panel can be shorter (viewport clamp, iOS
+     safe-area padding on #app-shell, display-scaling rounding), and a fixed height then makes it
+     scroll for no reason. Same for .app-frame, .sub-screen and .search-screen. */
+  min-height: 100%;
   background: #000;
 }
 
@@ -209,7 +227,7 @@ input.pw-valid:focus {
 .app-frame {
   display: flex;
   flex-direction: column;
-  min-height: 852px;
+  min-height: 100%; /* fills #contentPanel; see .centered-view */
 }
 
 /* ── Top bar ────────────────────────────────────────────────────────────── */
@@ -528,7 +546,9 @@ input.pw-valid:focus {
   display: flex;
   flex-direction: column;
   gap: 0.5rem;
-  padding: 0.75rem 0.75rem 0;
+  /* No top padding: keeps the first section close to the search bar, offsetting the room the
+     iOS safe-area inset takes at the top of the app shell. */
+  padding: 0 0.75rem 0;
 }
 
 .home-section {
@@ -594,6 +614,23 @@ input.pw-valid:focus {
   display: none;
 }
 
+/* ── Tighter home spacing under a top safe-area inset (iOS app) ─────────── */
+/* html.has-top-inset is set in app.js when #app-shell has safe-area padding. The inset leaves
+   ~47px less height, so these trim ~53px to keep the signed-out home screen from scrolling. */
+
+html.has-top-inset .top-bar {
+  padding-top: 0; /* the inset already separates the header from the status bar */
+}
+
+html.has-top-inset .home-content {
+  padding-bottom: 0.25rem;
+}
+
+html.has-top-inset .home-sections .rp-thumb-row {
+  padding-top: 0.5rem;
+  padding-bottom: 0.5rem;
+}
+
 .rp-thumb-card {
   flex: 0 0 calc(30% - 0.2rem);
   min-width: 0;
@@ -653,7 +690,7 @@ input.pw-valid:focus {
 .sub-screen {
   display: flex;
   flex-direction: column;
-  min-height: 852px;
+  min-height: 100%; /* fills #contentPanel; see .centered-view */
 }
 
 .sub-header {
@@ -1010,7 +1047,7 @@ input {
 .search-screen {
   display: flex;
   flex-direction: column;
-  height: 852px;
+  height: 100%; /* exactly #contentPanel's height; see .centered-view */
   overflow: hidden;
 }
 

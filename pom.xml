@@ -337,6 +337,27 @@
 						<artifactId>exec-maven-plugin</artifactId>
 						<version>3.7.0</version>
 						<executions>
+							<!-- Adds 1 to the UI build number (static/app/js/version.js, shown on My
+							     Account) before the resources are copied, so the WAR carries the new
+							     version. deploy-prod.ps1 does the same itself when it builds. -->
+							<execution>
+								<id>bump-ui-version</id>
+								<phase>initialize</phase>
+								<goals>
+									<goal>exec</goal>
+								</goals>
+								<configuration>
+									<executable>powershell</executable>
+									<workingDirectory>${project.basedir}</workingDirectory>
+									<arguments>
+										<argument>-NoProfile</argument>
+										<argument>-ExecutionPolicy</argument>
+										<argument>Bypass</argument>
+										<argument>-File</argument>
+										<argument>${project.basedir}/deploy/bump-ui-version.ps1</argument>
+									</arguments>
+								</configuration>
+							</execution>
 							<execution>
 								<id>deploy-prod</id>
 								<phase>deploy</phase>

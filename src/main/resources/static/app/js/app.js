@@ -113,6 +113,13 @@
 
   const contentPanel = document.getElementById('contentPanel');
 
+  // Devices whose status bar / notch overlaps the page (the iOS app) give #app-shell a top
+  // safe-area padding (style.css), leaving less height for content; this class switches on the
+  // tighter home-screen spacing that wins that height back. 0px everywhere else.
+  if (parseFloat(getComputedStyle(document.getElementById('app-shell')).paddingTop) > 0) {
+    document.documentElement.classList.add('has-top-inset');
+  }
+
   // Some screens (e.g. subScreenShell-based ones) have no internally-scrolling container of
   // their own -- #contentPanel itself is the real scroll region for them, matching how the rest
   // of the app already works. A screen that wants to do infinite-scroll against #contentPanel
@@ -154,11 +161,16 @@
   const NATIVE_AUTH_KEY = 'jukeanatorAuth';
   const CLIENT_TYPE = IN_NATIVE_APP ? 'APP' : 'WEB';
 
-  function nativePreferencesAvailable() {
+  /** True in the native app when the named Capacitor plugin is installed in this build. */
+  function nativePluginAvailable(pluginName) {
     const cap = window.Capacitor;
     return IN_NATIVE_APP && typeof cap.nativePromise === 'function'
       && Array.isArray(cap.PluginHeaders)
-      && cap.PluginHeaders.some((h) => h.name === PREFERENCES_PLUGIN);
+      && cap.PluginHeaders.some((h) => h.name === pluginName);
+  }
+
+  function nativePreferencesAvailable() {
+    return nativePluginAvailable(PREFERENCES_PLUGIN);
   }
 
   /** Copies the sign-in to native Preferences (native app only; fire-and-forget). */
@@ -1418,6 +1430,31 @@
   }
 
   // ── Sub-screen: My Account ──────────────────────────────────────────────
+
+  // The Help row's version text. On the web: the UI version (js/version.js). In the native app the
+  // store version is added, from the @capacitor/app plugin -- e.g. "1.0.0.2 · app 1.0.1 build 3"
+  // (versionName/versionCode on Android, CFBundleShortVersionString/CFBundleVersion on iOS).
+  const APP_PLUGIN = 'App';
+  let nativeAppInfoPromise = null;
+
+  function nativeAppInfo() {
+    if (!nativePluginAvailable(APP_PLUGIN)) return Promise.resolve(null);
+    if (!nativeAppInfoPromise) {
+      nativeAppInfoPromise = window.Capacitor.nativePromise(APP_PLUGIN, 'getInfo', {})
+        .catch(() => null);
+    }
+    return nativeAppInfoPromise;
+  }
+
+  function helpVersionText(appInfo) {
+    const parts = [];
+    if (window.JUKEANATOR_UI_VERSION) parts.push(window.JUKEANATOR_UI_VERSION);
+    if (appInfo && appInfo.version) {
+      parts.push(`app ${appInfo.version}${appInfo.build ? ` build ${appInfo.build}` : ''}`);
+    }
+    return parts.length ? ` (${parts.join(' · ')})` : '';
+  }
+
   async function renderMyAccount(_params = {}) {
     contentPanel.innerHTML = subScreenShell('My Account', '<div class="stub-placeholder">Loading…</div>');
     wireBackBtn();
@@ -1467,7 +1504,7 @@
       <div class="menu-list">
         <button class="menu-row" id="helpBtn">
           <span class="menu-row-icon">&#10067;</span>
-          <span class="menu-row-label">Help</span>
+          <span class="menu-row-label" id="helpLabel">Help${escHtml(helpVersionText(null))}</span>
           <span class="menu-row-arrow">&#8250;</span>
         </button>
         <button class="menu-row" id="settingsBtn">
@@ -1498,6 +1535,11 @@
     document.getElementById('manageAccountBtn').addEventListener('click', () => navigateSub('manage-account', { profile }));
     document.getElementById('transactionHistoryBtn').addEventListener('click', () => navigateSub('transaction-history'));
     document.getElementById('helpBtn').addEventListener('click', () => navigateSub('help'));
+    // Native app: add the store version once the plugin answers (the label may be gone by then).
+    nativeAppInfo().then((appInfo) => {
+      const label = document.getElementById('helpLabel');
+      if (appInfo && label) label.textContent = 'Help' + helpVersionText(appInfo);
+    });
     document.getElementById('settingsBtn').addEventListener('click', () => navigateSub('settings'));
     document.getElementById('termsBtn').addEventListener('click', () => navigateSub('terms'));
     document.getElementById('privacyBtn').addEventListener('click', () => navigateSub('privacy'));
