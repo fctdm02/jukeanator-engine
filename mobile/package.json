@@ -6,6 +6,7 @@
   "type": "module",
   "scripts": {
     "sync-web": "node scripts/sync-web.mjs",
+    "new-version": "node scripts/new-version.mjs",
     "sync": "npm run sync-web && cap sync",
     "android": "npm run sync && cap open android",
     "ios": "npm run sync && cap open ios",

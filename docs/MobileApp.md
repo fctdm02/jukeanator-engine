@@ -41,18 +41,37 @@ Follow these steps for every new test build of the mobile app. The web UI is bun
 
 ### Before either platform
 
-1. **Deploy to production first, whenever the web UI or the server changed.** Deploy with `mvnw clean deploy -Pprod` (see "Deploying to the Production Server" in README.md) and check that the site is up. There are two reasons:
-   - The app talks to production (`https://www.jukeanator.com`). If the release depends on a server change (a new endpoint, a migration, a `SecurityConfig` change), testers would otherwise get the new UI against the old server.
-   - Every production deploy adds 1 to the UI version in `src/main/resources/static/app/js/version.js` (the last part of `1.0.0.N`), which My Account shows as "Help (1.0.0.N)". The app bundles whatever number that file has when the web UI is synced (step 4). Without a deploy, a build with a changed UI shows the same number as the previous build, and the website does not have the change either. So deploy before the sync, not after.
-2. **Increase the version numbers.**
-   - Android, every upload: increase `versionCode` by one in `mobile/android/app/build.gradle`. Google Play rejects a bundle whose version code it has seen before. Also set `versionName` (the version testers see, for example `1.0.2`).
-   - iOS: set `MARKETING_VERSION` in `mobile/ios/App/App.xcodeproj/project.pbxproj` (two lines, Debug and Release) to the same value as `versionName`. This is optional for a TestFlight build and required for a new App Store version. Never change `CURRENT_PROJECT_VERSION`: Codemagic sets the build number.
-3. **Install packages, only if a plugin changed.** If `mobile/package.json` changed (a plugin added or upgraded, including a change pulled from git), run `npm.cmd install` in the `mobile` folder (see the commands below). In the repository root it fails with "Could not read package.json" (ENOENT).
-4. **Copy the web UI into both native projects** with `npm.cmd run sync` in the `mobile` folder. It runs `sync-web` and then `cap sync`, and updates both `mobile/android` and `mobile/ios`. Do not run `cap sync` alone: it skips copying the web UI. Never edit files in `mobile/www`; they are regenerated on every sync.
-5. **Check the sync output.** It lists the plugins found for Android and for iOS; every plugin in `mobile/package.json` should appear in both lists. A "does not have a Package.swift" warning means that plugin is left out of the iOS build without any other error: treat it as a failure, and upgrade or replace the plugin.
-6. **Commit and push.** Include the web UI and server changes, the `version.js` that the deploy in step 1 increased, `mobile/package.json` and `mobile/package-lock.json`, and everything the sync changed in `mobile/android` and `mobile/ios`. Then the iOS build shows the same UI version as the Android build and the website. Codemagic builds the iOS app from what is pushed to `main`, and its `npm ci` installs exactly what `mobile/package-lock.json` lists.
+Do steps 1 to 5 in order, every time. Then continue with **Android** and **iOS**.
 
-The commands for steps 3 and 4, in PowerShell (skip `npm.cmd install` when `mobile/package.json` did not change):
+#### 1. Deploy to production
+
+Skip this step only if neither the web UI nor the server changed since the last deploy. In PowerShell:
+
+```
+cd C:\dev-wks\projects\jukeanator-engine
+mvnw clean deploy -Pprod
+```
+
+Then open https://www.jukeanator.com/app/ and check that it loads. The deploy also adds 1 to the UI version (the last part of `1.0.0.N` in `src/main/resources/static/app/js/version.js`); step 3 copies that number into the apps, which is why this step comes first. More detail: "Deploying to the Production Server" in README.md.
+
+#### 2. Increase the app version numbers
+
+In PowerShell:
+
+```
+cd C:\dev-wks\projects\jukeanator-engine\mobile
+npm.cmd run new-version
+```
+
+It raises the last part of the app version by 1 (for example 1.0.4 becomes 1.0.5) and the Android `versionCode` by 1, and prints each change. To choose the number yourself, for example for a bigger release, add it: `npm.cmd run new-version 1.1.0`. Edit no files by hand in this step.
+
+If it prints "already changed since the last commit... Nothing done", the versions were already raised for this release; continue with step 3.
+
+What it changes, for reference: `versionCode` and `versionName` in `mobile/android/app/build.gradle`, and both `MARKETING_VERSION` lines in `mobile/ios/App/App.xcodeproj/project.pbxproj`, so both apps get the same version. It does not change the iOS build number (Codemagic sets it) or the UI version in `version.js` (step 1 sets it). The script is `mobile/scripts/new-version.mjs`.
+
+#### 3. Copy the web UI into both apps
+
+In PowerShell:
 
 ```
 cd C:\dev-wks\projects\jukeanator-engine\mobile
@@ -60,15 +79,32 @@ npm.cmd install
 npm.cmd run sync
 ```
 
-To build against a server other than production (for example a test server), set `JUKEANATOR_API_BASE_URL` for that run instead:
+`npm.cmd install` installs the plugins listed in `mobile/package.json`; when nothing changed it does nothing, so always run it. `npm.cmd run sync` copies the web UI into `mobile/android` and `mobile/ios`. Run both from the `mobile` folder: in the repository root they fail with "Could not read package.json" (ENOENT).
+
+#### 4. Check the sync output
+
+Near the end, `npm.cmd run sync` prints "Found N Capacitor plugins for android" and "Found N Capacitor plugins for ios", each followed by a list. Both lists must show the same plugins (as of 2026-12-08, three: `@capacitor-community/speech-recognition`, `@capacitor/app` and `@capacitor/preferences`). If the output says a plugin "does not have a Package.swift", stop: that plugin would be left out of the iPhone app without any other error.
+
+#### 5. Commit and push
+
+Commit everything that changed and push to `main`. This includes `version.js` from step 1, the version numbers from step 2, and the files the sync changed in `mobile/android` and `mobile/ios`. Codemagic builds the iPhone app from what is pushed to `main`. Replace the message with what this release contains:
 
 ```
-$env:JUKEANATOR_API_BASE_URL = 'https://test.example.com'; npm.cmd run sync
+cd C:\dev-wks\projects\jukeanator-engine
+git add -A
+git commit -m "Mobile app release 1.0.4"
+git push
 ```
 
-Before uploading, test the build on a phone (see "Run on an Android phone over USB" below), especially after a plugin change.
+Do not deploy again here: a deploy raises the UI version in `version.js`, and the apps synced in step 3 would then show a different number from the website.
 
-To check which build is installed, open My Account (signed in). The Help row shows the UI version and the store version, for example "Help (1.0.0.5 · app 1.0.2 build 4)": the UI version from step 1, then `versionName` and `versionCode` on Android, or `MARKETING_VERSION` and the Codemagic build number on iOS. The store version and build must match what Play Console or TestFlight lists for the release (for example `4 (1.0.2)` or `1.0.2 (4)`). The website shows only the UI version. Builds made before 2026-12-08 show plain "Help".
+#### Notes (no action needed)
+
+- `npm.cmd install` may end with "N vulnerabilities" and suggest `npm audit fix`. Ignore it during a release. As of 2026-12-08 the warnings (`cross-spawn`, `minimatch`, `tar`) are all in the Capacitor command-line tools that run on this PC, not in the apps: `npm.cmd audit --omit=dev` in the `mobile` folder, which checks only what the apps use, reports 0 vulnerabilities. If that command ever reports a vulnerability, look into it before releasing, because it would be in the apps. To clear the warnings, run `npm.cmd audit fix` in the `mobile` folder separately, not in the middle of a release, because it changes `mobile/package-lock.json`.
+
+- To build against a server other than production (for example a test server), use this instead of `npm.cmd run sync` in step 3: `$env:JUKEANATOR_API_BASE_URL = 'https://test.example.com'; npm.cmd run sync`
+- After a plugin change, test the build on the Android phone before uploading (see "Run on an Android phone over USB" below).
+- To check which build is installed on a phone, open My Account (signed in). The Help row shows the UI version and the store version, for example "Help (1.0.0.5 · app 1.0.2 build 4)". The store version and build must match what Play Console or TestFlight lists for the release (for example `4 (1.0.2)` or `1.0.2 (4)`). The website shows only the UI version. Builds made before 2026-12-08 show plain "Help".
 
 ### Android
 
@@ -98,7 +134,7 @@ Android builds are made locally in Android Studio and uploaded to Google Play by
 2. Select the **JukeANator** app.
 3. In the left menu, click **Test and release** to expand it, then **Testing** to expand it, then **Internal testing**. The page may open on the **Testers** tab (the tester email list); that is the right page. If the window is narrow, the left menu covers part of the page; collapse it with the panel icon next to "Google Play Console" at the top left.
 4. Click the blue **Create new release** button at the top right of the page.
-5. On the **Create internal testing release** page, under **App bundles**, click **Upload** and choose `mobile\android\app\release\app-release.aab`. When the upload finishes, the file name appears under the upload box with a table below it. Its **Version** column shows the `versionCode`, then the `versionName` in brackets, as set in `mobile/android/app/build.gradle` (for example `4 (1.0.2)` for `versionCode 4`, `versionName "1.0.2"`); check that it is the new version. If Play instead shows an error that the version code has already been used, increase `versionCode` (Before either platform, step 2), rebuild the bundle and upload it again.
+5. On the **Create internal testing release** page, under **App bundles**, click **Upload** and choose `mobile\android\app\release\app-release.aab`. When the upload finishes, the file name appears under the upload box with a table below it. Its **Version** column shows the `versionCode`, then the `versionName` in brackets, as set in `mobile/android/app/build.gradle` (for example `4 (1.0.2)` for `versionCode 4`, `versionName "1.0.2"`); check that it is the new version. If Play instead shows an error that the version code has already been used, run `npm.cmd run new-version -- --force` in the `mobile` folder (it raises the versions once more), then `npm.cmd run sync`, rebuild the bundle and upload it again.
 6. **Previous release:** the bundle from the previous release is listed under **Not included**. Leave it there (do not click **Include**), so testers get only the new version.
 7. **Release name:** Play fills in the version (for example `4 (1.0.2)`); keep it.
 8. **Release notes:** the box contains three lines. Keep the first and last lines (`<en-US>` and `</en-US>`, which tell Play the language) and replace only the middle line, "Enter or paste your release notes for en-US here", with what testers should try, for example: Stays signed in after closing the app. Remembers your email on the login screen.
@@ -120,7 +156,7 @@ No Mac is needed: Codemagic builds, signs and uploads the iPhone app from what i
 
 #### 1. Start the build in Codemagic
 
-1. Make sure **Before either platform** is done, including step 6 (commit and push): Codemagic builds the pushed code, not this PC's working copy.
+1. Make sure **Before either platform** is done, including step 5 (commit and push): Codemagic builds the pushed code, not this PC's working copy.
 2. Open codemagic.io, sign in, and open the **jukeanator-engine** app in the Applications list.
 3. Click **Start new build** (top right).
 4. In the dialog, choose branch **main** and workflow **iOS TestFlight**, then click **Start new build**. The dialog defaults to the first workflow in `codemagic.yaml`, **iOS compile check (unsigned)**, which only checks that the code compiles and uploads nothing.
@@ -285,7 +321,7 @@ If Android Studio is already open, `npm.cmd run sync` instead of `npm.cmd run an
 ### After testing
 
 - To see the app's console and network requests, open `chrome://inspect` in Chrome on the PC while the phone is connected, and click **inspect** under the JukeANator WebView. Its Console can also change `localStorage`, for example to test persistent sign-in with an expired JWT (see [PersistentSignIn.md](PersistentSignIn.md)).
-- Before uploading to Google Play, increase `versionCode` in `mobile/android/app/build.gradle` and build the signed bundle (Google checklist, Part 2, "Build").
+- Before uploading to Google Play, follow "Day-to-day Workflow" above: its step 2 (`npm.cmd run new-version`) raises the version numbers, then build the signed bundle.
 - The sync also updated `mobile/ios`; commit those changes with the Android ones, so the next iPhone build has the same web UI.
 
 ## Testing notes
@@ -321,7 +357,7 @@ These were set by hand in `mobile/ios/App/App/Info.plist`, which `cap sync` does
 
 Add a usage text for every new permission a feature needs, in the same plain style, before the build that uses it: `NSCameraUsageDescription` for QR code scanning, and a mention of nearby venues in the location text once the location picker is sorted by distance. Do not add a text for a feature that is not in the build; App Review can question it.
 
-The version shown to users (`MARKETING_VERSION`, now 1.0.1, matching Android's `versionName`) is in `mobile/ios/App/App.xcodeproj/project.pbxproj`, in two places (Debug and Release). Change both before a release with a new version number. The build number is set automatically by Codemagic.
+The version shown to users (`MARKETING_VERSION`, matching Android's `versionName`) is in `mobile/ios/App/App.xcodeproj/project.pbxproj`, in two places (Debug and Release). `npm.cmd run new-version` (Day-to-day Workflow, step 2) sets both, so they are not edited by hand. The build number is set automatically by Codemagic.
 
 ## iOS builds with Codemagic
 
