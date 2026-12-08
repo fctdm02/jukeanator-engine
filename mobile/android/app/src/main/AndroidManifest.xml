@@ -1,7 +1,13 @@
 <?xml version="1.0" encoding="utf-8" ?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <!-- allowBackup is off so Android's cloud backup does not save the app's data (the saved
+         sign-in in Capacitor Preferences and the WebView's localStorage). Restored after a
+         reinstall, that sign-in is stale: its refresh token is single-use and has usually been
+         used already, so the app would start signed out of a dead session. With no backup, a
+         reinstall starts cleanly on the signed-out Home screen. The app keeps nothing else worth
+         restoring: everything else is on the server. -->
     <application
-        android:allowBackup="true"
+        android:allowBackup="false"
         android:icon="@mipmap/ic_launcher"
         android:label="@string/app_name"
         android:roundIcon="@mipmap/ic_launcher_round"

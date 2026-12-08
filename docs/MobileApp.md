@@ -39,6 +39,8 @@ On this PC, PowerShell's execution policy blocks `npm.ps1`, so run `npm.cmd` and
 
 Follow these steps for every new test build of the mobile app. The web UI is bundled inside the app, so patrons and testers get a web UI change only through a new build. Do **Before either platform** first, then the **Android** and **iOS** steps, in either order.
 
+Where a step on a web page mixes things to do with things to leave alone, it starts with **ACTION:** (do something) or **NO ACTION:** (only describes what you will see; change nothing). Do only what a step says; leave anything else on the page as it is.
+
 ### Before either platform
 
 Do steps 1 to 5 in order, every time. Then continue with **Android** and **iOS**.
@@ -49,7 +51,7 @@ Skip this step only if neither the web UI nor the server changed since the last 
 
 ```
 cd C:\dev-wks\projects\jukeanator-engine
-mvnw clean deploy -Pprod
+mvnw clean deploy -Pprod,skip-tests,skip-publish-war
 ```
 
 Then open https://www.jukeanator.com/app/ and check that it loads. The deploy also adds 1 to the UI version (the last part of `1.0.0.N` in `src/main/resources/static/app/js/version.js`); step 3 copies that number into the apps, which is why this step comes first. More detail: "Deploying to the Production Server" in README.md.
@@ -113,7 +115,9 @@ Android builds are made locally in Android Studio and uploaded to Google Play by
 #### 1. Open the project in Android Studio
 
 1. Open Android Studio on the `mobile/android` project. If it is closed, `npm.cmd run android` in the `mobile` folder does the same sync as `npm.cmd run sync` and then opens it.
-2. Choose **File, Sync Project with Gradle Files** (the elephant icon at the top right) and wait until the bottom status bar shows it has finished. Without it, Android Studio may build the old web files or plugins.
+2. Choose **File, Sync Project with Gradle Files** (the elephant icon at the top right). It takes about a minute; while it runs, the bottom status bar shows a progress bar, which disappears when it is done. Without it, Android Studio may build the old web files or plugins.
+3. Check that the sync succeeded: open **View, Tool Windows, Build** and select the **Sync** tab. Its top line should have a green check and say the sync finished (with the time); a red mark means it failed, and the lines below say why. Also, the **Android** project tree at the left should list one `capacitor-...` module per plugin (as of 2026-12-08: `capacitor-app`, `capacitor-community-speech-recognition` and `capacitor-preferences`, plus `capacitor-android` and `capacitor-cordova-android-plugins`).
+4. Ignore pop-ups such as "Project update recommended" (Android Gradle plugin upgrade) or "Migrate to Gradle Daemon toolchain" during a release; click their close button or leave them. Such upgrades change the build and belong in a separate change, tested on their own.
 
 #### 2. Build the signed bundle
 
@@ -134,14 +138,31 @@ Android builds are made locally in Android Studio and uploaded to Google Play by
 2. Select the **JukeANator** app.
 3. In the left menu, click **Test and release** to expand it, then **Testing** to expand it, then **Internal testing**. The page may open on the **Testers** tab (the tester email list); that is the right page. If the window is narrow, the left menu covers part of the page; collapse it with the panel icon next to "Google Play Console" at the top left.
 4. Click the blue **Create new release** button at the top right of the page.
-5. On the **Create internal testing release** page, under **App bundles**, click **Upload** and choose `mobile\android\app\release\app-release.aab`. When the upload finishes, the file name appears under the upload box with a table below it. Its **Version** column shows the `versionCode`, then the `versionName` in brackets, as set in `mobile/android/app/build.gradle` (for example `4 (1.0.2)` for `versionCode 4`, `versionName "1.0.2"`); check that it is the new version. If Play instead shows an error that the version code has already been used, run `npm.cmd run new-version -- --force` in the `mobile` folder (it raises the versions once more), then `npm.cmd run sync`, rebuild the bundle and upload it again.
-6. **Previous release:** the bundle from the previous release is listed under **Not included**. Leave it there (do not click **Include**), so testers get only the new version.
-7. **Release name:** Play fills in the version (for example `4 (1.0.2)`); keep it.
-8. **Release notes:** the box contains three lines. Keep the first and last lines (`<en-US>` and `</en-US>`, which tell Play the language) and replace only the middle line, "Enter or paste your release notes for en-US here", with what testers should try, for example: Stays signed in after closing the app. Remembers your email on the login screen.
-9. Click **Next** (bottom right). Warnings about a missing deobfuscation file or native debug symbols are normal for this app and can be ignored.
-10. On the **Preview and confirm** page, click **Save and publish** (older consoles: **Start rollout to Internal testing**, then **Rollout**).
+5. **ACTION: upload the bundle.** On the **Create internal testing release** page, under **App bundles**, click **Upload** and choose `mobile\android\app\release\app-release.aab`.
+6. **ACTION: check the version.** When the upload finishes, the file name appears under the upload box with a table below it. Its **Version** column must show the new `versionCode` and, in brackets, the new `versionName` (for example `4 (1.0.4)`). If Play instead shows an error that the version code has already been used, run `npm.cmd run new-version -- --force` in the `mobile` folder (it raises the versions once more), then `npm.cmd run sync`, rebuild the bundle and upload it again.
+7. **NO ACTION: Previous release.** Below the upload is a **Previous release** section. **Included** is empty, and **Not included** lists the previous bundle (for example `3 (1.0.1)`) with an **Include** link. Leave it as it is and scroll down; testers then get only the new version.
+8. **NO ACTION: Release name.** Play fills it in with the version (for example `4 (1.0.4)`). Leave it.
+9. **ACTION: write the release notes.** The **Release notes** box contains three lines:
+   - `<en-US>`
+   - `Enter or paste your release notes for en-US here`
+   - `</en-US>`
+
+   Select only the middle line and type over it with a short list of what changed or what testers should try, one sentence each, for example: Back button returns to the previous screen. My Account shows the app version under Help. Leave the first and last lines exactly as they are: they tell Play the language. Testers see these notes in the Play Store.
+10. **ACTION: click Next** (bottom right). Warnings about a missing deobfuscation file or native debug symbols are normal for this app; no action.
+11. **ACTION: publish.** On the **Preview and confirm** page, click **Save and publish** (older consoles: **Start rollout to Internal testing**, then **Rollout**).
 
 Internal testing has no Google review, so the update usually reaches testers within minutes.
+
+**ACTION: tell the internal testers.** Android testers get test builds through the normal Google Play Store app, as an update of JukeANator (there is no separate testing app like TestFlight). Play installs updates by itself eventually, depending on the phone's auto-update setting, which can take hours or days, so ask testers to update by hand. Send each tester a message like the one below. Replace the version number, and replace the numbered list with this release's release notes (step 3, item 9); keep the last point.
+
+> A new JukeANator test version (1.0.4) is ready. On your Android phone, open the Play Store app, tap your profile picture (top right), then Manage apps & device, then Updates available, and tap Update next to JukeANator. If JukeANator is not listed there yet, search the Play Store for JukeANator, open it and tap Update; if it only says Open, wait a few minutes and try again. If it still only says Open, uninstall JukeANator, open the invitation link I sent you the first time, and tap Install there (you will need to sign in again). Then please check:
+> 1. The phone's Back button (the "<" at the bottom of the screen, or the back swipe) on View Queue returns to the home screen instead of closing the app.
+> 2. Under the account icon, My Account, the Help line shows (1.0.0.2 · app 1.0.4 build 4).
+> 3. Everything else works as before: searching, voice search, queueing a song.
+>
+> Tell me if anything looks wrong, with a screenshot if you can.
+
+The same steps update the owner's own phone. If the Play Store keeps offering no update after about 15 minutes, close the Play Store app completely (swipe it away in the recent apps list) and open it again; Play checks for updates when it starts. If it still offers none (this happened on 2026-12-08 with 4 (1.0.4)), uninstall JukeANator, open the internal testing opt-in link (Play Console, **Internal testing**, **Testers** tab, **Copy link**) on the phone and tap **Install** there: that always installs the newest test release. Uninstalling removes the app's data, so sign in again afterwards. On a phone that has a copy of the app installed from Android Studio, uninstall it first: the Play Store cannot update it, because the two are signed with different keys (see "Testers" below).
 
 #### 4. Testers
 
@@ -154,28 +175,47 @@ Internal testing has no Google review, so the update usually reaches testers wit
 
 No Mac is needed: Codemagic builds, signs and uploads the iPhone app from what is pushed to `main` (see "iOS builds with Codemagic" below for the one-time setup). The `npm run ios` script opens Xcode and works only on a Mac, so it is not part of this workflow.
 
+The **iOS TestFlight** workflow is also the one for App Store releases: every build uploaded to App Store Connect appears in TestFlight first, and an App Store release is made by choosing one of those already-tested builds in App Store Connect and submitting it for App Review (see [apple-appstore-submission-checklist.md](apple-appstore-submission-checklist.md)). There is no separate App Store build.
+
+For every release, only steps 1 and 2 are needed, followed by a message to the testers (at the end of step 2). Internal testers get the build automatically. External testers need step 4's "Every build" part, but only once the external group is in use.
+
 #### 1. Start the build in Codemagic
 
-1. Make sure **Before either platform** is done, including step 5 (commit and push): Codemagic builds the pushed code, not this PC's working copy.
-2. Open codemagic.io, sign in, and open the **jukeanator-engine** app in the Applications list.
-3. Click **Start new build** (top right).
-4. In the dialog, choose branch **main** and workflow **iOS TestFlight**, then click **Start new build**. The dialog defaults to the first workflow in `codemagic.yaml`, **iOS compile check (unsigned)**, which only checks that the code compiles and uploads nothing.
-5. The build may wait in a queue for a few minutes on the free plan. Then its steps can be watched live:
-   - **Install npm dependencies** (`npm ci`) installs from the committed `mobile/package-lock.json`; a lock file that was not committed fails here.
-   - **Copy the web UI and sync Capacitor** bundles the pushed web UI against `https://www.jukeanator.com`. Its log should list every plugin in `mobile/package.json`, with no "does not have a Package.swift" warning.
+1. **NO ACTION: check first.** **Before either platform** must be done, including step 5 (commit and push): Codemagic builds the pushed code, not this PC's working copy.
+2. **ACTION:** open codemagic.io, sign in, and click the **jukeanator-engine** app in the Applications list.
+3. **ACTION:** click the **Start new build** button at the top right of the page. A dialog opens with two drop-down boxes and its own **Start new build** button at the bottom. Do not click that button yet.
+4. **ACTION: choose the branch.** The branch drop-down should show **main**. If it shows anything else, click it and pick **main**.
+5. **ACTION: choose the workflow.** Change **Select file workflow** from **iOS compile check (unsigned)** to **iOS TestFlight** (if needed). The compile check only tests that the code compiles; it uploads nothing to Apple.
+6. **ACTION:** now click the **Start new build** button at the bottom of the dialog.
+7. **NO ACTION: wait.** The build may wait in a queue for a few minutes on the free plan, then runs these steps (each can be clicked to watch its log):
+   - **Install npm dependencies** installs the plugins from the committed `mobile/package-lock.json`.
+   - **Copy the web UI and sync Capacitor** copies the pushed web UI into the app. Its log lists the plugins, as in step 4 of Before either platform.
    - **Apply signing profiles.**
-   - **Set the build number** prints `Build number: N`, one more than the newest build in TestFlight.
+   - **Set the build number** prints `Build number: N`, one more than the newest build in TestFlight. Note N.
    - **Build the signed .ipa** usually takes 5 to 15 minutes.
    - **Publishing** uploads the build to App Store Connect.
-6. A green check means the upload succeeded. If a step fails, open it to read the error; the `.ipa` and the Xcode logs are under **Artifacts**.
+8. **ACTION: check the result.** A green check means the upload succeeded. If a step shows a red mark instead, click it to read the error; the `.ipa` and the Xcode logs are under **Artifacts**.
 
 #### 2. Wait for Apple to process the build
 
-1. Open appstoreconnect.apple.com, then **Apps, JukeANator, TestFlight**.
-2. The new build appears under **iOS Builds** with the `MARKETING_VERSION` and the build number printed in step 1.5. It shows **Processing** for 10 to 30 minutes; Apple emails when it is done.
-3. If it shows **Missing Compliance**, click it and answer the encryption question. `Info.plist` already declares no special encryption (`ITSAppUsesNonExemptEncryption`), so this normally does not appear.
+1. **ACTION:** open appstoreconnect.apple.com, then **Apps, JukeANator, TestFlight**.
+2. **NO ACTION: wait.** The new build appears under **iOS Builds** as version (build number), for example **1.0.4 (3)**: the version from step 2 of Before either platform, and the build number N from step 1. It shows **Processing** for 10 to 30 minutes; Apple emails when it is done. Then it shows **Ready to Submit** or **Testing**, and the internal testers get it automatically.
+3. **ACTION, only if it shows Missing Compliance:** click it and answer the encryption question (the app uses only standard HTTPS). `Info.plist` already declares this (`ITSAppUsesNonExemptEncryption`), so it normally does not appear.
 
-#### 3. Internal testers
+**The iOS release is done once step 2 shows the new build as Testing** in TestFlight, **INTERNAL TESTING, JukeANator testers**, **Builds** tab: the internal testers can install it from the TestFlight app. Older builds listed there (also "Testing") can be left alone; TestFlight installs the newest. The next thing to do is to install the build on an iPhone and test it. Steps 3 and 4 below are not part of a release.
+
+**ACTION: tell the internal testers.** TestFlight notifies testers of a new build, but it installs only when they tap **Update** (unless they turned on **Automatic Updates** for JukeANator in TestFlight). Send each internal tester a message like the one below. Replace the version and build numbers, and replace the numbered list with what changed in this release (the same points as the Android release notes); keep the last point.
+
+> A new JukeANator test version (1.0.4) is ready. On your iPhone, open the TestFlight app, tap JukeANator, and tap Update (if it says Open, you already have it). Then please check:
+> 1. The top of the home screen (the venue name and the account icon) and the back arrow on View Queue are no longer hidden behind the phone's clock and battery icons.
+> 2. Under the account icon, My Account, the Help line shows (1.0.0.2 · app 1.0.4 build 3).
+> 3. Everything else works as before: searching, voice search, queueing a song.
+>
+> Tell me if anything looks wrong, or send a screenshot from TestFlight. Tip: in TestFlight, on the JukeANator page, you can turn on Automatic Updates so future versions install by themselves.
+
+Testers who do not update keep the previous build until it expires (90 days after its upload). To see who has updated, open **JukeANator testers**, **Testers** tab: the status changes to **Installed** with the new version and build, for example **Installed 1.0.4 (3)**.
+
+#### 3. Internal testers (read only when adding a new internal tester)
 
 TestFlight has two kinds of tester: internal (this step) and external (step 4). TestFlight shows each build as version (build number), for example **1.0.1 (2)**: the `MARKETING_VERSION` and the build number Codemagic set.
 
@@ -250,7 +290,7 @@ Message to send new internal testers before inviting them (adapt as needed):
 
 To remove an internal tester, remove them from the group; to also end their App Store Connect access, remove them under **Users and Access**.
 
-#### 4. External testers
+#### 4. External testers (only once the external group is in use)
 
 External testers can be anyone with an iPhone; they install through a **Public Link** or an email invitation. Builds for them need Apple's Beta App Review.
 
@@ -345,6 +385,8 @@ To change the artwork, replace the files in `mobile/assets` (or edit and re-run 
 - **Geo-fence location.** The web UI reads the position with `navigator.geolocation`. In the Android app, Capacitor's WebView asks the patron for the location permissions declared in `AndroidManifest.xml`. On iOS, the WebView asks for permission using the `NSLocationWhenInUseUsageDescription` text in `mobile/ios/App/App/Info.plist`.
 - **Voice search.** A microphone button in the search bars uses the phone's own speech recognizer through the `@capacitor-community/speech-recognition` plugin. `app.js` calls it through Capacitor's native bridge (`Capacitor.nativePromise`), because the UI loads no bundler or `@capacitor/core`, and shows the button only when the plugin is in the build. On Android the plugin adds the microphone permission itself. On iOS, the permission prompts use the `NSMicrophoneUsageDescription` and `NSSpeechRecognitionUsageDescription` texts in `Info.plist`; without them iOS would close the app the first time the microphone is tapped. The plugin was upgraded from 7.0.1 to 8.0.0 on 2026-12-04, because 7.x does not support Swift Package Manager and was left out of the iOS build. The methods and events `app.js` uses did not change. The Android release in Google Play internal testing (1.0, `versionCode` 1, 2026-11-26) was built with 7.0.1, so the next Android upload is the first Android build with 8.0.0. After pulling a change to `mobile/package.json`, run `npm install` in `mobile` before `npm run android`.
 - **Store version on My Account.** The `@capacitor/app` plugin (8.1.2, added 2026-12-08) gives `app.js` the installed app's store version and build (`App.getInfo`), which the Help row on My Account shows after the UI version. Like voice search, it is called through `Capacitor.nativePromise`, and the row shows only the UI version when the plugin is not in the build (the website, or older app builds). It needs no permission and no `Info.plist` text. Side effect on Android: Android's own Back button (the "<" at the bottom of the screen, or the back gesture) is handled by this plugin. Without it, Back closes the app from any screen; this was seen on 2026-12-08 in the internal testing release, where Back on View Queue went to the phone's home screen. With the plugin and no back-button listener of its own, Back should go back through the app's screen history (which `app.js` records with `history.pushState`), as the on-screen back arrow does, and close the app only from the first screen. That is expected from Capacitor's documentation and not yet tested; see "Still to do".
+- **No Android backup of app data.** `android:allowBackup` is `false` in `AndroidManifest.xml` (changed 2026-12-08). With backup on, uninstalling and reinstalling the internal testing release restored the old saved sign-in (Capacitor Preferences and the WebView's localStorage). Its refresh token had already been used, since each one works only once, so the app opened on the sign-in screen instead of Home. The app keeps nothing else on the phone worth restoring. A reinstall now always starts signed out.
+- **Startup with a dead sign-in.** On every platform, including the website, if the saved sign-in turns out to be invalid when the app starts (the JWT expired and the refresh token is refused or was never kept, or the server rejects the JWT), `app.js` drops it quietly and opens the signed-out Home screen. A sign-in that expires while the app is in use still opens the sign-in screen, as before. If the phone is offline at startup, the refresh token is kept and tried again later.
 
 ## iOS project settings
 
@@ -399,6 +441,7 @@ Testing without a Mac: Windows has no iOS Simulator, so iOS testing is done on a
 ## Still to do
 
 - Before the next Android upload, test Android's own Back button (the "<" at the bottom of the screen, or the back swipe gesture; not the app's on-screen back arrow) with the `@capacitor/app` plugin (added 2026-12-08, see Native features): from a sub-screen such as View Queue or My Account it should return to the previous screen, and from the home screen it should close the app. Also check that My Account's Help row shows the store version and build.
+- With the next Android build (backup off, see Native features): sign in, uninstall the app, reinstall it from the invite link, and check that it opens on the signed-out Home screen. Note that the build already installed was made with backup on, so this test needs the new build installed first, then the uninstall and reinstall.
 - Before the next Android upload (`versionCode` 3), retest voice search on Android with plugin 8.0.0: `npm.cmd run sync`, then Sync Project with Gradle Files in Android Studio, then run it on the phone. Deferred while the iPhone app is the priority; the internal testing release already out uses 7.0.1 and is not affected.
 - iPhone testing of TestFlight build 1 (the setup and first install are done, 2026-12-07): voice search, the microphone, speech and location permission prompts, the geo-fence, Add Funds payment methods in the WebView, and safe areas around the notch.
 - Native plugins: a barcode scanner for jukebox QR codes, and push notifications. The geo-fence already works in the Android app through the WebView's location access (`AndroidManifest.xml` declares the location permissions); on iOS it uses the `Info.plist` location text and has not been tested on an iPhone yet.

@@ -228,6 +228,10 @@
   // token can be used only once.
   let refreshInFlight = null;
 
+  // True until the init block below draws the first screen: a sign-in found invalid before then
+  // is dropped quietly, so the app opens signed out instead of on the sign-in screen.
+  let starting = true;
+
   /**
    * Exchanges the refresh token for a new sign-in. Resolves true on success; false otherwise. A
    * refused token is dropped, but one that merely could not be sent (offline, server down) is kept
@@ -293,7 +297,9 @@
     localStorage.removeItem('emailAddress');
     localStorage.removeItem(REFRESH_TOKEN_KEY);
     mirrorAuthToNative();
-    if (wasSignedIn) reconnectWebSocket(); // stop receiving the previous user's updates
+    // Stop receiving the previous user's updates. Not before the startup connect, which would
+    // otherwise open a second connection (the same rule as in setAuth).
+    if (wasSignedIn && stompClient) reconnectWebSocket();
   }
 
   /** Explicit sign-out: also revokes this device's refresh token on the server. */
@@ -384,7 +390,8 @@
       // token that was refused) - treat this the same as "not logged in" instead of surfacing a
       // raw failure.
       clearAuth();
-      renderLogin();
+      // At startup the first screen is not drawn yet: it then opens signed out (Home) instead.
+      if (!starting) renderLogin();
     }
     if (!res.ok) {
       const body = await res.json().catch(() => null);
@@ -4876,8 +4883,21 @@
     // Persistent sign-in: restore what the OS may have evicted from the WebView, and renew an
     // expired JWT before anything (including the websocket) uses it.
     await restoreAuthFromNative();
-    if (state.token && state.refreshToken && jwtExpiringSoon(state.token)) {
-      await refreshSession();
+    if (state.token && jwtExpiringSoon(state.token)) {
+      const renewed = state.refreshToken ? await refreshSession() : false;
+      // Refused, or never kept: the saved sign-in is dead (e.g. restored from an old backup, or
+      // left over from a session without "Keep me signed in"). Start signed out on Home rather
+      // than on the sign-in screen. An unsent refresh (offline) keeps its token and is retried.
+      if (!renewed && !state.refreshToken) clearAuth();
+    }
+    if (state.token) {
+      // The public calls below ignore a token the server no longer accepts (e.g. its user was
+      // removed), so check it here: a 401 now clears it quietly (see `starting` in api()).
+      try {
+        await api('/api/users/me');
+      } catch {
+        // Offline or server error: keep the sign-in; the first screen tries again.
+      }
     }
     try {
       state.locationId = await api('/api/users/own-location-id');
@@ -4906,6 +4926,7 @@
     // A verification link always opens the sign-in screen; otherwise a reload reopens the
     // screen this history entry was on (see showHistoryEntry), or the Music tab on a first visit.
     const verifying = new URLSearchParams(window.location.search).has('verify');
+    starting = false;
     if (verifying || !restoreHistoryOnLoad()) renderMain('music');
     handleVerificationRedirect();
     connectWebSocket();
