@@ -88,6 +88,7 @@
 <li><a href="#prerequisite-java-21-or-later">Prerequisite: Java 21 or later</a></li>
 <li><a href="#prerequisite-media-player">Prerequisite: media player</a></li>
 <li><a href="#install-jukeanator">Install JukeANator</a></li>
+<li><a href="#automatic-updates">Automatic Updates</a></li>
 <li><a href="#elo-et2002l-touchscreen">ELO ET2002L touchscreen</a></li>
 <li><a href="#egalax-touchscreen">eGalax touchscreen</a></li>
 <li><a href="#kiosk-mode-settings">Kiosk Mode Settings</a></li>
@@ -166,14 +167,49 @@ setx JWT_SECRET &quot;INSERT_VALUE_HERE&quot;</pre>
 <p>Create <code>GO.CMD</code> in the same directory as the WAR and the <code>jdk-25.0.2</code> folder:</p>
 <pre>cd /d &quot;%~dp0&quot;
 set path=jdk-25.0.2\bin;%PATH%
+set WAR=jukeanator-engine-0.0.1-SNAPSHOT.war
 if not exist logs mkdir logs
 :start
-java --enable-native-access=ALL-UNNAMED -Dfile.encoding=UTF-8 -XX:+ExitOnOutOfMemoryError -XX:ErrorFile=logs\hs_err_pid%%p.log -jar jukeanator-engine-0.0.1-SNAPSHOT.war --app.config-dir=C:\kiosk\config --app.data-dir=C:\kiosk\data
+if exist &quot;updates\%WAR%&quot; call :install_update
+java --enable-native-access=ALL-UNNAMED -Dfile.encoding=UTF-8 -XX:+ExitOnOutOfMemoryError -XX:ErrorFile=logs\hs_err_pid%%p.log -jar %WAR% --app.config-dir=C:\kiosk\config --app.data-dir=C:\kiosk\data
 if %errorlevel% equ 0 goto :eof
 echo %date% %time% JukeANator exited with code %errorlevel%, restarting in 10 seconds&gt;&gt; logs\restarts.log
 timeout /t 10 /nobreak &gt; nul
-goto start</pre>
-<p>The first line switches to the folder containing <code>GO.CMD</code>, so it also works when started from a shortcut or the Startup folder. Remove the second line if Java is installed rather than bundled (see &quot;Prerequisite: Java 21 or later&quot;).</p>
+goto start
+
+rem Installs the build the nightly update check downloaded to updates\, saving the current WAR in archive\ first
+:install_update
+set ARCHIVED=
+if not exist &quot;%WAR%&quot; goto copy_update
+if not exist archive mkdir archive
+set STAMP=
+for /f %%d in ('powershell -NoProfile -Command &quot;(Get-Item -LiteralPath '%WAR%').LastWriteTime.ToString('yyyyMMdd')&quot;') do set STAMP=%%d
+if &quot;%STAMP%&quot;==&quot;&quot; set STAMP=undated
+set ARCHIVED=archive\%WAR%.%STAMP%
+set N=1
+:next_archive_name
+if not exist &quot;%ARCHIVED%&quot; goto save_current
+set /a N+=1
+set ARCHIVED=archive\%WAR%.%STAMP%_%N%
+goto next_archive_name
+:save_current
+copy /y &quot;%WAR%&quot; &quot;%ARCHIVED%&quot; &gt; nul
+if errorlevel 1 (
+  echo %date% %time% Could not save %WAR% as %ARCHIVED%, so the update was not installed&gt;&gt; logs\updates.log
+  exit /b
+)
+:copy_update
+copy /y &quot;updates\%WAR%&quot; &quot;%WAR%&quot; &gt; nul
+if errorlevel 1 (
+  if defined ARCHIVED copy /y &quot;%ARCHIVED%&quot; &quot;%WAR%&quot; &gt; nul
+  echo %date% %time% Could not install updates\%WAR%, so the previous build was kept&gt;&gt; logs\updates.log
+  exit /b
+)
+del &quot;updates\%WAR%&quot;
+echo %date% %time% Installed updates\%WAR%; the previous build is saved as %ARCHIVED%&gt;&gt; logs\updates.log
+exit /b</pre>
+<p>The first line switches to the folder containing <code>GO.CMD</code>, so it also works when started from a shortcut or the Startup folder. Remove the second line if Java is installed rather than bundled (see &quot;Prerequisite: Java 21 or later&quot;). If the WAR has a different file name, change it on the <code>set WAR=</code> line.</p>
+<p>Before each start, the script installs a newer build if the nightly update check has downloaded one (the <code>:install_update</code> part; see <a href="#automatic-updates">Automatic Updates</a>).</p>
 <p>The script restarts JukeANator if it stops unexpectedly:</p>
 <ul>
 <li><b>Exit code 0 ends the script.</b> JukeANator exits with code 0 only when it is meant to stop: <b>Exit</b> on the Admin screen, a declined license agreement, the Free/Trial play limit, or a cancelled first-time music scan.</li>
@@ -185,6 +221,41 @@ goto start</pre>
 <p>Note the argument order: JVM options (<code>-D...</code>, <code>--enable-native-access=...</code>) come <i>before</i> <code>-jar &lt;file&gt;</code>, and everything after the jar filename is passed to the application. Putting <code>--app.config-dir</code> before <code>-jar</code> makes the Java launcher reject it as an unrecognized option.</p>
 <h4 id="install-jukeanator-optional-mysql-database">Optional: MySQL database</h4>
 <p>By default the application stores its data as files under <code>--app.data-dir</code>, which is all a jukebox needs. To store it in a MySQL database instead, <a href="/contact.html">contact us</a>.</p>
+<h3 class="guide-section" id="automatic-updates">Automatic Updates <a class="top-link" href="#top">&uarr; top</a></h3>
+<p>Standalone and slave jukeboxes keep themselves up to date:</p>
+<ul>
+<li><b>Every night at 3:00 AM</b> JukeANator compares its WAR with the one published on the JukeANator website. If the published build is different, it downloads it to the <code>updates</code> folder next to the WAR and checks the download. The <code>updates</code> folder holds at most one file: the build waiting to be installed. Nothing changes while JukeANator is running.</li>
+<li><b>The next time <code>GO.CMD</code> starts JukeANator</b> (a restart of the PC, <b>Exit</b> and a new start, or a restart after a crash), it first copies the current WAR to the <code>archive</code> folder as <code>jukeanator-engine-0.0.1-SNAPSHOT.war.YYYYMMDD</code>, then copies the new build over the WAR. The date is the day that build was published (for a WAR copied in by hand, the day it was copied); a second archive for the same date gets <code>_2</code>, <code>_3</code> and so on. Each installation is recorded in <code>logs\updates.log</code>.</li>
+<li><b>Older builds stay in <code>archive</code>.</b> Nothing deletes them; remove old ones by hand when no longer needed.</li>
+</ul>
+<p>With the WAR in <code>C:\kiosk</code> (the paths below assume this), the folder then looks like this:</p>
+<ul>
+<li><code>C:\kiosk\GO.CMD</code> and <code>C:\kiosk\jukeanator-engine-0.0.1-SNAPSHOT.war</code></li>
+<li><code>C:\kiosk\updates\jukeanator-engine-0.0.1-SNAPSHOT.war</code> (only while an update is waiting)</li>
+<li><code>C:\kiosk\archive\jukeanator-engine-0.0.1-SNAPSHOT.war.20261209</code> (previous builds)</li>
+<li><code>C:\kiosk\config</code>, <code>C:\kiosk\data</code>, <code>C:\kiosk\logs</code></li>
+</ul>
+<h4 id="automatic-updates-settings">Settings</h4>
+<p>In the external <code>application.yml</code>:</p>
+<pre>auto-update:
+  enabled: true        # false = no nightly check and no downloads
+  check-hour: 3        # local hour of the nightly check (0-23)
+  time-zone: ~         # zone for check-hour; blank = the PC's time zone
+  download-url: ~      # blank = app.master-instance-url + /temp/jukeanator-engine-0.0.1-SNAPSHOT.war</pre>
+<p>A change to these settings takes effect at the next start.</p>
+<h4 id="automatic-updates-rolling-back">Rolling back a bad build</h4>
+<p>If a new build does not work, put the previous one back:</p>
+<ol>
+<li>Choose <b>Exit</b> on the Admin screen (or close the <code>GO.CMD</code> window).</li>
+<li>In <code>C:\kiosk\archive</code>, find the build that worked (usually the newest file) and copy it over <code>C:\kiosk\jukeanator-engine-0.0.1-SNAPSHOT.war</code>, keeping the WAR's file name. In a Command Prompt, for an archive dated 2026-12-09:
+<pre>copy /y C:\kiosk\archive\jukeanator-engine-0.0.1-SNAPSHOT.war.20261209 C:\kiosk\jukeanator-engine-0.0.1-SNAPSHOT.war</pre></li>
+<li>Delete any file in <code>C:\kiosk\updates</code>.</li>
+<li>In <code>C:\kiosk\config\application.yml</code>, set <code>enabled: false</code> under <code>auto-update:</code> (add the section if it is missing). Without this, the next nightly check downloads the bad build again and the next start installs it.</li>
+<li>Start <code>GO.CMD</code> again.</li>
+</ol>
+<p>Once a fixed build has been published, set <code>enabled: true</code> again and restart JukeANator.</p>
+<h4 id="automatic-updates-existing-go-cmd">Updating an existing GO.CMD</h4>
+<p>A <code>GO.CMD</code> created before automatic updates existed still downloads updates (JukeANator does that), but never installs them. Replace its contents with the script under <a href="#install-jukeanator-step-3-create-go-cmd">Step 3: Create GO.CMD</a>, keeping its own <code>--app.config-dir</code> and <code>--app.data-dir</code> values (for example <code>C:\new_kiosk\...</code> after a legacy migration). This is needed only once.</p>
 <h3 class="guide-section" id="elo-et2002l-touchscreen">ELO ET2002L touchscreen <a class="top-link" href="#top">&uarr; top</a></h3>
 <p>The ET2002L is a 20&quot; Elo desktop touch monitor. Its touch controller connects to the PC with either a <b>USB</b> cable or a <b>serial</b> (RS-232, 9-pin) cable; dual-interface controllers switch to USB only when a USB cable is plugged in. Connect only one of the two.</p>
 <ul>

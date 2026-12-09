@@ -88,6 +88,7 @@
 <li><a href="#prerequisite-java-21-or-later">Prerequisite: Java 21 or later</a></li>
 <li><a href="#prerequisite-media-player">Prerequisite: media player</a></li>
 <li><a href="#install-jukeanator">Install JukeANator</a></li>
+<li><a href="#automatic-updates">Automatic Updates</a></li>
 <li><a href="#elo-et2002l-touchscreen">ELO ET2002L touchscreen</a></li>
 <li><a href="#egalax-touchscreen">eGalax touchscreen</a></li>
 <li><a href="#kiosk-mode-settings">Kiosk Mode Settings</a></li>
@@ -152,14 +153,42 @@ export JWT_SECRET=&quot;INSERT_VALUE_HERE&quot;</pre>
 cd &quot;$(dirname &quot;$0&quot;)&quot;
 
 export PATH=&quot;$PWD/jdk-25.0.2/bin:$PATH&quot;
+WAR=jukeanator-engine-0.0.1-SNAPSHOT.war
 mkdir -p logs
+
+# Installs the build the nightly update check downloaded to updates/, saving the current WAR in archive/ first
+install_update() {
+  local archived=&quot;&quot; stamp n
+  if [ -f &quot;$WAR&quot; ]; then
+    mkdir -p archive
+    stamp=$(date -r &quot;$WAR&quot; +%Y%m%d)
+    archived=&quot;archive/$WAR.$stamp&quot;
+    n=1
+    while [ -e &quot;$archived&quot; ]; do
+      n=$((n + 1))
+      archived=&quot;archive/$WAR.${stamp}_$n&quot;
+    done
+    if ! cp -p &quot;$WAR&quot; &quot;$archived&quot;; then
+      echo &quot;$(date '+%F %T') Could not save $WAR as $archived, so the update was not installed&quot; &gt;&gt; logs/updates.log
+      return
+    fi
+  fi
+  if ! cp -p &quot;updates/$WAR&quot; &quot;$WAR&quot;; then
+    [ -n &quot;$archived&quot; ] &amp;&amp; cp -p &quot;$archived&quot; &quot;$WAR&quot;
+    echo &quot;$(date '+%F %T') Could not install updates/$WAR, so the previous build was kept&quot; &gt;&gt; logs/updates.log
+    return
+  fi
+  rm -f &quot;updates/$WAR&quot;
+  echo &quot;$(date '+%F %T') Installed updates/$WAR; the previous build is saved as $archived&quot; &gt;&gt; logs/updates.log
+}
 
 # Stop restarting once the session is ending (sign-out, shutdown, Ctrl+C)
 stopping=0
 trap 'stopping=1' HUP INT TERM
 
 while true; do
-  java --enable-native-access=ALL-UNNAMED -Dfile.encoding=UTF-8 -XX:+ExitOnOutOfMemoryError -XX:ErrorFile=logs/hs_err_pid%p.log -jar jukeanator-engine-0.0.1-SNAPSHOT.war --app.config-dir=&quot;$HOME/kiosk/config&quot; --app.data-dir=&quot;$HOME/kiosk/data&quot;
+  [ -f &quot;updates/$WAR&quot; ] &amp;&amp; install_update
+  java --enable-native-access=ALL-UNNAMED -Dfile.encoding=UTF-8 -XX:+ExitOnOutOfMemoryError -XX:ErrorFile=logs/hs_err_pid%p.log -jar &quot;$WAR&quot; --app.config-dir=&quot;$HOME/kiosk/config&quot; --app.data-dir=&quot;$HOME/kiosk/data&quot;
   code=$?
   if [ &quot;$code&quot; -eq 0 ] || [ &quot;$stopping&quot; -eq 1 ]; then
     exit &quot;$code&quot;
@@ -167,7 +196,8 @@ while true; do
   echo &quot;$(date '+%F %T') JukeANator exited with code $code, restarting in 10 seconds&quot; &gt;&gt; logs/restarts.log
   sleep 10
 done</pre>
-<p>Then make it executable with <code>chmod +x go.sh</code>. Remove the <code>export PATH=...</code> line if Java is installed rather than bundled (see &quot;Prerequisite: Java 21 or later&quot;).</p>
+<p>Then make it executable with <code>chmod +x go.sh</code>. Remove the <code>export PATH=...</code> line if Java is installed rather than bundled (see &quot;Prerequisite: Java 21 or later&quot;). If the WAR has a different file name, change it on the <code>WAR=</code> line.</p>
+<p>Before each start, the script installs a newer build if the nightly update check has downloaded one (<code>install_update</code>; see <a href="#automatic-updates">Automatic Updates</a>).</p>
 <p>The script restarts JukeANator if it stops unexpectedly:</p>
 <ul>
 <li><b>Exit code 0 ends the script.</b> JukeANator exits with code 0 only when it is meant to stop: <b>Exit</b> on the Admin screen, a declined license agreement, the Free/Trial play limit, or a cancelled first-time music scan.</li>
@@ -179,6 +209,35 @@ done</pre>
 <p>Note the argument order: JVM options (<code>-D...</code>, <code>--enable-native-access=...</code>) come <i>before</i> <code>-jar &lt;file&gt;</code>, and everything after the jar filename is passed to the application. Putting <code>--app.config-dir</code> before <code>-jar</code> makes the Java launcher reject it as an unrecognized option.</p>
 <h4 id="install-jukeanator-optional-mysql-database">Optional: MySQL database</h4>
 <p>By default the application stores its data as files under <code>--app.data-dir</code>, which is all a jukebox needs. To store it in a MySQL database instead, <a href="/contact.html">contact us</a>.</p>
+<h3 class="guide-section" id="automatic-updates">Automatic Updates <a class="top-link" href="#top">&uarr; top</a></h3>
+<p>Standalone and slave jukeboxes keep themselves up to date:</p>
+<ul>
+<li><b>Every night at 3:00 AM</b> JukeANator compares its WAR with the one published on the JukeANator website. If the published build is different, it downloads it to the <code>updates</code> folder next to the WAR and checks the download. The <code>updates</code> folder holds at most one file: the build waiting to be installed. Nothing changes while JukeANator is running.</li>
+<li><b>The next time <code>go.sh</code> starts JukeANator</b> (a restart of the PC, <b>Exit</b> and a new start, or a restart after a crash), it first copies the current WAR to the <code>archive</code> folder as <code>jukeanator-engine-0.0.1-SNAPSHOT.war.YYYYMMDD</code>, then copies the new build over the WAR. The date is the day that build was published (for a WAR copied in by hand, the day it was copied); a second archive for the same date gets <code>_2</code>, <code>_3</code> and so on. Each installation is recorded in <code>logs/updates.log</code>.</li>
+<li><b>Older builds stay in <code>archive</code>.</b> Nothing deletes them; remove old ones by hand when no longer needed.</li>
+</ul>
+<h4 id="automatic-updates-settings">Settings</h4>
+<p>In the external <code>application.yml</code>:</p>
+<pre>auto-update:
+  enabled: true        # false = no nightly check and no downloads
+  check-hour: 3        # local hour of the nightly check (0-23)
+  time-zone: ~         # zone for check-hour; blank = the PC's time zone
+  download-url: ~      # blank = app.master-instance-url + /temp/jukeanator-engine-0.0.1-SNAPSHOT.war</pre>
+<p>A change to these settings takes effect at the next start.</p>
+<h4 id="automatic-updates-rolling-back">Rolling back a bad build</h4>
+<p>If a new build does not work, put the previous one back. The steps assume the WAR is in <code>/home/kiosk/jukeanator</code>:</p>
+<ol>
+<li>Choose <b>Exit</b> on the Admin screen (or press Ctrl+C in the <code>go.sh</code> terminal).</li>
+<li>In <code>archive</code>, find the build that worked (usually the newest file), copy it over the WAR keeping the WAR's file name, and delete any file in <code>updates</code>. In a terminal, for an archive dated 2026-12-09:
+<pre>cd /home/kiosk/jukeanator
+cp -p archive/jukeanator-engine-0.0.1-SNAPSHOT.war.20261209 jukeanator-engine-0.0.1-SNAPSHOT.war
+rm -f updates/*</pre></li>
+<li>In <code>~/kiosk/config/application.yml</code>, set <code>enabled: false</code> under <code>auto-update:</code> (add the section if it is missing). Without this, the next nightly check downloads the bad build again and the next start installs it.</li>
+<li>Start <code>go.sh</code> again.</li>
+</ol>
+<p>Once a fixed build has been published, set <code>enabled: true</code> again and restart JukeANator.</p>
+<h4 id="automatic-updates-existing-go-sh">Updating an existing go.sh</h4>
+<p>A <code>go.sh</code> created before automatic updates existed still downloads updates (JukeANator does that), but never installs them. Replace its contents with the script under <a href="#install-jukeanator-step-3-create-go-sh">Step 3: Create go.sh</a>, keeping its own <code>--app.config-dir</code> and <code>--app.data-dir</code> values. This is needed only once.</p>
 <h3 class="guide-section" id="elo-et2002l-touchscreen">ELO ET2002L touchscreen <a class="top-link" href="#top">&uarr; top</a></h3>
 <p>The ET2002L is a 20&quot; Elo desktop touch monitor. Its touch controller connects to the PC with either a <b>USB</b> cable or a <b>serial</b> (RS-232, 9-pin) cable; dual-interface controllers switch to USB only when a USB cable is plugged in. Connect only one of the two.</p>
 <ul>

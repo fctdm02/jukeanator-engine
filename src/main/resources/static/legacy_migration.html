@@ -144,14 +144,48 @@ tar -xf new_kiosk.zip -C C:\</pre>
 <p><code>GO.CMD</code> contains:</p>
 <pre>cd /d &quot;%~dp0&quot;
 set path=jdk-25.0.2\bin;%PATH%
+set WAR=jukeanator-engine-0.0.1-SNAPSHOT.war
 if not exist logs mkdir logs
 :start
-java --enable-native-access=ALL-UNNAMED -Dfile.encoding=UTF-8 -XX:+ExitOnOutOfMemoryError -XX:ErrorFile=logs\hs_err_pid%%p.log -jar jukeanator-engine-0.0.1-SNAPSHOT.war --app.config-dir=C:\new_kiosk\config --app.data-dir=C:\new_kiosk\data
+if exist &quot;updates\%WAR%&quot; call :install_update
+java --enable-native-access=ALL-UNNAMED -Dfile.encoding=UTF-8 -XX:+ExitOnOutOfMemoryError -XX:ErrorFile=logs\hs_err_pid%%p.log -jar %WAR% --app.config-dir=C:\new_kiosk\config --app.data-dir=C:\new_kiosk\data
 if %errorlevel% equ 0 goto :eof
 echo %date% %time% JukeANator exited with code %errorlevel%, restarting in 10 seconds&gt;&gt; logs\restarts.log
 timeout /t 10 /nobreak &gt; nul
-goto start</pre>
-<p>The script uses the bundled Java, and it restarts JukeANator automatically if it ever stops unexpectedly. Choosing <b>Exit</b> on the Admin screen ends it without a restart. The <a href="/windows_setup.html#install-jukeanator-step-3-create-go-cmd">Windows Setup Guide</a> explains each line.</p>
+goto start
+
+rem Installs the build the nightly update check downloaded to updates\, saving the current WAR in archive\ first
+:install_update
+set ARCHIVED=
+if not exist &quot;%WAR%&quot; goto copy_update
+if not exist archive mkdir archive
+set STAMP=
+for /f %%d in ('powershell -NoProfile -Command &quot;(Get-Item -LiteralPath '%WAR%').LastWriteTime.ToString('yyyyMMdd')&quot;') do set STAMP=%%d
+if &quot;%STAMP%&quot;==&quot;&quot; set STAMP=undated
+set ARCHIVED=archive\%WAR%.%STAMP%
+set N=1
+:next_archive_name
+if not exist &quot;%ARCHIVED%&quot; goto save_current
+set /a N+=1
+set ARCHIVED=archive\%WAR%.%STAMP%_%N%
+goto next_archive_name
+:save_current
+copy /y &quot;%WAR%&quot; &quot;%ARCHIVED%&quot; &gt; nul
+if errorlevel 1 (
+  echo %date% %time% Could not save %WAR% as %ARCHIVED%, so the update was not installed&gt;&gt; logs\updates.log
+  exit /b
+)
+:copy_update
+copy /y &quot;updates\%WAR%&quot; &quot;%WAR%&quot; &gt; nul
+if errorlevel 1 (
+  if defined ARCHIVED copy /y &quot;%ARCHIVED%&quot; &quot;%WAR%&quot; &gt; nul
+  echo %date% %time% Could not install updates\%WAR%, so the previous build was kept&gt;&gt; logs\updates.log
+  exit /b
+)
+del &quot;updates\%WAR%&quot;
+echo %date% %time% Installed updates\%WAR%; the previous build is saved as %ARCHIVED%&gt;&gt; logs\updates.log
+exit /b</pre>
+<p>The script uses the bundled Java, and it restarts JukeANator automatically if it ever stops unexpectedly. Before each start it installs a newer JukeANator build if the nightly update check has downloaded one, keeping the previous build in <code>C:\new_kiosk\archive</code> (see <a href="/windows_setup.html#automatic-updates">Automatic Updates</a>). Choosing <b>Exit</b> on the Admin screen ends it without a restart. The <a href="/windows_setup.html#install-jukeanator-step-3-create-go-cmd">Windows Setup Guide</a> explains each line.</p>
 
 <h3 class="guide-section" id="first-start">First Start and Automatic Migration <a class="top-link" href="#top">&uarr; top</a></h3>
 <ol>
@@ -200,6 +234,7 @@ and click <b>OK</b>. If the old path was in quotes, keep the quotes.</li>
 <li><b>Keep <code>C:\kiosk</code>.</b> Do not delete, rename or move it. It is the backup of the legacy jukebox, and the music library is often stored inside it (for example <code>C:\kiosk\Music</code>), so the new application may still be playing songs from it. To see where the music is, look for the <code>ScanPaths=</code> line in <code>C:\kiosk\JukeANator.properties</code>.</li>
 <li><b>Make sure only the new application starts.</b> Check that nothing else still starts the legacy application: the registry <code>Run</code> keys and the Startup folder (see above), and <b>Task Scheduler</b> (press <code>Win+R</code>, run <code>taskschd.msc</code>, and look in <b>Task Scheduler Library</b> for a task that runs a program in <code>C:\kiosk</code>; right-click it and choose <b>Disable</b>).</li>
 <li><b>Update desktop shortcuts.</b> Point any desktop shortcut used to start the jukebox by hand at <code>C:\new_kiosk\GO.CMD</code>, or delete it.</li>
+<li><b>Hide the mouse pointer.</b> When the jukebox is ready to go back into service on site, open the Admin screen, press <b>Settings</b>, turn on <b>Hide mouse pointer</b> and restart JukeANator. The pointer is then hidden on the jukebox screen, as patrons use the touchscreen, but still shown on the Admin screen.</li>
 <li><b>Keep the computer kiosk-ready.</b> The automatic sign-in, power and Windows Update settings set up for the legacy application still apply. The <a href="/windows_setup.html#kiosk-mode-settings">Kiosk Mode Settings</a> and <a href="/windows_setup.html#network-security">Network Security</a> sections of the Windows Setup Guide list what a jukebox on a location's network needs.</li>
 <li><b>Optional album information lookups.</b> To look up album details and cover art online from the Discogs music database, set the <code>DISCOGS_CONSUMER_KEY</code> and <code>DISCOGS_CONSUMER_SECRET</code> environment variables as described in the <a href="/windows_setup.html#install-jukeanator-step-2-set-the-environment-variables-once">Windows Setup Guide</a>.</li>
 <li><b>Future upgrades</b> only replace the WAR file in <code>C:\new_kiosk</code>; see <a href="/performing_upgrade.html">Performing a JukeANator Upgrade</a>. The <code>config</code> and <code>data</code> folders are kept.</li>

@@ -123,14 +123,42 @@ Create `go.sh` in the same directory as the WAR and the `jdk-25.0.2` folder:
 cd "$(dirname "$0")"
 
 export PATH="$PWD/jdk-25.0.2/bin:$PATH"
+WAR=jukeanator-engine-0.0.1-SNAPSHOT.war
 mkdir -p logs
+
+# Installs the build the nightly update check downloaded to updates/, saving the current WAR in archive/ first
+install_update() {
+  local archived="" stamp n
+  if [ -f "$WAR" ]; then
+    mkdir -p archive
+    stamp=$(date -r "$WAR" +%Y%m%d)
+    archived="archive/$WAR.$stamp"
+    n=1
+    while [ -e "$archived" ]; do
+      n=$((n + 1))
+      archived="archive/$WAR.${stamp}_$n"
+    done
+    if ! cp -p "$WAR" "$archived"; then
+      echo "$(date '+%F %T') Could not save $WAR as $archived, so the update was not installed" >> logs/updates.log
+      return
+    fi
+  fi
+  if ! cp -p "updates/$WAR" "$WAR"; then
+    [ -n "$archived" ] && cp -p "$archived" "$WAR"
+    echo "$(date '+%F %T') Could not install updates/$WAR, so the previous build was kept" >> logs/updates.log
+    return
+  fi
+  rm -f "updates/$WAR"
+  echo "$(date '+%F %T') Installed updates/$WAR; the previous build is saved as $archived" >> logs/updates.log
+}
 
 # Stop restarting once the session is ending (sign-out, shutdown, Ctrl+C)
 stopping=0
 trap 'stopping=1' HUP INT TERM
 
 while true; do
-  java --enable-native-access=ALL-UNNAMED -Dfile.encoding=UTF-8 -XX:+ExitOnOutOfMemoryError -XX:ErrorFile=logs/hs_err_pid%p.log -jar jukeanator-engine-0.0.1-SNAPSHOT.war --app.config-dir="$HOME/kiosk/config" --app.data-dir="$HOME/kiosk/data"
+  [ -f "updates/$WAR" ] && install_update
+  java --enable-native-access=ALL-UNNAMED -Dfile.encoding=UTF-8 -XX:+ExitOnOutOfMemoryError -XX:ErrorFile=logs/hs_err_pid%p.log -jar "$WAR" --app.config-dir="$HOME/kiosk/config" --app.data-dir="$HOME/kiosk/data"
   code=$?
   if [ "$code" -eq 0 ] || [ "$stopping" -eq 1 ]; then
     exit "$code"
@@ -140,7 +168,9 @@ while true; do
 done
 ```
 
-Then make it executable with `chmod +x go.sh`. Remove the `export PATH=...` line if Java is installed rather than bundled (see "Prerequisite: Java 21 or later").
+Then make it executable with `chmod +x go.sh`. Remove the `export PATH=...` line if Java is installed rather than bundled (see "Prerequisite: Java 21 or later"). If the WAR has a different file name, change it on the `WAR=` line.
+
+Before each start, the script installs a newer build if the nightly update check has downloaded one (`install_update`; see "Automatic Updates" below).
 
 The script restarts JukeANator if it stops unexpectedly:
 
@@ -156,6 +186,59 @@ Note the argument order: JVM options (`-D...`, `--enable-native-access=...`) com
 ### Optional: MySQL database
 
 By default the application stores its data as files under `--app.data-dir`. To store it in MySQL instead, see [MasterConfig.md](MasterConfig.md).
+
+## Automatic Updates
+
+Standalone and slave jukeboxes keep themselves up to date:
+
+- **Every night at 3:00 AM** the application compares its WAR with the one published on the JukeANator website (by SHA-256 checksum). If the published build is different, it downloads it to the `updates` folder next to the WAR, checks the download against the checksum, and logs `A new JukeANator build was downloaded` in `logs/jukeanator-service.log`. The `updates` folder holds at most one file: the build waiting to be installed. Nothing changes while JukeANator is running.
+- **The next time `go.sh` starts JukeANator** (a restart of the PC, **Exit** and a new start, or a restart after a crash), it first copies the current WAR to the `archive` folder as `jukeanator-engine-0.0.1-SNAPSHOT.war.YYYYMMDD`, then copies the new build over the WAR and deletes it from `updates`. The date is the day that build was published (for a WAR copied in by hand, the day it was copied); a second archive for the same date gets `_2`, `_3` and so on. Each installation is recorded in `logs/updates.log`.
+- **Older builds stay in `archive`.** Nothing deletes them; remove old ones by hand when no longer needed.
+
+With the WAR in `/home/kiosk/jukeanator` (the paths below assume this), the folder then looks like this:
+
+- `go.sh` and `jukeanator-engine-0.0.1-SNAPSHOT.war`
+- `updates/jukeanator-engine-0.0.1-SNAPSHOT.war` (only while an update is waiting)
+- `archive/jukeanator-engine-0.0.1-SNAPSHOT.war.20261209` (previous builds)
+- `logs`
+
+### Settings
+
+In the external `application.yml`:
+
+```
+auto-update:
+  enabled: true        # false = no nightly check and no downloads
+  check-hour: 3        # local hour of the nightly check (0-23)
+  time-zone: ~         # zone for check-hour; blank = the PC's time zone
+  download-url: ~      # blank = app.master-instance-url + /temp/jukeanator-engine-0.0.1-SNAPSHOT.war
+```
+
+The check is skipped when `app.master-instance-url` and `download-url` are both blank, and when JukeANator is not started from a WAR (for example from an IDE). A change to these settings takes effect at the next start.
+
+### Rolling back a bad build
+
+If a new build does not work, put the previous one back:
+
+1. Choose **Exit** on the Admin screen (or press Ctrl+C in the `go.sh` terminal).
+2. In `/home/kiosk/jukeanator/archive`, find the build that worked (usually the newest file) and copy it over `/home/kiosk/jukeanator/jukeanator-engine-0.0.1-SNAPSHOT.war`, keeping the WAR's file name.
+3. Delete any file in `/home/kiosk/jukeanator/updates`.
+4. In `~/kiosk/config/application.yml`, set `enabled: false` under `auto-update:` (add the section if it is missing). Without this, the next nightly check downloads the bad build again and the next start installs it.
+5. Start `go.sh` again.
+
+Once a fixed build has been published, set `enabled: true` again and restart JukeANator.
+
+In a terminal, steps 2 and 3 for an archive dated 2026-12-09 are:
+
+```
+cd /home/kiosk/jukeanator
+cp -p archive/jukeanator-engine-0.0.1-SNAPSHOT.war.20261209 jukeanator-engine-0.0.1-SNAPSHOT.war
+rm -f updates/*
+```
+
+### Updating an existing go.sh
+
+A `go.sh` created before automatic updates existed still downloads updates (the application does that), but never installs them. Replace its contents with the script under "Step 3: Create go.sh", keeping its own `--app.config-dir` and `--app.data-dir` values. This is needed only once.
 
 ## ELO ET2002L touchscreen
 

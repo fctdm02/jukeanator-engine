@@ -18,15 +18,15 @@ Artist view  and albums/songs
 - Once mobile apps deployed, generate QR code that will open link for Apple or Google store then add
 option to display banner on JFC/Swing UI (like AMI)
 
-- Migration wizard for old app to new app
+- DONE - Migration wizard for old app to new app
 
-- Email to existing customers
+- DONE - Email to existing customers
 
-- Create zip file for upgrade
+- DONE - Create zip file for upgrade
 
 - Increase pricing for cash
 
-Add migration wizard for old version
+- DONE - Add migration wizard for old version
 
 - For submission, use Chat GPT research for submission documentation and rationale on how payments are 
 for physical services at physical locations (i.e. to avoid in-app purchase behavior restrictions and 
@@ -38,7 +38,7 @@ justification for Brain Tree)
 
 - Change smart background music to simply use a different playlist
 
-- Archive old version on update
+DONE - Archive old version on update
 
 - For verbose logging, add stmt for every button/mouse event, such that the log can be used to construct
 a UI functional test

@@ -1021,6 +1021,9 @@ Either way it needs only the SSH key access from Step 1; no passwords or secrets
 - on the server: checks the upload against the SHA-256 computed on the PC, runs the database backup (Step 12), keeps the current WAR as `jukeanator-engine.war.previous`, switches to the new one, restarts the service and waits up to four minutes for the application to answer;
 - if the new version does not answer in time, puts the previous WAR back, restarts it, prints the last log lines and reports the deploy as failed;
 - once the new version answers, copies it to `/var/lib/jukeanator/downloads/temp/jukeanator-engine-0.0.1-SNAPSHOT.war` (the WAR's own file name), the file the website's Download page (`download.html`) links to. A failed deploy leaves the previous download in place, and so does a deploy with the `skip-publish-war` Maven profile (`-PublishWar false` for the script), meant for changes to the static website only.
+- with the download, writes its SHA-256 to `jukeanator-engine-0.0.1-SNAPSHOT.war.sha256` in the same folder (served at `/temp/jukeanator-engine-0.0.1-SNAPSHOT.war.sha256`).
+
+**Publishing the WAR rolls it out to every jukebox.** Standalone and slave jukeboxes read that `.sha256` file every night at 3:00 AM (their local time); when it differs from their own WAR they download the published one and install it at their next start (see "Automatic Updates" in [WindowsConfig.md](WindowsConfig.md) and [LinuxConfig.md](LinuxConfig.md)). To deploy to the master without sending the build to the jukeboxes, use `-PublishWar false` (the `skip-publish-war` profile). Jukeboxes ignore the update until the `.sha256` file exists, that is, until the first deploy that publishes the WAR after this feature was added.
 
 Options:
 

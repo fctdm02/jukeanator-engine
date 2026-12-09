@@ -132,16 +132,52 @@ Create `GO.CMD` in the same directory as the WAR and the `jdk-25.0.2` folder:
 ```
 cd /d "%~dp0"
 set path=jdk-25.0.2\bin;%PATH%
+set WAR=jukeanator-engine-0.0.1-SNAPSHOT.war
 if not exist logs mkdir logs
 :start
-java --enable-native-access=ALL-UNNAMED -Dfile.encoding=UTF-8 -XX:+ExitOnOutOfMemoryError -XX:ErrorFile=logs\hs_err_pid%%p.log -jar jukeanator-engine-0.0.1-SNAPSHOT.war --app.config-dir=C:\kiosk\config --app.data-dir=C:\kiosk\data
+if exist "updates\%WAR%" call :install_update
+java --enable-native-access=ALL-UNNAMED -Dfile.encoding=UTF-8 -XX:+ExitOnOutOfMemoryError -XX:ErrorFile=logs\hs_err_pid%%p.log -jar %WAR% --app.config-dir=C:\kiosk\config --app.data-dir=C:\kiosk\data
 if %errorlevel% equ 0 goto :eof
 echo %date% %time% JukeANator exited with code %errorlevel%, restarting in 10 seconds>> logs\restarts.log
 timeout /t 10 /nobreak > nul
 goto start
+
+rem Installs the build the nightly update check downloaded to updates\, saving the current WAR in archive\ first
+:install_update
+set ARCHIVED=
+if not exist "%WAR%" goto copy_update
+if not exist archive mkdir archive
+set STAMP=
+for /f %%d in ('powershell -NoProfile -Command "(Get-Item -LiteralPath '%WAR%').LastWriteTime.ToString('yyyyMMdd')"') do set STAMP=%%d
+if "%STAMP%"=="" set STAMP=undated
+set ARCHIVED=archive\%WAR%.%STAMP%
+set N=1
+:next_archive_name
+if not exist "%ARCHIVED%" goto save_current
+set /a N+=1
+set ARCHIVED=archive\%WAR%.%STAMP%_%N%
+goto next_archive_name
+:save_current
+copy /y "%WAR%" "%ARCHIVED%" > nul
+if errorlevel 1 (
+  echo %date% %time% Could not save %WAR% as %ARCHIVED%, so the update was not installed>> logs\updates.log
+  exit /b
+)
+:copy_update
+copy /y "updates\%WAR%" "%WAR%" > nul
+if errorlevel 1 (
+  if defined ARCHIVED copy /y "%ARCHIVED%" "%WAR%" > nul
+  echo %date% %time% Could not install updates\%WAR%, so the previous build was kept>> logs\updates.log
+  exit /b
+)
+del "updates\%WAR%"
+echo %date% %time% Installed updates\%WAR%; the previous build is saved as %ARCHIVED%>> logs\updates.log
+exit /b
 ```
 
-The first line switches to the folder containing `GO.CMD`, so it also works when started from a shortcut or the Startup folder. Remove the second line if Java is installed rather than bundled (see "Prerequisite: Java 21 or later").
+The first line switches to the folder containing `GO.CMD`, so it also works when started from a shortcut or the Startup folder. Remove the second line if Java is installed rather than bundled (see "Prerequisite: Java 21 or later"). If the WAR has a different file name, change it on the `set WAR=` line.
+
+Before each start, the script installs a newer build if the nightly update check has downloaded one (the `:install_update` part; see "Automatic Updates" below).
 
 The script restarts JukeANator if it stops unexpectedly:
 
@@ -157,6 +193,57 @@ Note the argument order: JVM options (`-D...`, `--enable-native-access=...`) com
 ### Optional: MySQL database
 
 By default the application stores its data as files under `--app.data-dir`. To store it in MySQL instead, see [MasterConfig.md](MasterConfig.md).
+
+## Automatic Updates
+
+Standalone and slave jukeboxes keep themselves up to date:
+
+- **Every night at 3:00 AM** the application compares its WAR with the one published on the JukeANator website (by SHA-256 checksum). If the published build is different, it downloads it to the `updates` folder next to the WAR, checks the download against the checksum, and logs `A new JukeANator build was downloaded` in `logs\jukeanator-service.log`. The `updates` folder holds at most one file: the build waiting to be installed. Nothing changes while JukeANator is running.
+- **The next time `GO.CMD` starts JukeANator** (a restart of the PC, **Exit** and a new start, or a restart after a crash), it first copies the current WAR to the `archive` folder as `jukeanator-engine-0.0.1-SNAPSHOT.war.YYYYMMDD`, then copies the new build over the WAR and deletes it from `updates`. The date is the day that build was published (for a WAR copied in by hand, the day it was copied); a second archive for the same date gets `_2`, `_3` and so on. Each installation is recorded in `logs\updates.log`.
+- **Older builds stay in `archive`.** Nothing deletes them; remove old ones by hand when no longer needed.
+
+With the WAR in `C:\kiosk` (the paths below assume this), the folder then looks like this:
+
+- `C:\kiosk\GO.CMD` and `C:\kiosk\jukeanator-engine-0.0.1-SNAPSHOT.war`
+- `C:\kiosk\updates\jukeanator-engine-0.0.1-SNAPSHOT.war` (only while an update is waiting)
+- `C:\kiosk\archive\jukeanator-engine-0.0.1-SNAPSHOT.war.20261209` (previous builds)
+- `C:\kiosk\config`, `C:\kiosk\data`, `C:\kiosk\logs`
+
+### Settings
+
+In the external `application.yml`:
+
+```
+auto-update:
+  enabled: true        # false = no nightly check and no downloads
+  check-hour: 3        # local hour of the nightly check (0-23)
+  time-zone: ~         # zone for check-hour; blank = the PC's time zone
+  download-url: ~      # blank = app.master-instance-url + /temp/jukeanator-engine-0.0.1-SNAPSHOT.war
+```
+
+The check is skipped when `app.master-instance-url` and `download-url` are both blank, and when JukeANator is not started from a WAR (for example from an IDE). A change to these settings takes effect at the next start.
+
+### Rolling back a bad build
+
+If a new build does not work, put the previous one back:
+
+1. Choose **Exit** on the Admin screen (or close the `GO.CMD` window).
+2. In `C:\kiosk\archive`, find the build that worked (usually the newest file) and copy it over `C:\kiosk\jukeanator-engine-0.0.1-SNAPSHOT.war`, keeping the WAR's file name.
+3. Delete any file in `C:\kiosk\updates`.
+4. In `C:\kiosk\config\application.yml`, set `enabled: false` under `auto-update:` (add the section if it is missing). Without this, the next nightly check downloads the bad build again and the next start installs it.
+5. Start `GO.CMD` again.
+
+Once a fixed build has been published, set `enabled: true` again and restart JukeANator.
+
+In a Command Prompt, step 2 for an archive dated 2026-12-09 is:
+
+```
+copy /y C:\kiosk\archive\jukeanator-engine-0.0.1-SNAPSHOT.war.20261209 C:\kiosk\jukeanator-engine-0.0.1-SNAPSHOT.war
+```
+
+### Updating an existing GO.CMD
+
+A `GO.CMD` created before automatic updates existed still downloads updates (the application does that), but never installs them. Replace its contents with the script under "Step 3: Create GO.CMD", keeping its own `--app.config-dir` and `--app.data-dir` values (for example `C:\new_kiosk\...` after a legacy migration). This is needed only once.
 
 ## ELO ET2002L touchscreen
 

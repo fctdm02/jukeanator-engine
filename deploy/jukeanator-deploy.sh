@@ -7,8 +7,9 @@
 #   4. restarts the service and waits for the application to answer;
 #   5. if it does not answer in time, puts the previous WAR back and restarts that (exit 1);
 #   6. once the new version answers, publishes it as the website download (download.html), in the
-#      downloads folder served at /temp/**, under the WAR's original file name -- unless the second
-#      argument is --skip-publish-war (a website-only change: the download stays as it was).
+#      downloads folder served at /temp/**, under the WAR's original file name, plus its SHA-256 in
+#      <name>.sha256 (what jukeboxes check nightly to auto-update) -- unless the second argument is
+#      --skip-publish-war (a website-only change: the download and checksum stay as they were).
 # Usage (as root): jukeanator-deploy.sh <sha256-of-new-war> [download-file-name | --skip-publish-war]
 set -euo pipefail
 
@@ -81,6 +82,17 @@ if wait_for_app; then
       && chown jukeanator:jukeanator "$DOWNLOADS/.$DOWNLOAD_NAME.tmp" \
       && mv -f "$DOWNLOADS/.$DOWNLOAD_NAME.tmp" "$DOWNLOADS/$DOWNLOAD_NAME"; then
     echo "Published the download: $DOWNLOADS/$DOWNLOAD_NAME"
+    # The checksum jukeboxes compare against during their nightly update check (AutoUpdateService).
+    # Written after the WAR, so a jukebox never sees a checksum for a WAR not yet in place.
+    if echo "${ACTUAL,,}" > "$DOWNLOADS/.$DOWNLOAD_NAME.sha256.tmp" \
+        && chmod 644 "$DOWNLOADS/.$DOWNLOAD_NAME.sha256.tmp" \
+        && chown jukeanator:jukeanator "$DOWNLOADS/.$DOWNLOAD_NAME.sha256.tmp" \
+        && mv -f "$DOWNLOADS/.$DOWNLOAD_NAME.sha256.tmp" "$DOWNLOADS/$DOWNLOAD_NAME.sha256"; then
+      echo "Published the checksum: $DOWNLOADS/$DOWNLOAD_NAME.sha256"
+    else
+      rm -f "$DOWNLOADS/.$DOWNLOAD_NAME.sha256.tmp"
+      echo "WARNING: the checksum at $DOWNLOADS/$DOWNLOAD_NAME.sha256 was not updated; jukeboxes will not pick up this build" >&2
+    fi
   else
     rm -f "$DOWNLOADS/.$DOWNLOAD_NAME.tmp"
     echo "WARNING: the application is deployed, but the download at $DOWNLOADS/$DOWNLOAD_NAME was not updated" >&2

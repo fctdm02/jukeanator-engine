@@ -162,6 +162,12 @@ license-server:   # master mode only: www.jukeanator.com license server and publ
   engine-download-url: ~
   feedback-recipients: support@jukeanator.com   # contact form recipients (comma-separated)
 
+auto-update:   # nightly check for a newer published build; standalone and slave only (see "Automatic Updates" in WindowsConfig.md)
+  enabled: true   # false = no check and no download (set this after rolling back a bad build)
+  check-hour: 3   # local hour (0-23) of the nightly check; a downloaded build is installed by GO.CMD / go.sh at the next start
+  time-zone: ~   # zone for check-hour; blank = system default
+  download-url: ~   # published WAR (its checksum is <url>.sha256); blank = app.master-instance-url + /temp/jukeanator-engine-0.0.1-SNAPSHOT.war
+
 user-interface:
   always-on-top: false
   enable-screen-saver: true
