@@ -6,11 +6,43 @@ they remain available in git history.
 
 MOBILE/WEB REST API DESIGN NOTES
 ================================
-Done so far:
-- DTOs are Java records.
-- Insufficient credits return HTTP 402 (Payment Required) via GlobalExceptionHandler.
-
 Still open:
+
+- Mobile/web view, switching from one blue button to the other, doesn't work for is back button.  
+Artist view  and albums/songs
+
+- Add setting for mobile app to be able to specify server to communicate with.
+
+- Add write-up for testers and Apple/Google store submissions
+
+- Once mobile apps deployed, generate QR code that will open link for Apple or Google store then add
+option to display banner on JFC/Swing UI (like AMI)
+
+- Migration wizard for old app to new app
+
+- Email to existing customers
+
+- Create zip file for upgrade
+
+- Increase pricing for cash
+
+Add migration wizard for old version
+
+- For submission, use Chat GPT research for submission documentation and rationale on how payments are 
+for physical services at physical locations (i.e. to avoid in-app purchase behavior restrictions and 
+justification for Brain Tree)
+
+- Add utility method to normalize statistics
+
+- Braintree: Do credit card first, then Google Pay, then Apple Pay
+
+- Change smart background music to simply use a different playlist
+
+- Archive old version on update
+
+- For verbose logging, add stmt for every button/mouse event, such that the log can be used to construct
+a UI functional test
+
 
 1: WON'T DO - Money as minor units. Use a priceMinor (long) field for credit pack prices instead of
    BigDecimal/double; format on the client.
@@ -89,7 +121,7 @@ to be able to create automated UI tests
 
 15: DONE - Equalizer and/or DSP plugins for VLC media player (for Linux)
 
-17: Show the app version in the mobile app (for example "Version 1.0.1 (3)"), so testers and
+17: DONE - Show the app version in the mobile app (for example "Version 1.0.1 (3)"), so testers and
     patrons can tell which build they have and quote it in problem reports, even when a change
     is not visible. Today the only places are the phone's settings (Android: Settings, Apps,
     JukeANator, App info; iPhone: the TestFlight app, or Settings, General, iPhone Storage).
