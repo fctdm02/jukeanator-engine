@@ -1,0 +1,218 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>Mobile App Testing Guide | JukeANator Mobile App</title>
+  <link rel="canonical" href="https://www.jukeanator.com/mobile_testing_guide.html">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="description" content="A checklist for testers of the JukeANator iPhone and Android app.">
+  <meta name="robots" content="noindex,nofollow">
+  <meta name="author" content="Digital Jukebox Technologies, LLC">
+  <link href="/assets/css/bootstrap.css" rel="stylesheet">
+  <style>
+    body { padding-top: 60px; }
+    .tester-page h4 { margin-top: 28px; }
+    .site-link { font-size: 15px; margin: 12px 0; }
+    ul.checklist { list-style: none; margin-left: 4px; }
+    ul.checklist > li { margin-bottom: 8px; padding-left: 28px; text-indent: -28px; }
+    ul.checklist > li:before { content: "\2610"; font-size: 18px; display: inline-block; width: 28px; text-indent: 0; }
+    .expected { color: #3a7d3a; }
+    .test-values { margin-left: 0; }
+    .test-values td { padding: 3px 16px 3px 0; vertical-align: top; }
+  </style>
+  <link href="/assets/css/bootstrap-responsive.css" rel="stylesheet">
+  <link href="/assets/css/jukeanator-1.0.0.css" rel="stylesheet">
+  <link rel="shortcut icon" href="/favicon.ico">
+  <link rel="apple-touch-icon" href="/apple-touch-icon.png">
+</head>
+<body>
+
+  <div class="navbar navbar-inverse navbar-fixed-top">
+    <div class="navbar-inner">
+      <div class="container">
+        <a class="brand" href="https://www.jukeanator.com"><img class="responsive-image" src="/assets/img/jukeanator_logo_nav.png" srcset="/assets/img/jukeanator_logo_nav.png 1x, /assets/img/jukeanator_logo_nav@2x.png 2x" width="100" height="24" alt="JukeANator Logo"></a>
+      </div>
+    </div>
+  </div>
+
+  <div class="container">
+
+<div class="row-fluid tester-page">
+  <div class="span12">
+
+    <p class="site-link"><a href="https://www.jukeanator.com">Go to www.jukeanator.com</a></p>
+
+    <h3>JukeANator Mobile App Testing Guide</h3>
+    <p>
+      This checklist is for testers of the JukeANator app on iPhone and Android. If you have not installed the app yet,
+      start with the <a href="/mobile_testers_ios.html">iPhone</a> or <a href="/mobile_testers_android.html">Android</a>
+      instructions.
+    </p>
+    <p>
+      JukeANator lets you browse a venue's jukebox music, buy credits, and choose the songs the jukebox plays next, from
+      your phone. The test venue is <b>Rock On Third</b>.
+    </p>
+
+    <div class="alert alert-info">
+      <b>No real money is involved.</b> The test version uses a payment test system, so the card number below is a test
+      card and nothing is charged. Do not enter a real card.
+    </div>
+
+    <p>
+      Work through the sections in order; each item says what to do, followed by what should happen. When something does
+      not behave as described, looks wrong, or is confusing, send me an email with a screenshot and say which step it was.
+      Please include the version shown on the <b>Help</b> line under <b>My Account</b> (for example
+      "Help (1.0.0.5 &middot; app 1.0.2 build 4)"); once you are signed in, My Account is the account icon at the top right.
+    </p>
+
+    <h4>1. Without an account (signed out)</h4>
+    <ul class="checklist">
+      <li>Open the app without signing in. <span class="expected">The Music screen shows the venue and sections of
+        music.</span></li>
+      <li>Tap <b>Search for music</b>, type part of an artist, album or song name. <span class="expected">Matching
+        Artists, Albums and Songs are listed.</span></li>
+      <li>Tap the <b>microphone</b> button in the search bar and say an artist or song name.
+        <span class="expected">Your words appear in the search and the results are listed.</span></li>
+      <li>Open an artist and one of their albums, then tap a song. <span class="expected">A menu slides up with
+        Play Song, Play Priority Song, View This Artist, Add to My Favorites and Add to a Playlist.</span></li>
+      <li>Tap <b>Play Song</b>, then back out and try <b>Add to My Favorites</b>. <span class="expected">Each takes you to
+        the Login screen instead; nothing is queued or saved.</span></li>
+      <li>Tap <b>Add Funds</b> at the bottom, and the account icon at the top right. <span class="expected">Both take you
+        to the Login screen.</span></li>
+      <li>If songs are playing, tap <b>View Queue</b> and tap a song in the list. <span class="expected">You can see the
+        queue, but Move Song Up, Move Song Down and Remove Song cannot be used.</span></li>
+    </ul>
+
+    <h4>2. Hot Here</h4>
+    <ul class="checklist">
+      <li>On the Music screen, scroll through <b>Artists Hot Here</b>, <b>Albums Hot Here</b> and <b>Songs Hot Here</b>.
+        <span class="expected">Each shows the most played music at the venue.</span></li>
+      <li>Tap <b>View All</b> on each of the three sections. <span class="expected">A full list opens; the back arrow
+        returns to the Music screen.</span></li>
+      <li>Open an artist and an album from these lists. On an album, switch between <b>Sorted by Popularity</b> and
+        <b>Sorted by Track Order</b>. <span class="expected">The song order changes.</span></li>
+    </ul>
+
+    <h4>3. Create an account and verify your email</h4>
+    <ul class="checklist">
+      <li>Tap the account icon, then <b>Create Account</b>. Enter your first name, last name, email and a password (at least
+        8 characters, with at least one letter and one number) twice, and tap <b>Submit</b>.
+        <span class="expected">A Check Your Email screen appears.</span></li>
+      <li>Open the verification email on your phone (check spam) and tap its link.
+        <span class="expected">You are told your email is verified and can sign in.</span></li>
+      <li>If the email does not arrive within a few minutes, use <b>Resend Verification Email</b>.</li>
+      <li>Sign in with your email and password. <span class="expected">The Music screen now also shows My Recent Plays
+        and My Playlists.</span></li>
+    </ul>
+
+    <h4>4. Add Funds (test card)</h4>
+    <ul class="checklist">
+      <li>Tap <b>Add Funds</b> at the bottom, choose a credit package, and tap <b>Select Payment Method</b>.</li>
+      <li>Under Others, tap <b>Cards</b> (Credit or debit card), and enter:
+        <table class="test-values">
+          <tr><td><b>Card number</b></td><td>4111 1111 1111 1111</td></tr>
+          <tr><td><b>Expiry date</b></td><td>any month and year in the future, for example 12 / 30</td></tr>
+          <tr><td><b>Security code</b></td><td>123</td></tr>
+          <tr><td><b>Name on card</b></td><td>your name</td></tr>
+          <tr><td><b>Postal code</b></td><td>12345</td></tr>
+        </table>
+        Leave <b>Save this card for my next purchase</b> ticked, and tap <b>Pay</b>.
+        <span class="expected">Transaction Successful! appears with the credits added and your new balance.</span></li>
+      <li>Tap <b>Return to Music Selection</b>. <span class="expected">The credits at the top of the screen show the new
+        balance.</span></li>
+      <li>Check your email. <span class="expected">A receipt for the purchase arrives (check spam).</span></li>
+      <li>Buy a second package and choose the saved card under <b>Stored</b>. <span class="expected">A Confirm Purchase
+        message appears, and the purchase completes without entering the card again.</span></li>
+    </ul>
+
+    <h4>5. Queue songs</h4>
+    <ul class="checklist">
+      <li>Tap a song and tap <b>Play Song</b>. <span class="expected">The song is added to the queue and the credits shown
+        for it are taken from your balance.</span></li>
+      <li>Queue a second song with <b>Play Priority Song</b>. <span class="expected">It costs more and is placed ahead of
+        regular songs in the queue.</span></li>
+      <li>Try queueing the same song again. <span class="expected">A message explains why it cannot be queued yet.</span></li>
+      <li>Open <b>My Recent Plays</b> on the Music screen. <span class="expected">The songs you queued are listed.</span></li>
+    </ul>
+
+    <h4>6. View and change the queue</h4>
+    <ul class="checklist">
+      <li>Tap <b>View Queue</b>. <span class="expected">Now Playing and the next songs in the queue are shown, including
+        yours.</span></li>
+      <li>Tap a song in the queue. <span class="expected">Move Song Up, Move Song Down and Remove Song show their cost in
+        credits.</span></li>
+      <li>Use <b>Move Song Up</b> and <b>Move Song Down</b>. <span class="expected">The song moves one place and the cost is
+        taken from your balance. Move Song Up is not available for the first song, nor Move Song Down for the last.</span></li>
+      <li>Use <b>Remove Song</b>. <span class="expected">The song leaves the queue.</span></li>
+    </ul>
+
+    <h4>7. My Favorites</h4>
+    <ul class="checklist">
+      <li>Tap a song and tap <b>Add to My Favorites</b>. Add two or three songs this way.</li>
+      <li>Open <b>My Favorites</b> under My Playlists on the Music screen. <span class="expected">The songs you added are
+        listed.</span></li>
+      <li>Tap one of those songs and tap <b>Remove from My Favorites</b>. <span class="expected">It is no longer in the
+        list.</span></li>
+    </ul>
+
+    <h4>8. Playlists</h4>
+    <ul class="checklist">
+      <li>Tap a song, tap <b>Add to a Playlist</b>, then <b>Create New Playlist</b>, and give it a name.
+        <span class="expected">The playlist appears under My Playlists with that song in it.</span></li>
+      <li>Add a few more songs to the same playlist with <b>Add to a Playlist</b>.</li>
+      <li>Open the playlist and tap the pencil button. Try <b>Edit Track Order</b>, then <b>Rename</b>.
+        <span class="expected">The new order and name are kept after leaving and reopening the playlist.</span></li>
+      <li>Remove a song from the playlist, and try <b>Select Multiple</b>. <span class="expected">Removed songs no longer
+        appear.</span></li>
+      <li>Delete the playlist from the pencil button with <b>Delete</b>. <span class="expected">It no longer appears under
+        My Playlists.</span></li>
+    </ul>
+
+    <h4>9. My Account</h4>
+    <ul class="checklist">
+      <li>Tap the account icon. <span class="expected">My Account shows your Current Funds for Rock On Third.</span></li>
+      <li>Open <b>Manage Account</b>, then <b>User Profile</b>; change your first or last name and tap <b>Save</b>.
+        <span class="expected">The new name is kept.</span></li>
+      <li>Open <b>Manage Account</b>, then <b>Password</b>; change your password. <span class="expected">The new password
+        works the next time you sign in.</span></li>
+      <li>Please do <b>not</b> use <b>Delete Account</b> unless I ask you to.</li>
+      <li>Open <b>Transaction History</b>, <b>Help</b>, <b>Settings</b>, <b>Terms and Conditions</b> and
+        <b>Privacy Policy</b>. <span class="expected">Each opens and the back arrow returns to My Account.</span></li>
+    </ul>
+
+    <h4>10. Log out and log in</h4>
+    <ul class="checklist">
+      <li>Close the app completely and open it again. <span class="expected">You are still signed in.</span></li>
+      <li>In My Account, tap <b>Log Out</b>. <span class="expected">You are back on the Music screen, signed out, and
+        queueing or adding funds asks you to sign in again.</span></li>
+      <li>Sign in again with your new password. <span class="expected">Your credits, My Favorites and playlists are
+        all still there.</span></li>
+    </ul>
+
+    <h4>Thank you</h4>
+    <p>
+      When you have finished, send me a short email with what worked, what did not, and anything that was unclear.
+      Suggestions are welcome too.
+    </p>
+
+    <p class="site-link"><a href="https://www.jukeanator.com">Go to www.jukeanator.com</a></p>
+
+  </div>
+</div>
+
+    <div class="row-fluid">
+      <div class="span12">
+        <hr>
+        <footer>
+          <p>
+            <small style="color: gray;">
+            &#169;2004-2026 Digital Jukebox Technologies, LLC<span id="build-time"></span><script src="/assets/js/build-info.js"></script>
+            </small>
+          </p>
+        </footer>
+      </div>
+    </div>
+  </div> <!-- /container -->
+
+</body>
+</html>
