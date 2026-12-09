@@ -30,6 +30,7 @@
       .settings-table code { white-space: nowrap; }
     }
     #user-guide h4 { margin-top: 28px; }
+    .file-steps code { white-space: normal; overflow-wrap: anywhere; word-break: break-word; }
     @media (max-width: 767px) { .guide-toc { columns: 1; -webkit-columns: 1; } }
   </style>
   <link href="/assets/css/bootstrap-responsive.css" rel="stylesheet">
@@ -153,6 +154,20 @@
           </div>
         </div>
 
+        <h3>Migration guide</h3>
+        <div class="row-fluid">
+          <div class="span12">
+            <div class="os-card" style="min-height: 0;">
+              <h4>Legacy JukeANator application</h4>
+              <p>Moving a jukebox from the original (legacy) JukeANator application on Windows: download a ready-to-run
+                package, unzip it beside the legacy install, and the new application brings over the license key,
+                subscription, passwords, play statistics and settings on its first start. Also covers switching
+                auto-start to the new application and retiring the legacy one.</p>
+              <p><a class="btn" href="/legacy_migration.html">Legacy App Migration Guide &raquo;</a></p>
+            </div>
+          </div>
+        </div>
+
         <h3>Quick start</h3>
         <ol class="steps">
           <li>Install Java 21 or later and VLC (or Winamp on Windows), as listed above.</li>
@@ -206,6 +221,7 @@
           <li><a href="#ug-library">Song library</a></li>
           <li><a href="#ug-queue">Song queue</a></li>
           <li><a href="#ug-background">Background music</a></li>
+          <li><a href="#ug-background-files">Background music files</a></li>
           <li><a href="#ug-player">Song player</a></li>
           <li><a href="#ug-ui">User interface and credits</a></li>
           <li><a href="#ug-network">Network</a></li>
@@ -334,6 +350,54 @@
           </tbody>
         </table>
         </div>
+
+        <h5 id="ug-background-files">Background music files</h5>
+        <p>Three plain text files in the data folder control which songs background music plays. Create or edit them
+          in a plain text editor (Notepad on Windows, Text Editor on Linux, TextEdit in plain-text mode on macOS) and
+          save them as plain text (UTF-8) with exactly these names, including the <code>.TXT</code> extension. In all
+          three files, each entry goes on its own line; blank lines and spaces at the start or end of a line are
+          ignored.</p>
+        <ol class="steps file-steps">
+          <li><b><code>BackgroundMusic.TXT</code></b> is the background music playlist: the songs played whenever
+            nobody is choosing any. Each line is the full path of one song file, exactly as it is stored on the
+            computer, including the drive letter on Windows, for example:
+<pre>C:\Music\Rock\Tom Petty\Damn the Torpedoes\01 Refugee.mp3
+C:\Music\Country\Johnny Cash\At Folsom Prison\01 Folsom Prison Blues.mp3</pre>
+            On Linux and macOS a line looks like
+            <code>/home/jukebox/Music/Rock/Tom Petty/Damn the Torpedoes/01 Refugee.mp3</code>. A song listed more
+            than once is played only once per cycle, and a song that is not in the song library is skipped. Every
+            song in the file is played once, in random order, before any song is repeated. If the file is missing or
+            empty when background music starts, JukeANator creates it from the 500 most-played songs in the
+            library, which makes a good starting point to edit.</li>
+          <li><b><code>SmartBackgroundMusicGenreExclusions.TXT</code></b> (optional) lists genres that smart
+            additions never come from, one genre name per line, written as the genre is shown in JukeANator (upper
+            or lower case does not matter), for example:
+<pre>Christmas
+Comedy
+Kids</pre>
+            Songs from these genres can still be played if you list them in <code>BackgroundMusic.TXT</code>
+            yourself, but no other songs are added because of them. Use it for genres that suit a deliberate choice
+            but not a random one. Without this file, no genres are excluded.</li>
+          <li><b><code>SmartBackgroundMusicAlbumInclusions.TXT</code></b> (optional) lists favorite albums, one album
+            folder per line. Songs from these albums are mixed into the smart additions even if no song from them is
+            in <code>BackgroundMusic.TXT</code>; the
+            <code>smart-background-music-favorite-albums-percentage</code> setting above controls how large a share
+            of the smart additions they make up. Each line is the end of the album's folder path, so it can be just
+            the genre, artist and album folders, or the full path; forward slashes and backslashes both work, for
+            example:
+<pre>Rock\Tom Petty\Damn the Torpedoes
+Pop/Compilations/90s Pub Crawl
+C:\Music\Blues\B.B. King\Live at the Regal</pre>
+            The folder names must match your music folders exactly, including upper and lower case. An album whose
+            genre is listed in <code>SmartBackgroundMusicGenreExclusions.TXT</code> is ignored. Without this file,
+            no favorite albums are used.</li>
+          <li>JukeANator reads all three files when it starts and each time the song library is scanned. After
+            editing them, scan the song library so the changes, including the smart additions, take effect right
+            away. After a restart alone, a new playlist is used at once, but changes to the genre and album lists
+            are applied only when the current background music cycle ends. Smart additions are used only when
+            <code>enable-smart-background-music-additions</code> is <code>true</code>, and only between the
+            <code>smart-background-music-additions-begin</code> and <code>-end</code> hours.</li>
+        </ol>
 
         <h4 id="ug-player">Song player (<code>song-player</code>)</h4>
         <div class="settings-wrap">

@@ -1,0 +1,63 @@
+Subject: JukeANator subscription update: lower price and a new version of JukeANator
+
+Dear JukeANator customer,
+
+Thank you for your continued business. I am writing to let you know about two changes to your JukeANator subscription, both of which take effect with your next renewal.
+
+1. ASCAP, BMI and SESAC licensing is no longer included
+
+Public performance licensing for ASCAP, BMI and SESAC is no longer offered as part of the JukeANator subscription.
+
+For many years, a jukebox could be covered by a single license from the Jukebox License Office, which represented ASCAP, BMI and SESAC together and charged much less for each additional jukebox (in 2021, $522 for the first jukebox and $120 for each one after that). The Jukebox License Office closed in 2025. Since then, each of these organizations licenses jukeboxes directly, and each one charges every jukebox the same flat fee. The 2026 per-jukebox fees are $237 for ASCAP, $485 for BMI and $446 for SESAC, a combined $1,168 per jukebox per year, and these fees rise every year. At these rates, the licensing can no longer be included in the JukeANator subscription.
+
+If you wish to have this coverage for your location, please contact each organization directly:
+
+- ASCAP: https://www.ascap.com/music-users
+- BMI: https://www.bmi.com/licensing
+- SESAC: https://www.sesac.com/about-music-licensing/
+
+These fees are separate from any license your business already holds for background music, television, DJs or live music.
+
+2. Your subscription price is now $199.95 per year
+
+Because the performance licensing is no longer included, the JukeANator subscription is reduced from $399 per year to $199.95 per year. Your next invoice will be for the new amount. Nothing else about your subscription changes: you still own your jukebox and keep 100% of its earnings.
+
+3. The new JukeANator
+
+Your subscription includes the current version of JukeANator, a complete rewrite of the application. Its new features include:
+
+- Runs on Windows, Linux and macOS, and plays songs with VLC or Winamp
+- Adapts automatically to landscape or portrait screens and to any screen resolution, from 1024 x 768 up to full HD
+- Search results appear as you type, side by side in separate Artists, Albums and Songs columns
+- Hot Here: the artists, albums and songs most popular at your location
+- Genre tiles: every genre shown as a large, easy-to-tap tile
+- Automatic song numbers, so songs can also be chosen by number
+- Play history on the Queue screen, so a song played a few minutes ago is easy to find
+- Fair-play rules: a minimum time before the same song can be played again, and a maximum number of songs in a row by the same artist
+- An explicit lyrics schedule, so explicit songs can be allowed only during set hours
+- Smart background music: when nobody is choosing songs, the playlist is broadened with popular songs by the same artists, from the same albums and from your favorite albums, and every song plays before any song repeats
+- Line-in audio: a TV or radio can play through the jukebox whenever the queue is empty
+- Automatic cover art, and album information looked up from online music databases such as Discogs and MusicBrainz
+- An Album Editor for correcting an album's artist, title or songs from the Admin screen
+- Support for MP3, FLAC and WAV files
+- Support for card readers such as the Nayax VPOS Touch, in addition to bill and coin acceptors
+- A financial ledger that records every cash and card purchase and can email a summary of each period's earnings
+- An activity log on the password-protected Admin screen
+- Your location's own name and logo on the jukebox
+- Automatic restart if the application ever stops unexpectedly
+- Volume normalization, which evens out loud and quiet songs, and a 10-band equalizer (with VLC)
+
+Switching to the new JukeANator is straightforward. The Legacy App Migration Guide explains each step:
+
+https://www.jukeanator.com/legacy_migration.html
+
+The new application is installed beside your current one, and on its first start it brings over your license key, subscription, admin and owner passwords, song play statistics and settings automatically. Your current installation is not changed, so it remains available as a backup. I am glad to help with the switch if you would prefer.
+
+If you have any questions about these changes, please contact me.
+
+Sincerely,
+
+Tom Myers
+Digital Jukebox Technologies, LLC
+tmyers1@yahoo.com
+313-319-8105

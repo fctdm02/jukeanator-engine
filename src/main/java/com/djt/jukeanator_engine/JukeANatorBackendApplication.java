@@ -50,10 +50,11 @@ public class JukeANatorBackendApplication {
     // unchanged either way -- a missing key already falls back to the bundled value).
     ExternalConfigMerger.addMissingProperties(externalConfigFile);
 
-    // One-time migration of a legacy install (C:\old_kiosk by default) -- before Spring starts,
-    // so its license files, play counts and settings are in place for this start.
-    Path legacyDir = extractArgument(args, "--app.legacy-dir=").map(Paths::get)
-        .orElse(LegacyInstallMigrator.DEFAULT_LEGACY_DIR);
+    // One-time migration of a legacy install (--app.legacy-dir, else C:\kiosk or C:\old_kiosk) --
+    // before Spring starts, so its license files, play counts and settings are in place for this
+    // start.
+    Path legacyDir =
+        LegacyInstallMigrator.resolveLegacyDir(extractArgument(args, "--app.legacy-dir="));
     Path dataDir = LegacyInstallMigrator
         .resolveDataDir(extractArgument(args, "--app.data-dir=").orElse(null), externalConfigFile);
     LegacyInstallMigrator.migrateIfNeeded(legacyDir, dataDir, externalConfigFile);

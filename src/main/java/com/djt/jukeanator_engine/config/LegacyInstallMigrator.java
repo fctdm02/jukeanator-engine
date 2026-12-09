@@ -16,6 +16,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Optional;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import java.util.zip.ZipEntry;
@@ -27,9 +28,11 @@ import org.yaml.snakeyaml.Yaml;
 import com.djt.jukeanator_engine.domain.songlibrary.service.utils.AdminPasswordAuthenticator;
 
 /**
- * One-time migration of a legacy JukeANator install (by default {@code C:\old_kiosk}, the folder an
- * operator renames the old {@code C:\kiosk} to before installing this app) into this app's data
- * dir and external {@code application.yml}. Runs from {@code main()} before Spring starts, so the
+ * One-time migration of a legacy JukeANator install into this app's data dir and external
+ * {@code application.yml}. The legacy dir is {@code --app.legacy-dir} when given, otherwise the
+ * first of {@link #DEFAULT_LEGACY_DIRS} holding a {@code JukeANator.properties}: {@code C:\kiosk}
+ * (the legacy app left in place, with this app unzipped to {@code C:\new_kiosk}) or
+ * {@code C:\old_kiosk} (the old {@code C:\kiosk} renamed before installing this app there). Runs from {@code main()} before Spring starts, so the
  * copied license files, play counts and settings are all in place for this same start.
  *
  * <p>It runs when the legacy dir holds a {@code JukeANator.properties} and the data dir has no
@@ -54,7 +57,9 @@ public final class LegacyInstallMigrator {
 
   private static final Logger LOG = LoggerFactory.getLogger(LegacyInstallMigrator.class);
 
-  public static final Path DEFAULT_LEGACY_DIR = Path.of("C:\\old_kiosk");
+  /** Searched in order when no {@code --app.legacy-dir} is given; see {@link #resolveLegacyDir}. */
+  public static final List<Path> DEFAULT_LEGACY_DIRS =
+      List.of(Path.of("C:\\kiosk"), Path.of("C:\\old_kiosk"));
   public static final String DONE_MARKER = "LegacyMigration.DONE";
   public static final String PENDING_SCAN_FILE = "LegacyMigration.SCAN";
 
@@ -81,9 +86,31 @@ public final class LegacyInstallMigrator {
   private LegacyInstallMigrator() {}
 
   /**
+   * Returns the legacy install dir to migrate from: {@code legacyDirArg} (from
+   * {@code --app.legacy-dir}) when given, otherwise the first of {@link #DEFAULT_LEGACY_DIRS} that
+   * holds a {@value #PROPERTIES_FILE}, or {@code null} if none does.
+   */
+  public static Path resolveLegacyDir(Optional<String> legacyDirArg) {
+    return resolveLegacyDir(legacyDirArg, DEFAULT_LEGACY_DIRS);
+  }
+
+  static Path resolveLegacyDir(Optional<String> legacyDirArg, List<Path> candidates) {
+
+    if (legacyDirArg.isPresent() && !legacyDirArg.get().isBlank()) {
+      return Path.of(legacyDirArg.get().trim());
+    }
+    for (Path candidate : candidates) {
+      if (Files.isRegularFile(candidate.resolve(PROPERTIES_FILE))) {
+        return candidate;
+      }
+    }
+    return null;
+  }
+
+  /**
    * Runs the migration if a legacy install is present and it hasn't run before.
    *
-   * @param legacyDir the legacy install dir, e.g. {@code C:\old_kiosk}
+   * @param legacyDir the legacy install dir, e.g. {@code C:\kiosk}; {@code null} skips migration
    * @param dataDir this app's {@code app.data-dir}
    * @param configFile the external {@code application.yml} to write settings into
    * @return true if the migration ran
@@ -123,7 +150,7 @@ public final class LegacyInstallMigrator {
     runStep("passwords", results, () -> migratePasswords(legacyDir, dataDir));
     runStep("scan path", results, () -> recordPendingScan(scanPaths, dataDir));
     Map<String, String> finalProperties = properties;
-    runStep("settings", results, () -> migrateSettings(finalProperties, configFile));
+    runStep("settings", results, () -> migrateSettings(finalProperties, legacyDir, configFile));
 
     try {
       List<String> marker = new ArrayList<>();
@@ -433,13 +460,14 @@ public final class LegacyInstallMigrator {
     return properties;
   }
 
-  private static String migrateSettings(Map<String, String> properties, Path configFile) {
+  private static String migrateSettings(Map<String, String> properties, Path legacyDir,
+      Path configFile) {
 
     if (properties.isEmpty()) {
       return "no settings";
     }
 
-    Map<String, Map<String, String>> sections = mapSettings(properties);
+    Map<String, Map<String, String>> sections = mapSettings(properties, legacyDir);
 
     List<String> written = new ArrayList<>();
     for (Map.Entry<String, Map<String, String>> section : sections.entrySet()) {
@@ -455,8 +483,13 @@ public final class LegacyInstallMigrator {
     return "wrote " + written;
   }
 
-  /** Maps legacy property values onto application.yml section/key values. */
-  static Map<String, Map<String, String>> mapSettings(Map<String, String> properties) {
+  /**
+   * Maps legacy property values onto application.yml section/key values. A {@code WinampLocation}
+   * inside {@code legacyDir} is not migrated, so this install keeps its own (bundled) Winamp and
+   * still plays once the legacy folder is retired.
+   */
+  static Map<String, Map<String, String>> mapSettings(Map<String, String> properties,
+      Path legacyDir) {
 
     Map<String, String> ui = new LinkedHashMap<>();
     Map<String, String> songQueue = new LinkedHashMap<>();
@@ -509,7 +542,9 @@ public final class LegacyInstallMigrator {
     String winampLocation = properties.get("WinampLocation");
     if (winampLocation != null && !winampLocation.isBlank()) {
       Path winampExe = Path.of(winampLocation);
-      if (winampExe.isAbsolute() && Files.isRegularFile(winampExe)) {
+      boolean insideLegacyDir = legacyDir != null && winampExe.toAbsolutePath().normalize()
+          .startsWith(legacyDir.toAbsolutePath().normalize());
+      if (winampExe.isAbsolute() && Files.isRegularFile(winampExe) && !insideLegacyDir) {
         songPlayer.put("winamp-exe-path", winampLocation);
       }
     }

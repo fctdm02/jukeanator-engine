@@ -15,6 +15,7 @@ import java.nio.file.attribute.FileTime;
 import java.util.HexFormat;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipOutputStream;
 import org.junit.jupiter.api.BeforeEach;
@@ -285,5 +286,47 @@ class LegacyInstallMigratorTest {
 
     assertEquals(Path.of("D:\\data"), LegacyInstallMigrator.resolveDataDir("D:\\data", configFile));
     assertEquals(Path.of("C:\\kiosk\\data"), LegacyInstallMigrator.resolveDataDir(null, configFile));
+  }
+
+  @Test
+  void resolveLegacyDir_argumentWinsThenFirstCandidateWithProperties() throws Exception {
+
+    Path kiosk = Files.createDirectories(tempDir.resolve("kiosk"));
+    Path oldKiosk = legacyDir;
+    List<Path> candidates = List.of(kiosk, oldKiosk);
+
+    // Neither candidate holds JukeANator.properties yet.
+    assertNull(LegacyInstallMigrator.resolveLegacyDir(Optional.empty(), candidates));
+
+    // Only the second one does (a new install under C:\kiosk, legacy renamed to C:\old_kiosk).
+    writeProperties(musicDir.toString());
+    assertEquals(oldKiosk, LegacyInstallMigrator.resolveLegacyDir(Optional.empty(), candidates));
+
+    // Both do: the first wins (legacy left in C:\kiosk, new install in C:\new_kiosk).
+    Files.writeString(kiosk.resolve(LegacyInstallMigrator.PROPERTIES_FILE), "AlwaysOnTop=true");
+    assertEquals(kiosk, LegacyInstallMigrator.resolveLegacyDir(Optional.empty(), candidates));
+
+    // An explicit --app.legacy-dir always wins.
+    assertEquals(Path.of("D:\\legacy"),
+        LegacyInstallMigrator.resolveLegacyDir(Optional.of("D:\\legacy"), candidates));
+  }
+
+  @Test
+  void mapSettings_skipsWinampInsideLegacyDir() throws Exception {
+
+    Path legacyWinamp = Files.createDirectories(legacyDir.resolve("Winamp")).resolve("winamp.exe");
+    Files.writeString(legacyWinamp, "");
+    Path otherWinamp =
+        Files.createDirectories(tempDir.resolve("Program Files").resolve("Winamp"))
+            .resolve("winamp.exe");
+    Files.writeString(otherWinamp, "");
+
+    Map<String, Map<String, String>> inside = LegacyInstallMigrator
+        .mapSettings(Map.of("WinampLocation", legacyWinamp.toString()), legacyDir);
+    assertFalse(inside.get("song-player").containsKey("winamp-exe-path"));
+
+    Map<String, Map<String, String>> outside = LegacyInstallMigrator
+        .mapSettings(Map.of("WinampLocation", otherWinamp.toString()), legacyDir);
+    assertEquals(otherWinamp.toString(), outside.get("song-player").get("winamp-exe-path"));
   }
 }

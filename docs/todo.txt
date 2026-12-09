@@ -13,7 +13,7 @@ Artist view  and albums/songs
 
 - Add setting for mobile app to be able to specify server to communicate with.
 
-- Add write-up for testers and Apple/Google store submissions
+- DONE - Add write-up for testers and Apple/Google store submissions
 
 - Once mobile apps deployed, generate QR code that will open link for Apple or Google store then add
 option to display banner on JFC/Swing UI (like AMI)

@@ -1,0 +1,249 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>Legacy App Migration Guide | JukeANator Digital Jukebox Software</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="description" content="How to move a jukebox from the legacy JukeANator application to the current JukeANator on Windows, keeping its license, subscription, passwords, play statistics and settings.">
+  <meta name="robots" content="index,follow">
+  <link rel="canonical" href="https://www.jukeanator.com/legacy_migration.html">
+  <meta name="author" content="Digital Jukebox Technologies, LLC">
+  <link href="/assets/css/bootstrap.css" rel="stylesheet">
+  <style>
+    body { padding-top: 60px; }
+    .guide { max-width: 940px; }
+    .guide h3.guide-section { margin-top: 34px; padding-bottom: 6px; border-bottom: 2px solid #800000; }
+    .guide h4 { margin-top: 22px; color: #333; }
+    .guide p, .guide li { line-height: 21px; }
+    .guide li { margin-bottom: 4px; }
+    .guide pre { font-size: 12px; line-height: 17px; white-space: pre-wrap; word-break: normal; word-wrap: break-word; background-color: #f5f5f5; }
+    .guide code { color: #800000; background-color: #f7f2f2; border-color: #e8d8d8; white-space: normal; }
+    .guide pre code { color: inherit; background: none; border: 0; }
+    .guide-toc { margin: 16px 0 10px; padding: 12px 18px; border: 1px solid #ddd; border-radius: 6px; background-color: #f7f7f7; }
+    .guide-toc h5 { margin: 0 0 6px; }
+    .guide-toc ol { margin-bottom: 0; }
+    .top-link { float: right; font-size: 12px; font-weight: normal; }
+    .guide-back { margin-top: 30px; }
+  </style>
+  <link href="/assets/css/bootstrap-responsive.css" rel="stylesheet">
+  <link href="/assets/css/jukeanator-1.0.0.css" rel="stylesheet">
+  <link rel="shortcut icon" href="/favicon.ico">
+  <link rel="apple-touch-icon" href="/apple-touch-icon.png">
+</head>
+<body>
+
+  <div class="navbar navbar-inverse navbar-fixed-top">
+    <div class="navbar-inner">
+      <div class="container">
+        <button type="button" class="btn btn-navbar" data-toggle="collapse" data-target=".nav-collapse">
+          <span class="icon-bar"></span>
+          <span class="icon-bar"></span>
+          <span class="icon-bar"></span>
+        </button>
+        <a class="brand" href="/"><img class="responsive-image" src="/assets/img/jukeanator_logo_nav.png" srcset="/assets/img/jukeanator_logo_nav.png 1x, /assets/img/jukeanator_logo_nav@2x.png 2x" width="100" height="24" alt="JukeANator Logo"></a>
+        <div class="nav-collapse collapse">
+          <ul class="nav">
+            <li><a href="/">Home</a></li>
+            <li><a href="/screenshots.html">Screenshots</a></li>
+            <li><a href="/photos.html">Photos</a></li>
+            <li><a href="/features.html">Features</a></li>
+            <li><a href="/faq.html">FAQ</a></li>
+            <li class="dropdown active">
+              <a href="#" class="dropdown-toggle" data-toggle="dropdown">Order<b class="caret"></b></a>
+              <ul class="dropdown-menu">
+                <li><a href="/conversionkits.html">Conversion Kits</a></li>
+                <li><a href="/order.html">Software</a></li>
+                <li><a href="/download.html">Download</a></li>
+              </ul>
+            </li>
+            <li class="dropdown">
+              <a href="#" class="dropdown-toggle" data-toggle="dropdown">Legal<b class="caret"></b></a>
+              <ul class="dropdown-menu">
+                <li><a href="/licensing.html">Licensing</a></li>
+                <li><a href="/license_agreement.html">License Agreement</a></li>
+                <li><a href="/privacy_policy.html">Privacy Policy</a></li>
+                <li><a href="/return_policy.html">Shipping &amp; Return Policy</a></li>
+                <li><a href="/terms_and_conditions.html">Terms &amp; Conditions</a></li>
+              </ul>
+            </li>
+            <li><a href="/contact.html">Contact</a></li>
+          </ul>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="container" id="top">
+
+    <div class="row-fluid">
+      <div class="span12 guide">
+        <p><a href="/download.html">&laquo; Back to Download</a></p>
+        <h2>Legacy App Migration Guide</h2>
+<p>This guide moves a Windows jukebox from the original (legacy) JukeANator application to the current JukeANator. The new application is installed beside the legacy one, in its own folder, and on its first start it brings over the legacy jukebox's license key, subscription, admin and owner passwords, song play statistics and settings. The legacy application is left exactly as it is, so it remains available as a backup until the new one is confirmed to be working.</p>
+<p>Allow about an hour, most of which is the first scan of the music library. Do the migration on the jukebox computer itself: the license key belongs to that computer.</p>
+        <div class="guide-toc">
+          <h5>Contents</h5>
+          <ol>
+<li><a href="#before-you-start">Before You Start</a></li>
+<li><a href="#download-and-unzip">Download and Unzip new_kiosk.zip</a></li>
+<li><a href="#whats-in-the-folder">What Is in C:\new_kiosk</a></li>
+<li><a href="#first-start">First Start and Automatic Migration</a></li>
+<li><a href="#check-the-migration">Check the Migration</a></li>
+<li><a href="#switch-auto-start">Switch Auto-Start to the New Application</a></li>
+<li><a href="#retire-the-legacy-app">Retire the Legacy Application</a></li>
+<li><a href="#troubleshooting">Troubleshooting</a></li>
+          </ol>
+        </div>
+
+<h3 class="guide-section" id="before-you-start">Before You Start <a class="top-link" href="#top">&uarr; top</a></h3>
+<p>This guide assumes the legacy application is installed in <code>C:\kiosk</code>, and that this folder holds its files:</p>
+<ul>
+<li><code>JukeANator.properties</code>: the legacy settings.</li>
+<li><code>JukeANator.CTL</code>: the license key (sometimes also <code>JukeANator1.CTL</code> and so on).</li>
+<li><code>ExtendCode.CTL</code>: the subscription (extend code) file.</li>
+<li><code>AdminPwd.CTL</code> and <code>OwnerPwd.CTL</code>: the admin and owner passwords.</li>
+<li><code>CDStats.TXT</code>: the song play statistics.</li>
+</ul>
+<p>If the legacy application is in another folder, see <a href="#troubleshooting">Troubleshooting</a>.</p>
+<p>What is brought over automatically:</p>
+<ul>
+<li><b>License key and subscription.</b> The <code>.CTL</code> license files and <code>ExtendCode.CTL</code> are copied, so the jukebox keeps its license tier and subscription with nothing to re-enter.</li>
+<li><b>Admin and owner passwords.</b> The same passwords sign in to the new Admin screen.</li>
+<li><b>Song play statistics.</b> Each song's play count from <code>CDStats.TXT</code>, so popularity bars and Hot Here start from the jukebox's real history.</li>
+<li><b>Music folder.</b> The first music folder in the legacy settings is scanned automatically on the first start.</li>
+<li><b>Settings from <code>JukeANator.properties</code>:</b> credits per dollar, $5 and $10 bonus credits, the bill acceptor key, the current credit balance, hibernation hours, the screen saver, always-on-top, type-ahead search, big scroll bars, the minimum time between plays of a song, the maximum songs in a row by one artist, the explicit lyrics hours, the player, master and line-in volumes, the media player (Winamp or VLC), how genres are taken from folders, and the license customer name, email and location name.</li>
+</ul>
+<p>What is not brought over: legacy random-play playlists (<code>.PL</code> files), credit and earnings history, and karaoke, dual-display and screen-layout options that the new application does not have. The new application builds its own song library by scanning the music folder, so the legacy song database is not needed.</p>
+<p>Before starting:</p>
+<ol>
+<li>Write down the admin and owner passwords, in case they are needed during the checks below.</li>
+<li>Optionally, copy the whole <code>C:\kiosk</code> folder to a USB drive as an extra backup. The migration only reads from <code>C:\kiosk</code> and never changes it.</li>
+<li>Make sure the computer is connected to the internet, so the subscription can be confirmed with the license server.</li>
+</ol>
+
+<h3 class="guide-section" id="download-and-unzip">Download and Unzip new_kiosk.zip <a class="top-link" href="#top">&uarr; top</a></h3>
+<ol>
+<li>On the jukebox computer, download <a href="/temp/new_kiosk.zip">new_kiosk.zip</a>. It contains everything the new application needs: Java (JDK 25), Winamp, the JukeANator application, its settings file and a start script. Nothing else has to be installed.</li>
+<li>Open the <b>Downloads</b> folder, right-click <code>new_kiosk.zip</code> and choose <b>Extract All</b>.</li>
+<li>In the <b>Extract Compressed (Zipped) Folders</b> window, replace the suggested destination with <code>C:\</code> and click <b>Extract</b>. Do not enter <code>C:\new_kiosk</code> as the destination: the zip already contains the <code>new_kiosk</code> folder, so that would create <code>C:\new_kiosk\new_kiosk</code>.</li>
+<li>Open <code>C:\new_kiosk</code> in File Explorer and check that <code>GO.CMD</code> is directly inside it (the full path must be <code>C:\new_kiosk\GO.CMD</code>). If you see a second <code>new_kiosk</code> folder instead, delete <code>C:\new_kiosk</code> and extract again to <code>C:\</code>.</li>
+</ol>
+<p>Alternatively, extract it from a Command Prompt:</p>
+<pre>cd /d %USERPROFILE%\Downloads
+tar -xf new_kiosk.zip -C C:\</pre>
+
+<h3 class="guide-section" id="whats-in-the-folder">What Is in C:\new_kiosk <a class="top-link" href="#top">&uarr; top</a></h3>
+<ul>
+<li><code>jdk-25.0.2</code>: the Java runtime used by <code>GO.CMD</code>.</li>
+<li><code>Winamp</code>: the media player that plays the songs.</li>
+<li><code>config\application.yml</code>: the settings file for a single (standalone) jukebox. The migration writes the legacy settings into it. See the <a href="/download.html#user-guide">User Guide</a> for every setting.</li>
+<li><code>data</code>: empty at first. The migration copies the license, passwords and play statistics into it, and the new application keeps its song library, song queue and other data here.</li>
+<li><code>jukeanator-engine-0.0.1-SNAPSHOT.war</code>: the JukeANator application.</li>
+<li><code>GO.CMD</code>: the start script.</li>
+</ul>
+<p><code>GO.CMD</code> contains:</p>
+<pre>cd /d &quot;%~dp0&quot;
+set path=jdk-25.0.2\bin;%PATH%
+if not exist logs mkdir logs
+:start
+java --enable-native-access=ALL-UNNAMED -Dfile.encoding=UTF-8 -XX:+ExitOnOutOfMemoryError -XX:ErrorFile=logs\hs_err_pid%%p.log -jar jukeanator-engine-0.0.1-SNAPSHOT.war --app.config-dir=C:\new_kiosk\config --app.data-dir=C:\new_kiosk\data
+if %errorlevel% equ 0 goto :eof
+echo %date% %time% JukeANator exited with code %errorlevel%, restarting in 10 seconds&gt;&gt; logs\restarts.log
+timeout /t 10 /nobreak &gt; nul
+goto start</pre>
+<p>The script uses the bundled Java, and it restarts JukeANator automatically if it ever stops unexpectedly. Choosing <b>Exit</b> on the Admin screen ends it without a restart. The <a href="/windows_setup.html#install-jukeanator-step-3-create-go-cmd">Windows Setup Guide</a> explains each line.</p>
+
+<h3 class="guide-section" id="first-start">First Start and Automatic Migration <a class="top-link" href="#top">&uarr; top</a></h3>
+<ol>
+<li>Exit the legacy application. Both applications must never run at the same time, because they share the touchscreen, the bill acceptor and the sound output.</li>
+<li>Leave <code>C:\kiosk</code> exactly where it is. Do not rename, move or delete it: the new application looks for the legacy files there.</li>
+<li>Double-click <code>C:\new_kiosk\GO.CMD</code>. A console window opens, followed by the JukeANator screen.</li>
+<li>On this first start, JukeANator finds <code>C:\kiosk\JukeANator.properties</code> and copies the license files, passwords and play statistics into <code>C:\new_kiosk\data</code>, and the settings into <code>C:\new_kiosk\config\application.yml</code>.</li>
+<li>Accept the license agreement when it is shown. Because the license key was brought over, the registration screen is not needed.</li>
+<li>JukeANator then scans the legacy music folder and builds its song library. A large library can take from several minutes to an hour; let it finish. If the legacy music folder cannot be found, JukeANator asks for the music folder instead: choose the folder that holds the genre, artist and album folders.</li>
+</ol>
+<p>The migration runs only once. When it finishes, it writes the file <code>C:\new_kiosk\data\LegacyMigration.DONE</code>, which records what was copied. Later starts skip the migration, so settings changed afterwards on the Settings screen are never overwritten by the legacy ones.</p>
+
+<h3 class="guide-section" id="check-the-migration">Check the Migration <a class="top-link" href="#top">&uarr; top</a></h3>
+<p>Before switching the jukebox over for good, check:</p>
+<ul>
+<li><b>License:</b> on the Admin screen, the license shows the same tier as the legacy jukebox (Commercial for a subscription), and credits are used for song plays.</li>
+<li><b>Passwords:</b> the legacy admin password opens the Admin screen.</li>
+<li><b>Pricing:</b> on the Admin screen, press <b>Settings</b> and check credits per dollar and the $5 and $10 bonus credits.</li>
+<li><b>Bill acceptor:</b> insert a dollar and check that the right number of credits is added.</li>
+<li><b>Play statistics:</b> popular songs show popularity bars, and the <b>Hot Here</b> tab lists the location's favorites.</li>
+<li><b>Music:</b> every genre and album is there, cover art is shown, and a selected song plays through the speakers.</li>
+<li><b>Hours:</b> hibernation and explicit lyrics hours are as before.</li>
+</ul>
+<p>Anything that was not brought over can be set on the Settings screen. Then choose <b>Exit</b> on the Admin screen.</p>
+
+<h3 class="guide-section" id="switch-auto-start">Switch Auto-Start to the New Application <a class="top-link" href="#top">&uarr; top</a></h3>
+<p>The legacy application is usually started at power-on by an entry in the Windows registry. Change that entry so it starts <code>C:\new_kiosk\GO.CMD</code> instead. Do this while signed in to the account the jukebox signs in to automatically, with both applications closed.</p>
+<ol>
+<li>Press <code>Win+R</code>, type <code>regedit</code> and press Enter. Click <b>Yes</b> if Windows asks for permission.</li>
+<li>In the address bar at the top of Registry Editor, paste this path and press Enter:
+<pre>HKEY_LOCAL_MACHINE\SOFTWARE\Microsoft\Windows\CurrentVersion\Run</pre></li>
+<li>On the right, look for an entry whose <b>Data</b> column points into <code>C:\kiosk</code> (for example <code>C:\kiosk\GO.CMD</code>). If there is none, try the same key for the current account:
+<pre>HKEY_CURRENT_USER\SOFTWARE\Microsoft\Windows\CurrentVersion\Run</pre></li>
+<li>Double-click the entry. In <b>Value data</b>, replace the old path with:
+<pre>C:\new_kiosk\GO.CMD</pre>
+and click <b>OK</b>. If the old path was in quotes, keep the quotes.</li>
+<li>Check both keys for any other entry that still starts something in <code>C:\kiosk</code>, and delete it (right-click, <b>Delete</b>).</li>
+<li>Close Registry Editor.</li>
+<li>Press <code>Win+R</code>, type <code>shell:startup</code> and press Enter. If this Startup folder holds a shortcut to the legacy application, delete it. Do not add a second shortcut to <code>GO.CMD</code> here: the registry entry already starts it, and two copies must never run at once.</li>
+<li>Restart the computer. Without touching anything, it must sign in and show the new JukeANator full screen.</li>
+</ol>
+<p>If no registry entry or shortcut starts the legacy application, set up auto-start as described in &quot;Auto-Start JukeANator at Power-On&quot; in the <a href="/windows_setup.html#auto-start-jukeanator-at-power-on">Windows Setup Guide</a>, using <code>C:\new_kiosk\GO.CMD</code>.</p>
+
+<h3 class="guide-section" id="retire-the-legacy-app">Retire the Legacy Application <a class="top-link" href="#top">&uarr; top</a></h3>
+<ul>
+<li><b>Keep <code>C:\kiosk</code>.</b> Do not delete, rename or move it. It is the backup of the legacy jukebox, and the music library is often stored inside it (for example <code>C:\kiosk\Music</code>), so the new application may still be playing songs from it. To see where the music is, look for the <code>ScanPaths=</code> line in <code>C:\kiosk\JukeANator.properties</code>.</li>
+<li><b>Make sure only the new application starts.</b> Check that nothing else still starts the legacy application: the registry <code>Run</code> keys and the Startup folder (see above), and <b>Task Scheduler</b> (press <code>Win+R</code>, run <code>taskschd.msc</code>, and look in <b>Task Scheduler Library</b> for a task that runs a program in <code>C:\kiosk</code>; right-click it and choose <b>Disable</b>).</li>
+<li><b>Update desktop shortcuts.</b> Point any desktop shortcut used to start the jukebox by hand at <code>C:\new_kiosk\GO.CMD</code>, or delete it.</li>
+<li><b>Keep the computer kiosk-ready.</b> The automatic sign-in, power and Windows Update settings set up for the legacy application still apply. The <a href="/windows_setup.html#kiosk-mode-settings">Kiosk Mode Settings</a> and <a href="/windows_setup.html#network-security">Network Security</a> sections of the Windows Setup Guide list what a jukebox on a location's network needs.</li>
+<li><b>Optional album information lookups.</b> To look up album details and cover art online from the Discogs music database, set the <code>DISCOGS_CONSUMER_KEY</code> and <code>DISCOGS_CONSUMER_SECRET</code> environment variables as described in the <a href="/windows_setup.html#install-jukeanator-step-2-set-the-environment-variables-once">Windows Setup Guide</a>.</li>
+<li><b>Future upgrades</b> only replace the WAR file in <code>C:\new_kiosk</code>; see <a href="/performing_upgrade.html">Performing a JukeANator Upgrade</a>. The <code>config</code> and <code>data</code> folders are kept.</li>
+<li><b>Logs.</b> If something goes wrong, the log is <code>C:\new_kiosk\logs\jukeanator-service.log</code>. Send it with any question to support.</li>
+</ul>
+
+<h3 class="guide-section" id="troubleshooting">Troubleshooting <a class="top-link" href="#top">&uarr; top</a></h3>
+<ul>
+<li><b>The registration screen asks for a license, or the old password does not work.</b> The migration did not find the legacy files. Check that <code>C:\kiosk\JukeANator.properties</code> exists. Then exit JukeANator, delete <code>C:\new_kiosk\data\LegacyMigration.DONE</code> if it exists, and start <code>GO.CMD</code> again; the migration then runs again. Files it already copied are not copied a second time.</li>
+<li><b>The legacy application is not in <code>C:\kiosk</code>.</b> Add <code>--app.legacy-dir=</code> and the legacy folder to the end of the <code>java</code> line in <code>GO.CMD</code>, for example <code>--app.legacy-dir=D:\kiosk</code>, then follow the step above to run the migration again.</li>
+<li><b>No sound.</b> On the Settings screen, check that the media player is Winamp and the volumes are not at zero. The bundled Winamp is <code>C:\new_kiosk\Winamp\winamp.exe</code>.</li>
+<li><b>The subscription shows as expired.</b> Make sure the jukebox is connected to the internet and restart it, so the subscription can be confirmed with the license server. If it still shows as expired, <a href="/contact.html">contact us</a>.</li>
+<li><b>To go back to the legacy application,</b> change the registry entry back to the old path. <code>C:\kiosk</code> was not changed, so the legacy application starts exactly as before.</li>
+</ul>
+<p>Questions? <a href="/contact.html">Contact us</a>.</p>
+        <p class="guide-back"><a href="/download.html">&laquo; Back to Download</a> &nbsp;|&nbsp; <a href="#top">&uarr; Back to top</a></p>
+      </div>
+    </div>
+
+    <div class="row-fluid">
+      <div class="span12">
+        <hr>
+        <footer>
+          <p>
+            <small style="color: gray;">
+            &#169;2004-2026 Digital Jukebox Technologies, LLC<span id="build-time"></span><script src="/assets/js/build-info.js"></script>
+            </small>
+          </p>
+        </footer>
+      </div>
+    </div>
+  </div> <!-- /container -->
+
+  <script src="/assets/js/jquery.js"></script>
+  <script src="/assets/js/bootstrap-transition.js"></script>
+  <script src="/assets/js/bootstrap-dropdown.js"></script>
+  <script src="/assets/js/bootstrap-collapse.js"></script>
+  <script>
+    jQuery(function ($) {
+      $("li.dropdown a").click(function (e) {
+        $(this).next('ul.dropdown-menu').css("display", "block");
+        e.stopPropagation();
+      });
+    });
+  </script>
+</body>
+</html>
