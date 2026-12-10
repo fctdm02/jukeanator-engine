@@ -26,6 +26,7 @@
     QUEUE_SONG_REMOVED: 'Song removed from queue',
     QUEUE_SONG_MOVED_UP: 'Song moved up',
     QUEUE_SONG_MOVED_DOWN: 'Song moved down',
+    QUEUE_FLUSHED: 'Queue flushed',
     HOME_VIEWED: 'Home screen',
     SIGN_IN: 'Signed in',
     ACCOUNT_REGISTERED: 'Registered',

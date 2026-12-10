@@ -328,6 +328,42 @@ public class SongQueueRootEntityTest extends AbstractSongLibraryEntityTest {
     assertEquals(1, queue.getSongs().size());
   }
 
+  @Test
+  void removeSongFromQueue_withPreferredIndex_removesDuplicateSongAtThatIndex() {
+    queue.addSongToQueue(USER_A, songBlackDog, PRIORITY_NORMAL); // index 0
+    queue.addSongToQueue(USER_B, songKashmir, PRIORITY_NORMAL); // index 1
+    queue.addSongToQueue(USER_B, songBlackDog, PRIORITY_NORMAL); // duplicate at index 2
+
+    assertEquals(Integer.valueOf(1), queue.removeSongFromQueue(songBlackDog, 2));
+
+    List<SongQueueEntryEntity> songs = queue.getSongs();
+    assertEquals(2, songs.size());
+    assertEquals(songBlackDog, songs.get(0).getSong());
+    assertEquals(USER_A, songs.get(0).getUsername());
+    assertEquals(songKashmir, songs.get(1).getSong());
+  }
+
+  @Test
+  void removeSongFromQueue_withStalePreferredIndex_fallsBackToTheFirstMatch() {
+    queue.addSongToQueue(USER_A, songKashmir, PRIORITY_NORMAL); // index 0
+    queue.addSongToQueue(USER_B, songBlackDog, PRIORITY_NORMAL); // index 1
+
+    // Index 0 is not Black Dog any more (e.g. the queue changed since the page loaded).
+    assertEquals(Integer.valueOf(1), queue.removeSongFromQueue(songBlackDog, 0));
+
+    List<SongQueueEntryEntity> songs = queue.getSongs();
+    assertEquals(1, songs.size());
+    assertEquals(songKashmir, songs.get(0).getSong());
+  }
+
+  @Test
+  void removeSongFromQueue_withOutOfRangePreferredIndex_fallsBackToTheFirstMatch() {
+    queue.addSongToQueue(USER_A, songBlackDog, PRIORITY_NORMAL);
+
+    assertEquals(Integer.valueOf(1), queue.removeSongFromQueue(songBlackDog, 9));
+    assertTrue(queue.getSongs().isEmpty());
+  }
+
   // ─────────────────────────────────────────────────────────────────────────
   // removeSongFromQueue(SongQueueEntryEntity)
   // ─────────────────────────────────────────────────────────────────────────

@@ -1108,7 +1108,10 @@ public class SongQueueServiceImpl
       if (album != null) {
         SongFileEntity song = album.getChildSong(songId);
         if (song != null) {
-          numSongsRemoved = songQueueRoot.removeSongFromQueue(song);
+          int preferredIndex = changeSongQueueRequest.queuePosition() != null
+              ? changeSongQueueRequest.queuePosition()
+              : -1;
+          numSongsRemoved = songQueueRoot.removeSongFromQueue(song, preferredIndex);
           if (numSongsRemoved.intValue() > 0) {
             songQueueRepository.storeAggregateRoot(songQueueRoot);
 

@@ -210,16 +210,31 @@ public class SongQueueRootEntity extends AbstractPersistentEntity {
   }
 
   /**
+   * Removes the first queue entry for {@code song}.
    *
    * @param song
-   * @return
+   * @return 1 if an entry was removed, otherwise 0
    */
   public Integer removeSongFromQueue(SongFileEntity song) {
+
+    return removeSongFromQueue(song, -1);
+  }
+
+  /**
+   * Removes the queue entry for {@code song} at {@code preferredIndex} when that entry matches
+   * (so the right copy goes when the same song is queued more than once), otherwise the first
+   * matching entry.
+   *
+   * @param song
+   * @param preferredIndex the entry's queue index, or -1 when unknown
+   * @return 1 if an entry was removed, otherwise 0
+   */
+  public Integer removeSongFromQueue(SongFileEntity song, int preferredIndex) {
 
     if (queueEntries == null) {
       queueEntries = new ArrayList<>();
     }
-    int index = getIndexForSongQueueEntry(song);
+    int index = resolveIndex(song, preferredIndex);
     if (index >= 0) {
 
       SongQueueEntryEntity current = this.queueEntries.get(index);

@@ -400,6 +400,108 @@ class SongQueueControllerTest extends AbstractControllerTest {
     verify(userService, never()).chargeCreditsForQueueAction(any(), any(), any());
   }
 
+  // ── Admin queue page endpoints: never checked or charged (ADMIN role is enforced in
+  // SecurityConfig, see WebUiPatronLifecycleTest.aPatron_cannotReachTheOperatorsControls) ──
+
+  @Test
+  void adminAddSong_queuesAsTheJukeboxsOwnUserAtPriorityOne_andChargesNothing() throws Exception {
+    when(songQueueService.addSongToQueue(any(), any(AddSongToQueueRequest.class)))
+        .thenReturn(aQueueEntry());
+
+    // Whatever the body claims, the song is a normal play queued as the kiosk's own LOCAL user.
+    postAsWebUser("admin/addSong", new AddSongToQueueRequest("someone@example.com", 3, 4, 9, true))
+        .andExpect(status().isOk());
+
+    verify(songQueueService).isSongEligibleForQueue(LOCATION_ID, 3, 4, 1);
+    verify(songQueueService).addSongToQueue(LOCATION_ID,
+        new AddSongToQueueRequest(SongQueueService.LOCAL_USERNAME, 3, 4, 1, false));
+    verify(userService, never()).requireAffordableQueueAdd(any(), any(), anyInt(), anyBoolean());
+    verify(userService, never()).handleSongAddedToQueueEvent(any(), any());
+  }
+
+  @Test
+  void adminAddSong_thatTheQueueRulesRefuse_isNotQueued() throws Exception {
+    when(songQueueService.isSongEligibleForQueue(LOCATION_ID, 3, 4, 1))
+        .thenReturn("is already in the queue");
+
+    postAsWebUser("admin/addSong", new AddSongToQueueRequest(null, 3, 4, 1, false))
+        .andExpect(status().isConflict())
+        .andExpect(jsonPath("$.message",
+            is("This song can't be queued right now: is already in the queue.")));
+
+    verify(songQueueService, never()).addSongToQueue(any(), any());
+  }
+
+  @Test
+  void adminAddSong_withABodyMissingARequiredField_isA400NotA500() throws Exception {
+    // priorityPlay is a primitive boolean, so leaving it out can't be bound.
+    mockMvc.perform(post(BASE_PATH + "/admin/addSong")
+            .principal(webUser())
+            .contentType(MediaType.APPLICATION_JSON)
+            .content("{\"albumId\":3,\"songId\":4}"))
+        .andExpect(status().isBadRequest())
+        .andExpect(jsonPath("$.error", is("HttpMessageNotReadableException")))
+        .andExpect(jsonPath("$.message", is("The request body is missing or malformed.")));
+
+    verify(songQueueService, never()).addSongToQueue(any(), any());
+  }
+
+  @Test
+  void aQueueRequestWithANonNumericLocationId_isA400NotA500() throws Exception {
+    mockMvc.perform(get("/api/locations/abc/song-queue/queuedSongs"))
+        .andExpect(status().isBadRequest())
+        .andExpect(jsonPath("$.message", is("Invalid value for 'locationId'.")));
+  }
+
+  @Test
+  void adminMoveSongUp_passesTheRequestThrough_andChargesNothing() throws Exception {
+    ChangeSongQueueRequest request = new ChangeSongQueueRequest(3, 4, 2);
+    when(songQueueService.moveSongUpInQueue(LOCATION_ID, request)).thenReturn(1);
+
+    postAsWebUser("admin/moveSongUpInQueue", request)
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$", is(1)));
+
+    verify(songQueueService).moveSongUpInQueue(LOCATION_ID, request);
+    verify(userService, never()).requireAffordableQueueAction(any(), any(), any());
+    verify(userService, never()).chargeCreditsForQueueAction(any(), any(), any());
+  }
+
+  @Test
+  void adminMoveSongDown_passesTheRequestThrough_andChargesNothing() throws Exception {
+    ChangeSongQueueRequest request = new ChangeSongQueueRequest(3, 4, 0);
+    when(songQueueService.moveSongDownInQueue(LOCATION_ID, request)).thenReturn(1);
+
+    postAsWebUser("admin/moveSongDownInQueue", request)
+        .andExpect(status().isOk());
+
+    verify(songQueueService).moveSongDownInQueue(LOCATION_ID, request);
+    verify(userService, never()).requireAffordableQueueAction(any(), any(), any());
+    verify(userService, never()).chargeCreditsForQueueAction(any(), any(), any());
+  }
+
+  @Test
+  void adminRemoveSong_passesTheQueuePositionThrough_andChargesNothing() throws Exception {
+    ChangeSongQueueRequest request = new ChangeSongQueueRequest(3, 4, 5);
+    when(songQueueService.removeSongDownFromQueue(LOCATION_ID, request)).thenReturn(1);
+
+    postAsWebUser("admin/removeSongFromQueue", request)
+        .andExpect(status().isOk());
+
+    verify(songQueueService).removeSongDownFromQueue(LOCATION_ID, request);
+    verify(userService, never()).requireAffordableQueueAction(any(), any(), any());
+    verify(userService, never()).chargeCreditsForQueueAction(any(), any(), any());
+  }
+
+  @Test
+  void adminRemoveSong_whenTheJukeboxIsOffline_returns503() throws Exception {
+    when(songQueueService.removeSongDownFromQueue(eq(LOCATION_ID), any()))
+        .thenThrow(new LocationOfflineException(LOCATION_ID));
+
+    postAsWebUser("admin/removeSongFromQueue", new ChangeSongQueueRequest(3, 4, 0))
+        .andExpect(status().isServiceUnavailable());
+  }
+
   @Test
   void addAlbumToQueue_passesRequest() throws Exception {
     AddAlbumToQueueRequest request = new AddAlbumToQueueRequest("user", 3, 5);

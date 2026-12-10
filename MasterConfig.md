@@ -914,7 +914,7 @@ UPDATE user_location_account a
 
 Credits given this way have no Add Funds purchase behind them, so they never appear in the location's financial ledger. Use them for testing only.
 
-To make an account an administrator (needed for `/admin/licenses.html` and `/admin/activity.html`):
+To make an account an administrator (needed for `/admin/licenses.html`, `/admin/activity.html` and `/queue_admin.html`):
 
 ```
 UPDATE user_account SET role = 'ROLE_ADMIN', version = version + 1, date_updated = NOW()

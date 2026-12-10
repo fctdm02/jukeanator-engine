@@ -206,6 +206,9 @@ public class SecurityConfig {
                 "/api/locations/*/song-queue/saveQueueAsPlaylist",
                 "/api/locations/*/song-queue/loadPlaylistIntoQueue")
             .hasRole("ADMIN")
+            // Uncharged add/reorder/remove for the queue admin page (/queue_admin.html).
+            .requestMatchers(HttpMethod.POST, "/api/locations/*/song-queue/admin/**")
+            .hasRole("ADMIN")
 
             .requestMatchers(HttpMethod.POST, "/api/locations/*/song-player/next",
                 "/api/locations/*/song-player/pause", "/api/locations/*/song-player/stop",

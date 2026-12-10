@@ -18,8 +18,9 @@ import com.djt.jukeanator_engine.domain.useractivity.web.WebActivityClient;
 
 /**
  * Records a {@link UserActivityType#QUEUE_SONG_ADDED}/{@code QUEUE_PRIORITY_SONG_ADDED}/{@code
- * QUEUE_SONG_MOVED_UP}/{@code QUEUE_SONG_MOVED_DOWN}/{@code QUEUE_SONG_REMOVED} event for every
- * successful call to the 4 queue-mutating {@link SongQueueService} methods.
+ * QUEUE_SONG_MOVED_UP}/{@code QUEUE_SONG_MOVED_DOWN}/{@code QUEUE_SONG_REMOVED}/{@code
+ * QUEUE_FLUSHED} event for every successful call to the queue-mutating {@link SongQueueService}
+ * methods (add, move up/top/down, remove, flush).
  *
  * <p>
  * Both the Swing desktop UI ({@code QueuePanel}, {@code AddSongToQueueCard}) and the mobile/web REST
@@ -68,6 +69,18 @@ public class SongQueueActivityTrackingAspect {
   @Pointcut("execution(* com.djt.jukeanator_engine.domain.songqueue.service.SongQueueService."
       + "removeSongDownFromQueue(..))")
   private void removeSongDownFromQueue() {}
+
+  @Pointcut("execution(* com.djt.jukeanator_engine.domain.songqueue.service.SongQueueService."
+      + "flushQueue(..))")
+  private void flushQueue() {}
+
+  @AfterReturning(pointcut = "flushQueue()", returning = "numSongsFlushed")
+  public void trackFlushQueue(JoinPoint jp, Integer numSongsFlushed) {
+
+    Integer locationId = (Integer) jp.getArgs()[0];
+    record(locationId, UserActivityType.QUEUE_FLUSHED,
+        Map.of("songsFlushed", numSongsFlushed != null ? numSongsFlushed : 0));
+  }
 
   @AfterReturning("addSongToQueue()")
   public void trackAddSongToQueue(JoinPoint jp) {

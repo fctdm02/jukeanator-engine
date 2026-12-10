@@ -10,9 +10,11 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
+import org.springframework.http.converter.HttpMessageNotReadableException;
 import org.springframework.web.ErrorResponse;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
+import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
 import com.djt.jukeanator_engine.domain.common.exception.EntityAlreadyExistsException;
 import com.djt.jukeanator_engine.domain.common.exception.EntityDoesNotExistException;
 import com.djt.jukeanator_engine.domain.common.exception.ResourceNotFoundException;
@@ -140,6 +142,23 @@ public class GlobalExceptionHandler {
         write(HttpStatus.BAD_REQUEST, ex, response);
     }
 
+    // A request body that is missing, isn't valid JSON or doesn't fit the request type (e.g. a
+    // required boolean left out) is the client's mistake, not a server bug: 400 with one log line,
+    // not a 500 with a stack trace. The parser's own message (logged) names Jackson internals, so
+    // the client gets a plain one.
+    @ExceptionHandler(HttpMessageNotReadableException.class)
+    public void handleUnreadableBody(HttpMessageNotReadableException ex, HttpServletRequest request, HttpServletResponse response) throws IOException {
+        logExpected(HttpStatus.BAD_REQUEST, ex, request);
+        write(HttpStatus.BAD_REQUEST, "The request body is missing or malformed.", ex, response);
+    }
+
+    // A path variable or request parameter of the wrong type, e.g. /api/locations/abc/... .
+    @ExceptionHandler(MethodArgumentTypeMismatchException.class)
+    public void handleArgumentTypeMismatch(MethodArgumentTypeMismatchException ex, HttpServletRequest request, HttpServletResponse response) throws IOException {
+        logExpected(HttpStatus.BAD_REQUEST, ex, request);
+        write(HttpStatus.BAD_REQUEST, "Invalid value for '" + ex.getName() + "'.", ex, response);
+    }
+
     // These three catch whatever wasn't anticipated by a specific handler above -- including
     // framework exceptions the Spring MVC layer itself raises and already knows the right status
     // for, e.g. NoResourceFoundException (404, hit whenever a request matches no controller and no
@@ -218,6 +237,10 @@ public class GlobalExceptionHandler {
     // them the native mobile app (a cross-origin caller) cannot read the error at all and only sees
     // "Failed to fetch" -- e.g. for a declined payment, a wrong password or too few credits.
     private void write(HttpStatus status, Exception ex, HttpServletResponse response) throws IOException {
+        write(status, ex.getMessage(), ex, response);
+    }
+
+    private void write(HttpStatus status, String message, Exception ex, HttpServletResponse response) throws IOException {
         if (response.isCommitted()) {
             return;
         }
@@ -227,7 +250,7 @@ public class GlobalExceptionHandler {
         response.setStatus(status.value());
         response.setContentType(MediaType.APPLICATION_JSON_VALUE);
         ApiError error = new ApiError(
-                ex.getMessage(),
+                message,
                 ex.getClass().getSimpleName(),
                 status.value()
         );

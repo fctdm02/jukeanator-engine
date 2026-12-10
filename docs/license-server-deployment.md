@@ -16,6 +16,10 @@ In production a jukeanator-engine **master** instance replaces the legacy JSP si
 - `/admin/activity.html` + `/api/admin/activity/**`: user activity from the onsite jukeboxes,
   the website and the mobile app, with client IP address, hostname and (when signed in) the
   username (ADMIN role)
+- `/queue_admin.html` + `/api/locations/*/song-queue/admin/**`: queue admin page for one chosen
+  location: view, reorder, remove and flush the song queue, and search for and add songs without
+  using credits (ADMIN role; also works on standalone/slave jukeboxes). See
+  [queue-admin-page.md](queue-admin-page.md)
 - `/api/**`, `/ws`, `/ws-slave`: existing engine APIs (unchanged)
 
 The design, the legacy scheme analysis, the decisions and the open items are in

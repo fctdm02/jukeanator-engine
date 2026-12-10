@@ -116,7 +116,7 @@ a UI functional test
 
 11: Featured tab: Showing canned system/staff playlists
 
-12: Add mobile/web "Admin" screen (only accessible by me)
+12: DONE - Add web UI "Admin" screen (only accessible by me or ROLE_ADMIN)
 
 13: Create playlists for 60s/70s/80s/90s/2000s billboard top hits
 

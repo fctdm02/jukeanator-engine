@@ -32,6 +32,7 @@ import com.djt.jukeanator_engine.domain.songqueue.dto.SongEligibilityDto;
 import com.djt.jukeanator_engine.domain.songqueue.dto.SongIdentifier;
 import com.djt.jukeanator_engine.domain.songqueue.dto.SongQueueEntryDto;
 import com.djt.jukeanator_engine.domain.songqueue.event.SongAddedToQueueEvent;
+import com.djt.jukeanator_engine.domain.songqueue.exception.SongNotEligibleException;
 import com.djt.jukeanator_engine.domain.songqueue.service.SongQueueService;
 import com.djt.jukeanator_engine.domain.user.service.UserService;
 
@@ -391,6 +392,56 @@ public class SongQueueController {
 
     return changeQueue(locationId, changeSongQueueRequest, authentication, request,
         songQueueService::removeSongDownFromQueue);
+  }
+
+  // Admin-only reorder/remove for the queue admin page (/queue_admin.html). ADMIN role is enforced
+  // in SecurityConfig (the song-queue/admin/** matcher). Unlike the patron endpoints above, these
+  // never charge credits and skip the geo-fence; queuePosition picks the exact entry when the same
+  // song is queued more than once.
+
+  /**
+   * Queues a song for the queue admin page without charging anyone. The song is queued as the
+   * jukebox's own {@link SongQueueService#LOCAL_USERNAME}, exactly as the onsite admin panel does:
+   * a web user's name would be charged by the queue's own {@code SongAddedToQueueEvent} on a
+   * standalone jukebox. The activity log still records the admin (it reads the signed-in user).
+   * The queue's normal rules (already queued, played recently, ...) still apply, as a normal play
+   * at priority 1.
+   */
+  @PostMapping("/admin/addSong")
+  public SongQueueEntryDto adminAddSongToQueue(@PathVariable Integer locationId,
+      @RequestBody AddSongToQueueRequest addSongToQueueRequest) {
+
+    String ineligibleReason = songQueueService.isSongEligibleForQueue(locationId,
+        addSongToQueueRequest.albumId(), addSongToQueueRequest.songId(), 1);
+    if (ineligibleReason != null) {
+      throw new SongNotEligibleException(
+          "This song can't be queued right now: " + ineligibleReason.replaceAll("[.\\s]+$", "")
+              + ".");
+    }
+    return songQueueService.addSongToQueue(locationId,
+        new AddSongToQueueRequest(SongQueueService.LOCAL_USERNAME, addSongToQueueRequest.albumId(),
+            addSongToQueueRequest.songId(), 1, false));
+  }
+
+  @PostMapping("/admin/moveSongUpInQueue")
+  public Integer adminMoveSongUpInQueue(@PathVariable Integer locationId,
+      @RequestBody ChangeSongQueueRequest changeSongQueueRequest) {
+
+    return songQueueService.moveSongUpInQueue(locationId, changeSongQueueRequest);
+  }
+
+  @PostMapping("/admin/moveSongDownInQueue")
+  public Integer adminMoveSongDownInQueue(@PathVariable Integer locationId,
+      @RequestBody ChangeSongQueueRequest changeSongQueueRequest) {
+
+    return songQueueService.moveSongDownInQueue(locationId, changeSongQueueRequest);
+  }
+
+  @PostMapping("/admin/removeSongFromQueue")
+  public Integer adminRemoveSongFromQueue(@PathVariable Integer locationId,
+      @RequestBody ChangeSongQueueRequest changeSongQueueRequest) {
+
+    return songQueueService.removeSongDownFromQueue(locationId, changeSongQueueRequest);
   }
 
   /**

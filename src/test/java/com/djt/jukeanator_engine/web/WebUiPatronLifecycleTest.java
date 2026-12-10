@@ -749,6 +749,15 @@ class WebUiPatronLifecycleTest {
         ui.post(token, queuePath("randomizeQueue"), null),
         ui.post(token, queuePath("saveQueueAsPlaylist"), "playlist.txt"),
         ui.post(token, queuePath("loadPlaylistIntoQueue"), Map.of()),
+        ui.post(token, queuePath("admin/addSong"), Map.of("albumId",
+            song.path("albumId").asInt(), "songId", song.path("songId").asInt(),
+            "priority", 1, "priorityPlay", false)),
+        ui.post(token, queuePath("admin/moveSongUpInQueue"), Map.of("albumId",
+            song.path("albumId").asInt(), "songId", song.path("songId").asInt(), "queuePosition", 0)),
+        ui.post(token, queuePath("admin/moveSongDownInQueue"), Map.of("albumId",
+            song.path("albumId").asInt(), "songId", song.path("songId").asInt(), "queuePosition", 0)),
+        ui.post(token, queuePath("admin/removeSongFromQueue"), Map.of("albumId",
+            song.path("albumId").asInt(), "songId", song.path("songId").asInt(), "queuePosition", 0)),
         ui.post(token, playerPath("next"), null),
         ui.post(token, playerPath("pause"), null),
         ui.post(token, playerPath("stop"), null),
@@ -789,6 +798,9 @@ class WebUiPatronLifecycleTest {
     // An admin-role token is honored only for the operator's own controls.
     String adminToken = jwtUtil.generateToken(uniqueEmail("operator"), UserRole.ROLE_ADMIN.name());
     assertNotEquals(403, ui.post(adminToken, playerPath("lockQueue"), null).status());
+    assertNotEquals(403, ui.post(adminToken, queuePath("admin/removeSongFromQueue"),
+        Map.of("albumId", song.path("albumId").asInt(), "songId", song.path("songId").asInt(),
+            "queuePosition", 0)).status());
   }
 
   // ─────────────────────────────────────────────────────────────────────────

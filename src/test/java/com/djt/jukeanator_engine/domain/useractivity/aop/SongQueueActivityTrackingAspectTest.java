@@ -120,6 +120,18 @@ class SongQueueActivityTrackingAspectTest {
   }
 
   @Test
+  void trackFlushQueue_recordsQueueFlushed_withTheNumberOfSongsFlushed() {
+
+    authenticateAs("admin@example.com");
+
+    aspectUnderTest().trackFlushQueue(joinPointWithArgs(Integer.valueOf(3)), Integer.valueOf(6));
+
+    verify(userActivityService).record(eq(Integer.valueOf(3)), eq(UserActivitySource.MOBILE_WEB),
+        eq("admin@example.com"), eq(UserActivityType.QUEUE_FLUSHED),
+        eq(Map.of("songsFlushed", 6)));
+  }
+
+  @Test
   void trackMoveSongUpInQueue_withNoAuthenticationPresent_fallsBackToLocalUsername() {
 
     // No authenticateAs(...) call -- simulates a background thread with no SecurityContext set.
