@@ -22,6 +22,7 @@ import java.util.stream.Stream;
 import com.djt.jukeanator_engine.domain.common.repository.AbstractRepositoryFileSystemImpl;
 import com.djt.jukeanator_engine.domain.common.security.SystemPrincipal;
 import com.djt.jukeanator_engine.domain.useractivity.model.PendingUserActivity;
+import com.djt.jukeanator_engine.domain.useractivity.model.UserActivityQuery;
 import com.djt.jukeanator_engine.domain.useractivity.model.UserActivityRecord;
 import com.fasterxml.jackson.core.type.TypeReference;
 
@@ -294,6 +295,73 @@ public final class UserActivityRepositoryFileSystemImpl extends AbstractReposito
       }
     }
     return result;
+  }
+
+  /**
+   * Walks every location's day-files newest day first (only the one location's when {@code
+   * query.locationId()} is set), skipping days outside {@code from}/{@code to} by name, and stops
+   * once the oldest day still needed is older than the {@code limit}-th match found so far.
+   */
+  @Override
+  public List<UserActivityRecord> findActivity(UserActivityQuery query) {
+
+    requireNonNull(query, "query cannot be null");
+
+    Path root = Path.of(activityDir);
+    if (!Files.isDirectory(root) || query.limit() <= 0) {
+      return List.of();
+    }
+
+    String fromDay = query.from() == null ? null : DAY_FORMATTER.format(query.from());
+    String toDay = query.to() == null ? null : DAY_FORMATTER.format(query.to());
+    String locationDirName = query.locationId() == null ? null : "location-" + query.locationId();
+
+    List<Path> dayFilesNewestFirst = listDayFilesOldestFirst(root).stream()
+        .filter(p -> locationDirName == null
+            || locationDirName.equals(p.getParent().getFileName().toString()))
+        .filter(p -> {
+          String day = dayOf(p);
+          return (fromDay == null || day.compareTo(fromDay) >= 0)
+              && (toDay == null || day.compareTo(toDay) <= 0);
+        })
+        .sorted(Comparator.comparing(UserActivityRepositoryFileSystemImpl::dayOf).reversed())
+        .toList();
+
+    // Day-files of different locations interleave in time, so every file of a given day is read
+    // before deciding whether older days can still contribute.
+    List<UserActivityRecord> matches = new ArrayList<>();
+    String currentDay = null;
+    for (Path dayFile : dayFilesNewestFirst) {
+      String day = dayOf(dayFile);
+      if (!day.equals(currentDay)) {
+        if (matches.size() >= query.limit()) {
+          break;
+        }
+        currentDay = day;
+      }
+      List<String> lines;
+      try {
+        lines = Files.readAllLines(dayFile, StandardCharsets.UTF_8);
+      } catch (IOException ioe) {
+        throw new UncheckedIOException("Could not read activity file: " + dayFile, ioe);
+      }
+      for (String line : lines) {
+        UserActivityRecord record = parseLine(line.strip());
+        if (record != null && query.matches(record)) {
+          matches.add(record);
+        }
+      }
+    }
+
+    return matches.stream()
+        .sorted(Comparator.comparing(UserActivityRecord::occurredAt).reversed())
+        .limit(query.limit())
+        .toList();
+  }
+
+  private static String dayOf(Path dayFile) {
+    String fileName = dayFile.getFileName().toString();
+    return fileName.substring(0, fileName.length() - ".jsonl".length());
   }
 
   @Override

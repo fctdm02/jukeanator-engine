@@ -381,4 +381,10 @@ class UserActivityRepositoryFileSystemImplTest {
     return new UserActivityRecord(Integer.valueOf(1), UserActivitySource.SWING_UI, "LOCAL",
         UserActivityType.TAB_NAVIGATION, occurredAt, Map.of("label", label));
   }
+
+  @Test
+  void findActivity_filtersAcrossLocationsAndDays_newestFirst(@TempDir Path basePath) {
+    FindActivityFixture.assertFindActivity(
+        new UserActivityRepositoryFileSystemImpl(basePath.toString()));
+  }
 }

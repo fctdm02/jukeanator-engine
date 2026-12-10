@@ -41,6 +41,7 @@ import com.djt.jukeanator_engine.domain.user.dto.UserProfileDto;
 import com.djt.jukeanator_engine.domain.user.exception.InvalidCredentialsException;
 import com.djt.jukeanator_engine.domain.user.model.PlaylistEntity;
 import com.djt.jukeanator_engine.domain.user.service.UserService;
+import com.djt.jukeanator_engine.domain.useractivity.web.WebActivityInterceptor;
 
 @RestController
 @RequestMapping("/api/users")
@@ -62,7 +63,11 @@ public class UserController {
   @PostMapping("/register")
   public ResponseEntity<AuthResponse> register(@RequestBody RegisterRequest request) {
 
-    return ResponseEntity.ok(userService.register(request, requestBaseUrl()));
+    AuthResponse response = userService.register(request, requestBaseUrl());
+    WebActivityInterceptor.setActingUsername(
+        response != null && response.emailAddress() != null ? response.emailAddress()
+            : request.emailAddress());
+    return ResponseEntity.ok(response);
   }
 
   /**
@@ -99,7 +104,9 @@ public class UserController {
   public ResponseEntity<AuthResponse> login(@RequestBody LoginRequest request)
       throws InvalidCredentialsException {
 
-    return ResponseEntity.ok(userService.login(request));
+    AuthResponse response = userService.login(request);
+    WebActivityInterceptor.setActingUsername(response != null ? response.emailAddress() : null);
+    return ResponseEntity.ok(response);
   }
 
   /**

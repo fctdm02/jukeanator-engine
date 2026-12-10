@@ -260,7 +260,7 @@
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ emailAddress: $('loginEmail').value,
-          password: $('loginPassword').value }),
+          password: $('loginPassword').value, rememberMe: false, clientType: 'WEB' }),
       });
       const text = await res.text();
       const body = text ? JSON.parse(text) : null;

@@ -43,6 +43,20 @@ public class LicenseServerProperties {
   /** Recipients of the public contact form ({@code command=feedback}). */
   private List<String> feedbackRecipients = new ArrayList<>(List.of("tmyers1@yahoo.com"));
 
+  /**
+   * Canonical origin of the public website, used for absolute legacy-page 301 Locations so old
+   * http or bare-domain URLs reach the final page in one hop. Blank = relative Locations.
+   */
+  private String siteBaseUrl = "https://www.jukeanator.com";
+
+  public String getSiteBaseUrl() {
+    return siteBaseUrl;
+  }
+
+  public void setSiteBaseUrl(String siteBaseUrl) {
+    this.siteBaseUrl = siteBaseUrl;
+  }
+
   public String getTimeZone() {
     return timeZone;
   }

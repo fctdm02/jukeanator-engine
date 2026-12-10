@@ -21,6 +21,9 @@ import com.djt.jukeanator_engine.domain.licenseserver.service.LicenseServerServi
 /** Byte-level checks of the legacy wire format legacy MP3Jukeboxx clients compare against. */
 class LegacyFrontControllerTest {
 
+  /** Default {@code license-server.site-base-url}. */
+  private static final String SITE = "https://www.jukeanator.com";
+
   private RecordingService service;
   private LegacyFrontController controller;
 
@@ -41,7 +44,8 @@ class LegacyFrontControllerTest {
         "customerEmail", "pat@example.com", "customerPhone", "", "comments", "Hello",
         "Submit", "Send");
 
-    assertEquals("/contact.html", response.getRedirectedUrl());
+    assertEquals(301, response.getStatus());
+    assertEquals(SITE + "/contact.html", response.getRedirectedUrl());
   }
 
   @Test
@@ -82,9 +86,37 @@ class LegacyFrontControllerTest {
   void commandIsCaseInsensitive_andPageCommandsRedirect() throws Exception {
     assertEquals(LegacyResponses.OK + "\n",
         call("HeartBeat", "customerEmail", "a@b.com").getContentAsString());
-    assertEquals("/order.html", call("order").getRedirectedUrl());
-    assertEquals("/", call("songusagereport").getRedirectedUrl());
-    assertEquals("/", call(null).getRedirectedUrl());
+    MockHttpServletResponse order = call("order");
+    assertEquals(301, order.getStatus());
+    assertEquals(SITE + "/order.html", order.getRedirectedUrl());
+    assertEquals(SITE + "/download.html", call("download").getRedirectedUrl());
+    assertEquals(SITE + "/", call("songusagereport").getRedirectedUrl());
+    assertEquals(SITE + "/", call(null).getRedirectedUrl());
+  }
+
+  @Test
+  void legacyJspAndExtensionlessPages_redirectPermanentlyToCanonicalPages() {
+    MockHttpServletResponse jsp = new MockHttpServletResponse();
+    controller.legacyJsp("Features", jsp);
+    assertEquals(301, jsp.getStatus());
+    assertEquals(SITE + "/features.html", jsp.getRedirectedUrl());
+
+    MockHttpServletResponse feedbackJsp = new MockHttpServletResponse();
+    controller.legacyJsp("feedback", feedbackJsp);
+    assertEquals(SITE + "/contact.html", feedbackJsp.getRedirectedUrl());
+
+    MockHttpServletResponse page = new MockHttpServletResponse();
+    controller.extensionlessPage("return_policy", page);
+    assertEquals(301, page.getStatus());
+    assertEquals(SITE + "/return_policy.html", page.getRedirectedUrl());
+  }
+
+  @Test
+  void blankSiteBaseUrl_usesRelativeLocations() throws Exception {
+    LicenseServerProperties properties = new LicenseServerProperties();
+    properties.setSiteBaseUrl("");
+    controller = new LegacyFrontController(service, properties);
+    assertEquals("/faq.html", call("faq").getRedirectedUrl());
   }
 
   @Test

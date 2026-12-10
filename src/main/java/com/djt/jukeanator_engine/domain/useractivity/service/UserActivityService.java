@@ -2,9 +2,11 @@ package com.djt.jukeanator_engine.domain.useractivity.service;
 
 import java.util.List;
 import java.util.Map;
+import com.djt.jukeanator_engine.domain.common.aop.PublicServiceMethod;
 import com.djt.jukeanator_engine.domain.location.exception.LocationServiceException;
 import com.djt.jukeanator_engine.domain.songqueue.service.SongQueueService;
 import com.djt.jukeanator_engine.domain.useractivity.model.PendingUserActivity;
+import com.djt.jukeanator_engine.domain.useractivity.model.UserActivityQuery;
 import com.djt.jukeanator_engine.domain.useractivity.model.UserActivityRecord;
 import com.djt.jukeanator_engine.domain.useractivity.model.UserActivitySource;
 import com.djt.jukeanator_engine.domain.useractivity.model.UserActivityType;
@@ -27,6 +29,31 @@ public interface UserActivityService {
    */
   void record(Integer locationId, UserActivitySource source, String username,
       UserActivityType activityType, Map<String, Object> details);
+
+  /**
+   * Records a Web/Mobile activity event, with where it came from. Public: it is also called for
+   * visitors who are not signed in (see {@code WebActivityInterceptor}), and it only appends a log
+   * record.
+   *
+   * @param locationId the physical jukebox location this activity happened at; may be {@code null}
+   * @param source which UI the activity originated from
+   * @param username the acting user, or {@link UserActivityRecord#ANONYMOUS_USERNAME}
+   * @param activityType what kind of activity this is
+   * @param details activity-specific attributes; may be {@code null} (recorded as an empty map)
+   * @param clientAddress the client's IP address; may be {@code null}
+   * @param userAgent the client's {@code User-Agent} header; may be {@code null}
+   */
+  @PublicServiceMethod
+  void recordWebActivity(Integer locationId, UserActivitySource source, String username,
+      UserActivityType activityType, Map<String, Object> details, String clientAddress,
+      String userAgent);
+
+  /**
+   * Activity across every location (or the one {@code query} names) that passes {@code query}'s
+   * filters, newest first -- backs the activity administration page. A synchronous read, like
+   * {@link #findRecentActivity}.
+   */
+  List<UserActivityRecord> findActivity(UserActivityQuery query);
 
   /**
    * Convenience for the Swing/JFC desktop UI, which always records as {@link

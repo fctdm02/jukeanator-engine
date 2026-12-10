@@ -1,0 +1,77 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="robots" content="noindex,nofollow">
+  <title>User Activity | JukeANator</title>
+  <link rel="icon" href="/favicon.ico">
+  <link rel="stylesheet" href="/admin/licenses.css">
+  <link rel="stylesheet" href="/admin/activity.css">
+</head>
+<body>
+  <header>
+    <h1>User Activity</h1>
+    <nav class="admin-nav">
+      <a href="/admin/licenses.html">Licenses</a>
+      <a href="/admin/activity.html" aria-current="page">User activity</a>
+    </nav>
+    <div id="who"></div>
+  </header>
+
+  <main>
+    <section id="loginView" hidden>
+      <h2>Sign in</h2>
+      <p class="hint">Use an administrator account of the JukeANator web UI.</p>
+      <form id="loginForm">
+        <label>Email <input type="email" id="loginEmail" required autocomplete="username"></label>
+        <label>Password <input type="password" id="loginPassword" required autocomplete="current-password"></label>
+        <button type="submit">Sign in</button>
+        <p class="error" id="loginError"></p>
+      </form>
+    </section>
+
+    <section id="adminView" hidden>
+      <form id="filterForm" class="filters">
+        <fieldset class="sources">
+          <legend>Source</legend>
+          <label><input type="checkbox" name="source" value="SWING_UI" checked> Onsite jukebox</label>
+          <label><input type="checkbox" name="source" value="WEB" checked> Web</label>
+          <label><input type="checkbox" name="source" value="MOBILE_APP" checked> Mobile app</label>
+          <label><input type="checkbox" name="source" value="MOBILE_WEB" checked> Web/mobile (older records)</label>
+        </fieldset>
+        <label>User <input type="search" id="fUser" placeholder="Part of the email; @ = signed in only"></label>
+        <label>IP address <input type="search" id="fIp" placeholder="Part of the IP address"></label>
+        <label>Location
+          <select id="fLocation"><option value="">All locations</option></select>
+        </label>
+        <label>From <input type="datetime-local" id="fFrom"></label>
+        <label>To <input type="datetime-local" id="fTo"></label>
+        <label>Show
+          <select id="fLimit">
+            <option value="100">100</option>
+            <option value="200" selected>200</option>
+            <option value="500">500</option>
+            <option value="1000">1000</option>
+            <option value="2000">2000</option>
+          </select>
+        </label>
+        <label class="inline"><input type="checkbox" id="fHosts" checked> Look up hostnames</label>
+        <div class="filter-buttons">
+          <button type="submit">Search</button>
+          <button type="button" id="resetBtn">Reset</button>
+        </div>
+      </form>
+      <p class="error" id="adminError"></p>
+      <p class="hint" id="summary"></p>
+      <p class="hint">Onsite jukebox activity is mirrored from each jukebox to this server and has
+        no IP address. Web and mobile app activity is recorded for visitors who are not signed in
+        as well, shown as anonymous. Click a user or an IP address to filter on it. Activity is
+        kept for the configured retention period (30 days by default).</p>
+      <div id="results"></div>
+    </section>
+  </main>
+
+  <script src="/admin/activity.js"></script>
+</body>
+</html>

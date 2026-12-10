@@ -3,11 +3,14 @@ package com.djt.jukeanator_engine.domain.useractivity.repository;
 import static java.util.Objects.requireNonNull;
 import java.nio.charset.StandardCharsets;
 import java.time.Instant;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.UUID;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.EntityManagerFactory;
+import jakarta.persistence.TypedQuery;
 import org.springframework.orm.jpa.SharedEntityManagerCreator;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
@@ -15,6 +18,7 @@ import com.djt.jukeanator_engine.domain.common.model.utils.ObjectMappers;
 import com.djt.jukeanator_engine.domain.common.security.SystemPrincipal;
 import com.djt.jukeanator_engine.domain.useractivity.model.PendingUserActivity;
 import com.djt.jukeanator_engine.domain.useractivity.model.UserActivityEntity;
+import com.djt.jukeanator_engine.domain.useractivity.model.UserActivityQuery;
 import com.djt.jukeanator_engine.domain.useractivity.model.UserActivityRecord;
 import com.djt.jukeanator_engine.domain.useractivity.model.UserActivitySource;
 import com.djt.jukeanator_engine.domain.useractivity.model.UserActivityType;
@@ -53,11 +57,59 @@ public final class UserActivityRepositoryJpaImpl implements UserActivityReposito
 
     requireNonNull(record, "record cannot be null");
 
-    UserActivityEntity entity = new UserActivityEntity(record.locationId(),
-        record.source().name(), record.username(), record.activityType().name(),
-        record.occurredAt(), toJson(record.details()), record.activityId());
+    UserActivityEntity entity = toEntity(record);
 
     transactionTemplate.executeWithoutResult(status -> entityManager.persist(entity));
+  }
+
+  @Override
+  public List<UserActivityRecord> findActivity(UserActivityQuery query) {
+
+    requireNonNull(query, "query cannot be null");
+
+    StringBuilder jpql = new StringBuilder("from UserActivityEntity a where 1 = 1");
+    Map<String, Object> parameters = new HashMap<>();
+    if (query.locationId() != null) {
+      jpql.append(" and a.locationId = :locationId");
+      parameters.put("locationId", query.locationId());
+    }
+    if (!query.sources().isEmpty()) {
+      jpql.append(" and a.source in :sources");
+      parameters.put("sources", query.sources().stream().map(Enum::name).toList());
+    }
+    if (query.usernameContains() != null) {
+      jpql.append(" and lower(a.username) like :username escape '!'");
+      parameters.put("username",
+          "%" + likeEscape(query.usernameContains().toLowerCase(Locale.ROOT)) + "%");
+    }
+    if (query.clientAddressContains() != null) {
+      jpql.append(" and a.clientAddress like :clientAddress escape '!'");
+      parameters.put("clientAddress", "%" + likeEscape(query.clientAddressContains()) + "%");
+    }
+    if (query.from() != null) {
+      jpql.append(" and a.occurredAt >= :from");
+      parameters.put("from", query.from());
+    }
+    if (query.to() != null) {
+      jpql.append(" and a.occurredAt < :to");
+      parameters.put("to", query.to());
+    }
+    jpql.append(" order by a.occurredAt desc, a.persistentIdentity desc");
+
+    return transactionTemplate.execute(status -> {
+      TypedQuery<UserActivityEntity> typedQuery =
+          entityManager.createQuery(jpql.toString(), UserActivityEntity.class);
+      parameters.forEach(typedQuery::setParameter);
+      return typedQuery.setMaxResults(query.limit())
+          .getResultList()
+          .stream()
+          .map(UserActivityRepositoryJpaImpl::toRecord)
+          .toList();
+    });
+  }
+
+  private static String likeEscape(String value) {
+    return value.replace("!", "!!").replace("%", "!%").replace("_", "!_");
   }
 
   @Override
@@ -139,9 +191,7 @@ public final class UserActivityRepositoryJpaImpl implements UserActivityReposito
         return Boolean.FALSE;
       }
 
-      entityManager.persist(new UserActivityEntity(record.locationId(), record.source().name(),
-          record.username(), record.activityType().name(), record.occurredAt(),
-          toJson(record.details()), record.activityId()));
+      entityManager.persist(toEntity(record));
       return Boolean.TRUE;
     }));
   }
@@ -158,11 +208,18 @@ public final class UserActivityRepositoryJpaImpl implements UserActivityReposito
         record.with(record.locationId(), activityId));
   }
 
+  private static UserActivityEntity toEntity(UserActivityRecord record) {
+    return new UserActivityEntity(record.locationId(), record.source().name(), record.username(),
+        record.activityType().name(), record.occurredAt(), toJson(record.details()),
+        record.activityId(), record.clientAddress(), record.userAgent());
+  }
+
   private static UserActivityRecord toRecord(UserActivityEntity entity) {
     return new UserActivityRecord(entity.getLocationId(),
         UserActivitySource.valueOf(entity.getSource()), entity.getUsername(),
         UserActivityType.valueOf(entity.getActivityType()), entity.getOccurredAt(),
-        fromJson(entity.getDetails()), entity.getActivityId());
+        fromJson(entity.getDetails()), entity.getActivityId(), entity.getClientAddress(),
+        entity.getUserAgent());
   }
 
   private static String toJson(Object details) {

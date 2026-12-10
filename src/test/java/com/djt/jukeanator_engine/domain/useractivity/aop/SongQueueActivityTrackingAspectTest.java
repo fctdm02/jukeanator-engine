@@ -13,8 +13,11 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.context.SecurityContextHolder;
+import org.springframework.web.context.request.RequestContextHolder;
+import org.springframework.web.context.request.ServletRequestAttributes;
 import com.djt.jukeanator_engine.domain.songqueue.dto.AddSongToQueueRequest;
 import com.djt.jukeanator_engine.domain.songqueue.dto.ChangeSongQueueRequest;
 import com.djt.jukeanator_engine.domain.songqueue.service.SongQueueService;
@@ -127,5 +130,29 @@ class SongQueueActivityTrackingAspectTest {
     verify(userActivityService).record(eq(Integer.valueOf(3)), eq(UserActivitySource.SWING_UI),
         eq(SongQueueService.LOCAL_USERNAME), eq(UserActivityType.QUEUE_SONG_MOVED_UP),
         eq(Map.of("albumId", 10, "songId", 20)));
+  }
+
+  @Test
+  void trackAddSongToQueue_overHttpFromTheNativeApp_recordsMobileApp_withClientDetails() {
+
+    MockHttpServletRequest httpRequest = new MockHttpServletRequest("POST", "/irrelevant");
+    httpRequest.setRemoteAddr("198.51.100.20");
+    httpRequest.addHeader("Origin", "https://localhost");
+    httpRequest.addHeader("User-Agent", "Mozilla/5.0 (Linux; Android 15; wv)");
+    RequestContextHolder.setRequestAttributes(new ServletRequestAttributes(httpRequest));
+    try {
+      authenticateAs("user@example.com");
+      AddSongToQueueRequest request =
+          new AddSongToQueueRequest("user@example.com", 10, 20, 1, false);
+
+      aspectUnderTest().trackAddSongToQueue(joinPointWithArgs(Integer.valueOf(7), request));
+
+      verify(userActivityService).recordWebActivity(Integer.valueOf(7),
+          UserActivitySource.MOBILE_APP, "user@example.com", UserActivityType.QUEUE_SONG_ADDED,
+          Map.of("albumId", 10, "songId", 20), "198.51.100.20",
+          "Mozilla/5.0 (Linux; Android 15; wv)");
+    } finally {
+      RequestContextHolder.resetRequestAttributes();
+    }
   }
 }

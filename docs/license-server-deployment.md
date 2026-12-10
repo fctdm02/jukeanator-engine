@@ -13,6 +13,9 @@ In production a jukeanator-engine **master** instance replaces the legacy JSP si
 - `/temp/**`: legacy auto-update downloads, served from `license-server.downloads-dir`. The
   legacy site's Java Web Start downloads (`/webstart/**`, `webstart.html`) are not carried over
 - `/admin/licenses.html` + `/api/admin/licenses/**`: license administration (ADMIN role)
+- `/admin/activity.html` + `/api/admin/activity/**`: user activity from the onsite jukeboxes,
+  the website and the mobile app, with client IP address, hostname and (when signed in) the
+  username (ADMIN role)
 - `/api/**`, `/ws`, `/ws-slave`: existing engine APIs (unchanged)
 
 The design, the legacy scheme analysis, the decisions and the open items are in

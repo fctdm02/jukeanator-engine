@@ -195,6 +195,7 @@ license-server:   # master mode only: www.jukeanator.com license server and publ
   latest-engine-version: ~   # reported to jukeanator-engine clients by command=getengineversion
   engine-download-url: ~
   feedback-recipients: support@jukeanator.com   # contact form recipients (comma-separated)
+  site-base-url: https://www.jukeanator.com   # canonical public site origin for legacy-page 301s; blank = relative redirects
 
 # Where /get-app (the address printed in the jukebox QR codes) sends each phone. Leave a store URL
 # blank until that app is published; those phones go to web-app-url instead.

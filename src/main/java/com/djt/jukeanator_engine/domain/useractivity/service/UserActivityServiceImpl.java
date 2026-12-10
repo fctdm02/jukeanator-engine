@@ -13,6 +13,7 @@ import com.djt.jukeanator_engine.domain.location.exception.LocationServiceExcept
 import com.djt.jukeanator_engine.domain.location.service.LocationService;
 import com.djt.jukeanator_engine.domain.useractivity.event.UserActivityRecordedEvent;
 import com.djt.jukeanator_engine.domain.useractivity.model.PendingUserActivity;
+import com.djt.jukeanator_engine.domain.useractivity.model.UserActivityQuery;
 import com.djt.jukeanator_engine.domain.useractivity.model.UserActivityRecord;
 import com.djt.jukeanator_engine.domain.useractivity.model.UserActivitySource;
 import com.djt.jukeanator_engine.domain.useractivity.model.UserActivityType;
@@ -42,8 +43,17 @@ public class UserActivityServiceImpl implements UserActivityService {
   public void record(Integer locationId, UserActivitySource source, String username,
       UserActivityType activityType, Map<String, Object> details) {
 
+    recordWebActivity(locationId, source, username, activityType, details, null, null);
+  }
+
+  @Override
+  public void recordWebActivity(Integer locationId, UserActivitySource source, String username,
+      UserActivityType activityType, Map<String, Object> details, String clientAddress,
+      String userAgent) {
+
     UserActivityRecord record = new UserActivityRecord(locationId, source, username, activityType,
-        Instant.now(), details != null ? details : Map.of(), UUID.randomUUID().toString());
+        Instant.now(), details != null ? details : Map.of(), UUID.randomUUID().toString(),
+        clientAddress, userAgent);
 
     // Publishing is synchronous (returns only once every listener has run), but the one listener
     // that does the actual persistence (UserActivityEventListener) is itself @Async, so this call
@@ -55,6 +65,11 @@ public class UserActivityServiceImpl implements UserActivityService {
   @Override
   public List<UserActivityRecord> findRecentActivity(Integer locationId, int limit) {
     return userActivityRepository.findRecentActivity(locationId, limit);
+  }
+
+  @Override
+  public List<UserActivityRecord> findActivity(UserActivityQuery query) {
+    return userActivityRepository.findActivity(query);
   }
 
   @Override
@@ -113,7 +128,8 @@ public class UserActivityServiceImpl implements UserActivityService {
       }
       UserActivityRecord attributed = new UserActivityRecord(locationId, record.source(),
           record.username(), record.activityType(), record.occurredAt(),
-          record.details() != null ? record.details() : Map.of(), record.activityId());
+          record.details() != null ? record.details() : Map.of(), record.activityId(),
+          record.clientAddress(), record.userAgent());
       if (userActivityRepository.recordIfAbsent(attributed)) {
         stored++;
       }

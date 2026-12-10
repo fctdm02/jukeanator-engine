@@ -14,6 +14,7 @@ import com.djt.jukeanator_engine.domain.songqueue.service.SongQueueService;
 import com.djt.jukeanator_engine.domain.useractivity.model.UserActivitySource;
 import com.djt.jukeanator_engine.domain.useractivity.model.UserActivityType;
 import com.djt.jukeanator_engine.domain.useractivity.service.UserActivityService;
+import com.djt.jukeanator_engine.domain.useractivity.web.WebActivityClient;
 
 /**
  * Records a {@link UserActivityType#QUEUE_SONG_ADDED}/{@code QUEUE_PRIORITY_SONG_ADDED}/{@code
@@ -116,11 +117,23 @@ public class SongQueueActivityTrackingAspect {
       Map<String, Object> details) {
 
     String username = resolveUsername();
-    UserActivitySource source = SongQueueService.LOCAL_USERNAME.equals(username)
-        ? UserActivitySource.SWING_UI
-        : UserActivitySource.MOBILE_WEB;
+    if (SongQueueService.LOCAL_USERNAME.equals(username)) {
+      userActivityService.record(locationId, UserActivitySource.SWING_UI, username, activityType,
+          details);
+      return;
+    }
 
-    userActivityService.record(locationId, source, username, activityType, details);
+    // A Web/Mobile queue action made over HTTP: record browser vs. native app and the client's
+    // address. Without an HTTP request (e.g. a command master relays to this slave) the exact
+    // client is unknown.
+    WebActivityClient client = WebActivityClient.current();
+    if (client == null) {
+      userActivityService.record(locationId, UserActivitySource.MOBILE_WEB, username, activityType,
+          details);
+      return;
+    }
+    userActivityService.recordWebActivity(locationId, client.source(), username, activityType,
+        details, client.clientAddress(), client.userAgent());
   }
 
   private static String resolveUsername() {

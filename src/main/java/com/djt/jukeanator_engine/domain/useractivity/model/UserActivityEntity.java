@@ -56,6 +56,12 @@ public class UserActivityEntity {
   @Column(name = "activity_id", length = 36)
   private String activityId;
 
+  @Column(name = "client_address", length = UserActivityRecord.MAX_CLIENT_ADDRESS_LENGTH)
+  private String clientAddress;
+
+  @Column(name = "user_agent", length = UserActivityRecord.MAX_USER_AGENT_LENGTH)
+  private String userAgent;
+
   // Slave-side outbox marker -- null until master has acknowledged the mirror push.
   @Column(name = "synced_to_master_at")
   private Instant syncedToMasterAt;
@@ -71,7 +77,8 @@ public class UserActivityEntity {
   protected UserActivityEntity() {} // for JPA
 
   public UserActivityEntity(Integer locationId, String source, String username,
-      String activityType, Instant occurredAt, String details, String activityId) {
+      String activityType, Instant occurredAt, String details, String activityId,
+      String clientAddress, String userAgent) {
     this.locationId = locationId;
     this.source = source;
     this.username = username;
@@ -79,6 +86,16 @@ public class UserActivityEntity {
     this.occurredAt = occurredAt;
     this.details = details;
     this.activityId = activityId;
+    this.clientAddress = clientAddress;
+    this.userAgent = userAgent;
+  }
+
+  public String getClientAddress() {
+    return clientAddress;
+  }
+
+  public String getUserAgent() {
+    return userAgent;
   }
 
   public Integer getPersistentIdentity() {

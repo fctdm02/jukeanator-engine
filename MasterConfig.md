@@ -648,7 +648,13 @@ ln -s /etc/nginx/sites-available/jukeanator /etc/nginx/sites-enabled/jukeanator
 nginx -t && systemctl reload nginx
 ```
 
-The `Upgrade` and `Connection` headers and the one-hour timeouts keep the WebSocket connections from the web UI and the slaves open. Do not add a redirect from HTTP to HTTPS: legacy clients call `/FrontController` and `/temp/**` over plain HTTP and cannot follow a redirect.
+The `Upgrade` and `Connection` headers and the one-hour timeouts keep the WebSocket connections from the web UI and the slaves open. Legacy clients call `/FrontController` and `/temp/**` over plain HTTP and cannot follow a redirect, so those paths must never redirect.
+
+This block is the starting point, before the HTTPS certificate (see "Still to do when the domain moves to the server" below). Since the HTTPS cutover, the production server redirects everything else to the canonical `https://www.jukeanator.com` with a 301. That covers http on either hostname and https on the bare `jukeanator.com`, and Google needs it to index only one copy of each page. Checked from outside on 2026-12-10, the exemptions are:
+- `/FrontController` and `/servlet/FrontController` are proxied on http for both hostnames.
+- `/temp/**` is proxied on http.
+
+The live server blocks in `/etc/nginx/sites-available/jukeanator` on the production server are the reference. If you rebuild the server, copy them from there, not from the block above.
 
 The web UI is now at `http://65.98.125.113/`.
 
@@ -908,7 +914,7 @@ UPDATE user_location_account a
 
 Credits given this way have no Add Funds purchase behind them, so they never appear in the location's financial ledger. Use them for testing only.
 
-To make an account an administrator (needed for `/admin/licenses.html`):
+To make an account an administrator (needed for `/admin/licenses.html` and `/admin/activity.html`):
 
 ```
 UPDATE user_account SET role = 'ROLE_ADMIN', version = version + 1, date_updated = NOW()
@@ -1078,7 +1084,7 @@ A version that changed the database schema cannot simply be rolled back; restore
 These steps happen at the switch from the old hosting plan (see also "Cutover" in [docs/license-server-deployment.md](docs/license-server-deployment.md)):
 
 - Point `jukeanator.com` and `www.jukeanator.com` at the server, and add the `MX` record (Step 11).
-- Get an HTTPS certificate, for example with `apt -y install certbot python3-certbot-nginx` and `certbot --nginx -d jukeanator.com -d www.jukeanator.com`. When certbot asks whether to redirect HTTP to HTTPS, answer no; legacy clients need plain HTTP (Step 10).
+- Get an HTTPS certificate, for example with `apt -y install certbot python3-certbot-nginx` and `certbot --nginx -d jukeanator.com -d www.jukeanator.com`. When certbot asks whether to redirect HTTP to HTTPS, answer no, because its redirect is site-wide. Add the canonical 301 to `https://www.jukeanator.com` yourself, exempting `/FrontController`, `/servlet/FrontController` and `/temp/**`, which legacy clients call over plain HTTP (Step 10).
 - Set `email.verification-base-url` to `https://www.jukeanator.com`.
 - Switch Braintree to the production keys and `braintree.environment: production`.
 - Turn on geo-fencing (`app.geo-fence.enabled: true`).

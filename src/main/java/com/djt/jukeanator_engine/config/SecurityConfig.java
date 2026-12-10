@@ -22,6 +22,7 @@ import org.springframework.web.cors.UrlBasedCorsConfigurationSource;
 import com.djt.jukeanator_engine.domain.common.security.JwtAuthenticationFilter;
 import com.djt.jukeanator_engine.domain.license.service.LicenseFeaturesLookup;
 import com.djt.jukeanator_engine.domain.license.service.LicenseService;
+import com.djt.jukeanator_engine.domain.licenseserver.controller.LegacyFrontController;
 import com.djt.jukeanator_engine.domain.location.security.LocationApiKeyAuthenticationFilter;
 
 @Configuration
@@ -105,16 +106,23 @@ public class SecurityConfig {
             .requestMatchers("/FrontController", "/servlet/FrontController", "/temp/**",
                 "/*.jsp")
             .permitAll()
+            // Extensionless legacy page names (/order, /faq, ...) that LegacyFrontController 301s
+            // to the .html pages; only those exact names, so nothing else is opened.
+            .requestMatchers(LegacyFrontController.PAGE_COMMANDS.stream()
+                .map(page -> "/" + page).toArray(String[]::new))
+            .permitAll()
             // Mobile app tester sign-up form on /mobile_app_testing.html (honeypot + rate limit
             // in MobileTesterSignupController).
             .requestMatchers(HttpMethod.POST, "/api/mobile-testers/signup").permitAll()
             // Static marketing pages and assets at the site root, the web UI under /app/, the
-            // license admin page shell (its API below is admin-only), and well-known files.
+            // license and activity admin page shells (their APIs below are admin-only), and
+            // well-known files.
             .requestMatchers("/*.html", "/*.htm", "/*.pdf", "/*.xml", "/*.txt", "/*.jpg",
                 "/*.png", "/*.ico", "/*.gif", "/assets/**",
                 "/admin/**", "/.well-known/**")
             .permitAll()
             .requestMatchers("/api/admin/licenses/**").hasRole("ADMIN")
+            .requestMatchers("/api/admin/activity", "/api/admin/activity/**").hasRole("ADMIN")
 
             // Every song-library/song-player/song-queue route is location-scoped
             // (/api/locations/{locationId}/...) in every app.mode -- on standalone/slave the

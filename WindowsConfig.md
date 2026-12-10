@@ -2,6 +2,8 @@
 
 This guide sets up a Windows PC to run JukeANator as a standalone or slave jukebox. For a Linux Mint PC, see [LinuxConfig.md](LinuxConfig.md). For master mode and the optional MySQL database, see [MasterConfig.md](MasterConfig.md). For building from source and running the tests, see [README.md](README.md).
 
+For a new standalone jukebox, the ready-to-run package `new_kiosk.zip` already contains Java (JDK 25), Winamp, the application and `GO.CMD`, so the Java, media player and "Install JukeANator" sections below can be skipped; see the [Windows Quick Start Guide](https://www.jukeanator.com/windows_quick_start.html). The remaining sections (touchscreens, kiosk mode, auto-start and network security) still apply, using `C:\new_kiosk\GO.CMD`.
+
 The sections below are in the order they are normally done:
 
 1. Prerequisite: Java 21 or later

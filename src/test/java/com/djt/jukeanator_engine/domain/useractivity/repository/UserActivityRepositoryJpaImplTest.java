@@ -261,4 +261,9 @@ class UserActivityRepositoryJpaImplTest {
     assertEquals(1, repository.findRecentActivity(Integer.valueOf(1), 10).size());
     assertEquals(1, repository.findRecentActivity(Integer.valueOf(2), 10).size());
   }
+
+  @Test
+  void findActivity_filtersAcrossLocationsAndDays_newestFirst() {
+    FindActivityFixture.assertFindActivity(newRepository());
+  }
 }

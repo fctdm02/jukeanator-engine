@@ -49,10 +49,16 @@ public class LegacyFrontController {
 
   static final String LEGACY_JAR_NAME = "MP3Jukeboxx.jar";
 
-  /** Legacy website page commands, now static pages ({@code command=order} → /order.html). */
-  private static final Set<String> PAGE_COMMANDS = Set.of("features", "faq", "order", "contact",
-      "licensing", "screenshots", "photos", "conversionkits", "comparison_matrix", "howto",
-      "performing_upgrade", "privacy_policy", "return_policy", "terms_and_conditions");
+  /**
+   * Legacy website page names, now static pages ({@code command=order} → /order.html). A regex
+   * alternation so it can also constrain the extensionless {@code /order} mapping below.
+   */
+  public static final String PAGE_NAME_REGEX = "features|faq|order|contact|licensing|screenshots"
+      + "|photos|conversionkits|comparison_matrix|howto|performing_upgrade|privacy_policy"
+      + "|return_policy|terms_and_conditions|download";
+
+  /** {@link #PAGE_NAME_REGEX} as a set. */
+  public static final Set<String> PAGE_COMMANDS = Set.of(PAGE_NAME_REGEX.split("\\|"));
 
   private final LicenseServerService licenseServerService;
   private final LicenseServerProperties properties;
@@ -108,9 +114,29 @@ public class LegacyFrontController {
     movedPermanently(response, target);
   }
 
-  private static void movedPermanently(HttpServletResponse response, String target) {
+  /** Extensionless page names ({@code /order} → {@code /order.html}); other paths are untouched. */
+  @GetMapping("/{page:" + PAGE_NAME_REGEX + "}")
+  public void extensionlessPage(@PathVariable String page, HttpServletResponse response) {
+    movedPermanently(response, "/" + page + ".html");
+  }
+
+  /**
+   * 301 to {@code path} on the canonical site origin. An absolute Location lets requests that
+   * arrive on http or the bare domain reach the final page in one hop instead of a second nginx
+   * redirect.
+   */
+  private void movedPermanently(HttpServletResponse response, String path) {
     response.setStatus(HttpServletResponse.SC_MOVED_PERMANENTLY);
-    response.setHeader("Location", target);
+    response.setHeader("Location", siteUrl(path));
+  }
+
+  private String siteUrl(String path) {
+    String base = properties.getSiteBaseUrl();
+    if (base == null || base.isBlank()) {
+      return path;
+    }
+    base = base.trim();
+    return (base.endsWith("/") ? base.substring(0, base.length() - 1) : base) + path;
   }
 
   // ---------------------------------------------------------------- commands
@@ -143,7 +169,7 @@ public class LegacyFrontController {
   private void feedback(HttpServletRequest request, HttpServletResponse response)
       throws IOException {
     log.debug("Discarding contact form submission from {}", request.getRemoteAddr());
-    response.sendRedirect("/contact.html");
+    movedPermanently(response, "/contact.html");
   }
 
   /**

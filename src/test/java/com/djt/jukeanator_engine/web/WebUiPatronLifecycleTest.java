@@ -621,6 +621,13 @@ class WebUiPatronLifecycleTest {
         .expect(200).json();
     String newToken = login.path("token").asText();
     assertEquals(email, login.path("emailAddress").asText());
+    // A client that sends only the email and password (the /admin/ pages once did) still signs in:
+    // an omitted rememberMe reads as false instead of failing JSON binding.
+    JsonNode minimalLogin = ui.post(null, "/api/users/login",
+        Map.of("emailAddress", email, "password", NEW_PASSWORD)).expect(200).json();
+    assertEquals(email, minimalLogin.path("emailAddress").asText());
+    assertTrue(minimalLogin.path("refreshToken").isNull()
+        || minimalLogin.path("refreshToken").isMissingNode(), "no persistent sign-in was asked for");
     assertEquals(expectedBalance, balance(newToken), "a new session sees the same account");
     assertEquals(List.of(MY_FAVORITES, "Late Night"), list(
         ui.get(newToken, "/api/users/playlists").expect(200).json()).stream()

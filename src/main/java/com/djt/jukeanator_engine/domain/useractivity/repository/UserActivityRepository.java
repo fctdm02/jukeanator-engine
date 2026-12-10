@@ -3,6 +3,7 @@ package com.djt.jukeanator_engine.domain.useractivity.repository;
 import java.time.Instant;
 import java.util.List;
 import com.djt.jukeanator_engine.domain.useractivity.model.PendingUserActivity;
+import com.djt.jukeanator_engine.domain.useractivity.model.UserActivityQuery;
 import com.djt.jukeanator_engine.domain.useractivity.model.UserActivityRecord;
 
 /**
@@ -18,6 +19,13 @@ public interface UserActivityRepository {
    * newest first -- backs the Admin Panel's "View Activity" screen.
    */
   List<UserActivityRecord> findRecentActivity(Integer locationId, int limit);
+
+  /**
+   * Up to {@code query.limit()} activity records across every location (or the one {@code
+   * query.locationId()} names) that pass {@code query}'s filters, newest first -- backs the
+   * activity administration page ({@code /admin/activity.html}).
+   */
+  List<UserActivityRecord> findActivity(UserActivityQuery query);
 
   /**
    * Permanently deletes every activity record recorded strictly before {@code cutoff}, across
