@@ -105,6 +105,9 @@ public class SecurityConfig {
             .requestMatchers("/FrontController", "/servlet/FrontController", "/temp/**",
                 "/*.jsp")
             .permitAll()
+            // Mobile app tester sign-up form on /mobile_app_testing.html (honeypot + rate limit
+            // in MobileTesterSignupController).
+            .requestMatchers(HttpMethod.POST, "/api/mobile-testers/signup").permitAll()
             // Static marketing pages and assets at the site root, the web UI under /app/, the
             // license admin page shell (its API below is admin-only), and well-known files.
             .requestMatchers("/*.html", "/*.htm", "/*.pdf", "/*.xml", "/*.txt", "/*.jpg",

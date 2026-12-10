@@ -35,4 +35,11 @@ public interface EmailService {
    * Sent to {@code toAddresses} with the visitor's address, when present, as the Reply-To.
    */
   void sendContactFeedbackEmail(List<String> toAddresses, String visitorEmail, String comments);
+
+  /**
+   * A mobile app tester sign-up from {@code /mobile_app_testing.html} (master mode). Sent only to
+   * {@code toAddresses}, never to the tester, with the tester's address as the Reply-To.
+   */
+  void sendMobileTesterSignupEmail(List<String> toAddresses, String firstName, String lastName,
+      String email, String phoneType, String remoteAddress);
 }

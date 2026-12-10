@@ -167,7 +167,7 @@ The same steps update the owner's own phone. If the Play Store keeps offering no
 #### 4. Testers
 
 - Testers are managed under **Internal testing, Testers**, on the "JukeANator testers" email list. Add each tester's Google account email there (up to 100).
-- Before adding a new tester, send them the Android email in "Tester pages and invitation emails" below; it asks for their Google account email and links to the Android tester page and the testing guide.
+- New testers sign up on the page in "Tester sign-up page and tester pages" below; it collects their Google account email and links to the Android tester page and the testing guide.
 - Send new testers the **opt-in link** from the same page. Each tester opens it once, accepts, then installs the app from Google Play. Existing testers get the update through the Play Store.
 - Until the store listing is reviewed, testers see the temporary name "com.jukeanator.app (unreviewed)". That is expected.
 - On a phone that has the Android Studio copy of the app, uninstall it before installing the Play test release; the two are signed with different keys.
@@ -285,7 +285,7 @@ If a tester believes they were charged, they can check in a few minutes:
 
 No membership, no purchase and no receipt means nothing was charged; an unfinished enrollment expires on its own. If a charge does appear, they request a refund at developer.apple.com/contact (**Membership and Account**) or reportaproblem.apple.com, stating that it was made by mistake while accepting a team invitation, and should do so promptly.
 
-Short message to send new internal testers before inviting them (adapt as needed). The fuller iPhone email in "Tester pages and invitation emails" below replaces it: it also asks for their Apple Account email and links to the iPhone tester page, which covers all of the above for the tester, and to the testing guide.
+Short message to send new internal testers before inviting them (adapt as needed). The sign-up page in "Tester sign-up page and tester pages" below replaces it: it collects their Apple Account email and links to the iPhone tester page, which covers all of the above for the tester, and to the testing guide.
 
 > You will get two emails from Apple. The first invites you to join Digital Jukebox Technologies in App Store Connect: open it, sign in with the Apple Account you use on your iPhone, fill in any setup pages and accept. Do not enroll in the Apple Developer Program and do not pay anything; you do not need it, and any membership or 99 USD fee you see is mine, not yours. Tell me when you have accepted. The second email comes from TestFlight a few minutes after I add you: open it on your iPhone, tap View in TestFlight, then Accept and Install. Check your spam folder for both.
 
@@ -330,12 +330,13 @@ Existing external testers get each later approved build as an update in TestFlig
 
 Testers (internal and external) can send screenshots and comments from inside TestFlight; they appear under **Feedback** in the TestFlight left menu in App Store Connect.
 
-## Tester pages and invitation emails
+## Tester sign-up page and tester pages
 
-Three pages on the website explain the invitations and the testing to new testers. They are linked from nothing on the site (not from index.html or the nav menus) and carry `noindex,nofollow`, so testers only reach them through the email below. They were added and deployed on 2026-12-09.
+Four pages on the website sign up new testers and explain the invitations and the testing. They are linked from nothing on the site (not from index.html or the nav menus) and carry `noindex,nofollow`, so testers only reach them through the sign-up page link you send. The three guide pages were added and deployed on 2026-12-09; the sign-up page replaced the per-platform invitation emails the same day.
 
+- [mobile_app_testing.html](../src/main/resources/static/mobile_app_testing.html), at https://www.jukeanator.com/mobile_app_testing.html: the starting page. It tells the tester to use the email registered on their phone (the Apple Account on an iPhone, the Play Store's Google account on Android), then asks for first name, last name, email address and phone type (iPhone or Android, neither selected at first). Choosing a phone type shows that platform's what-to-expect text, a link to the platform page below, and a link to the testing guide. Submitting the form sends the sign-up to you by email (see "Sign-ups" below).
 - [mobile_testers_ios.html](../src/main/resources/static/mobile_testers_ios.html), at https://www.jukeanator.com/mobile_testers_ios.html: the two Apple emails for an internal tester (the App Store Connect team invitation, then the TestFlight invitation), with a warning not to enroll in the Apple Developer Program, first launch, updates, and how to check whether they were charged. It covers internal testing only; add an external-tester section if the external group (iOS step 4) comes into use.
-- [mobile_testers_android.html](../src/main/resources/static/mobile_testers_android.html), at https://www.jukeanator.com/mobile_testers_android.html: which Google account email to send, the opt-in link, installing from Google Play, the temporary "(unreviewed)" name, and updates.
+- [mobile_testers_android.html](../src/main/resources/static/mobile_testers_android.html), at https://www.jukeanator.com/mobile_testers_android.html: which Google account email to sign up with, the opt-in link, installing from Google Play, the temporary "(unreviewed)" name, and updates.
 - [mobile_testing_guide.html](../src/main/resources/static/mobile_testing_guide.html), at https://www.jukeanator.com/mobile_testing_guide.html: a checklist for both platforms with an expected result for each step. Its sections: signed out (browse, search, voice search, no queueing), Hot Here and View All, Create Account and email verification, Add Funds with the Braintree sandbox card, queueing songs, View Queue (Move Song Up, Move Song Down, Remove Song), My Favorites, playlists, My Account, and Log Out and login.
 
 Keep the pages in step with the app: they use the app's own labels (for example **Select Payment Method**, **Move Song Up**, **Add to a Playlist**), so a renamed button or a changed flow in `app.js` needs the guide updated too.
@@ -344,60 +345,18 @@ Keep the pages in step with the app: they use the app's own labels (for example 
 
 **Payments.** The guide tells testers to use the Braintree sandbox test card 4111 1111 1111 1111, any future expiry date (12 / 30), security code 123 and postal code 12345, and says no real money is involved. That is true only while production uses the Braintree sandbox. Before switching production to live Braintree, take the test card out of the guide and change its "No real money is involved" note. In the sandbox, security codes such as 200, 201 and 301 are declined on purpose, which is why the guide gives 123.
 
-**The email.** Send each new tester the email for their platform before inviting them. Each asks for the account email the invitation must go to, and links to the platform page and the guide. Replace the bracketed names.
+**Sign-ups.** Submitting the form posts to `POST /api/mobile-testers/signup` (master mode only, `MobileTesterSignupController`), which emails the sign-up to `license-server.feedback-recipients` (support@jukeanator.com). The subject reads "JukeANator mobile tester sign-up: First Last (iPhone or Android)"; the body has the name, email, phone type, time and the visitor's IP address, plus the next step, and Reply-To is the tester's address, so replying writes to the tester. On receipt:
 
-iPhone testers. Subject: JukeANator iPhone app testing: what to expect before Apple's invitation
+- iPhone: invite the address in App Store Connect, **Users and Access** (see "Inviting an internal tester"). The tester emails support@ once they have accepted; then add them to the TestFlight group.
+- Android: add the address to the Play Console **Internal testing** tester list, then email the tester the opt-in link (Play Console, **Internal testing**, **Testers** tab, **Copy link**; see Android step 4, "Testers").
 
-> Hello [Name],
->
-> Thank you for agreeing to help test the JukeANator mobile app. The iPhone test version is installed through TestFlight, Apple's free app for testing apps before they are released in the App Store.
->
-> Before I can send the invitation, please reply with the email address of the **Apple Account signed in on your iPhone** (Settings, then your name at the top). The invitation must go to that address.
->
-> After that, you will receive **two emails from Apple**:
->
-> 1. An invitation to join Digital Jukebox Technologies, L.L.C. in App Store Connect. Accept it by signing in with your Apple Account, then reply to let me know you have accepted.
-> 2. A few minutes after I add you to the test, an invitation from TestFlight. Open it on your iPhone, install TestFlight, then accept and install JukeANator.
->
-> **Important:** Apple's pages may offer to enroll you in the Apple Developer Program or show a 99 USD fee. **Do not enroll and do not pay anything.** Testers do not need a membership. Any membership or fee you see for Digital Jukebox Technologies is my company's own.
->
-> Step-by-step instructions, including what each Apple page looks like:
-> https://www.jukeanator.com/mobile_testers_ios.html
->
-> Once the app is installed, please work through this checklist:
-> https://www.jukeanator.com/mobile_testing_guide.html
->
-> The checklist includes adding funds with a test card number; no real money is involved, so please do not enter a real card. Check your spam or junk folder for the Apple emails and for the app's verification and receipt emails.
->
-> If anything is unclear or does not work as described, reply to this email, with a screenshot if you can.
->
-> Thank you,
-> [Your name]
+The old website contact form was removed because bot spam relayed through support@ hurt the server's mail reputation, which receipts depend on, so this endpoint is guarded: it emails only our own recipients and never the address typed into the form; a hidden honeypot field makes bot posts succeed silently without sending anything; and it accepts at most 5 sign-ups per IP address per hour and 100 per day overall (HTTP 429 beyond that, and the page tells the visitor to email support@ instead). The limits are kept in memory and reset when the application restarts.
 
-Android testers. Subject: JukeANator Android app testing: what to expect before the Google Play invitation
+All tester questions, the iPhone "I have accepted" notice and the testing feedback go to support@jukeanator.com; the pages no longer say "reply to my email".
 
-> Hello [Name],
->
-> Thank you for agreeing to help test the JukeANator mobile app. The Android test version is installed from the Google Play Store, like any other app, once you have joined the test.
->
-> Before I can invite you, please reply with the email address of the **Google account signed in to the Play Store on your Android phone** (usually a Gmail address). If your phone has more than one Google account, send the one the Play Store uses.
->
-> After I add you to the tester list, I will send you a link. Open it on your phone, accept the invitation to become a tester, and install JukeANator from Google Play. Until Google reviews the app, the Play Store may show it under a temporary name such as "com.jukeanator.app (unreviewed)"; that is expected.
->
-> Step-by-step instructions:
-> https://www.jukeanator.com/mobile_testers_android.html
->
-> Once the app is installed, please work through this checklist:
-> https://www.jukeanator.com/mobile_testing_guide.html
->
-> The checklist includes adding funds with a test card number; no real money is involved, so please do not enter a real card. Check your spam or junk folder for the app's verification and receipt emails.
->
-> If anything is unclear or does not work as described, reply to this email, with a screenshot if you can.
->
-> Thank you,
-> [Your name]
+**The text message.** Send one group text to all new testers, whatever phones they have, for example:
 
-The link the Android email promises is the opt-in link, which you send yourself: Play Console, **Internal testing**, **Testers** tab, **Copy link** (see Android step 4, "Testers").
+> Hey guys, sign up for JukeANator mobile app at https://www.jukeanator.com/mobile_app_testing.html and follow the instructions there, thanks!
 
 ## Run on an Android phone over USB
 

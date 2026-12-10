@@ -99,6 +99,41 @@ public class EmailServiceImpl implements EmailService {
         visitorEmail != null && visitorEmail.contains("@") ? visitorEmail.trim() : null);
   }
 
+  @Override
+  public void sendMobileTesterSignupEmail(List<String> toAddresses, String firstName,
+      String lastName, String email, String phoneType, String remoteAddress) {
+
+    if (toAddresses == null || toAddresses.isEmpty()) {
+      log.warn("Mobile tester sign-up received but no recipients are configured; dropping it.");
+      return;
+    }
+    boolean iphone = "IPHONE".equals(phoneType);
+    String phone = iphone ? "iPhone" : "Android";
+    String subject = "JukeANator mobile tester sign-up: " + firstName + " " + lastName + " ("
+        + phone + ")";
+
+    StringBuilder body = new StringBuilder();
+    body.append("A new mobile app tester signed up on mobile_app_testing.html.\n\n");
+    body.append("Name: ").append(firstName).append(' ').append(lastName).append('\n');
+    body.append("Email: ").append(email).append('\n');
+    body.append("Phone type: ").append(phone).append('\n');
+    body.append("Signed up: ").append(formatInstant(Instant.now())).append('\n');
+    body.append("From address: ").append(remoteAddress == null ? "-" : remoteAddress)
+        .append("\n\n");
+    body.append("Next step: ");
+    if (iphone) {
+      body.append("invite this email in App Store Connect, Users and Access, then add the ")
+          .append("tester to the TestFlight group once they confirm they have accepted.\n");
+    } else {
+      body.append("add this email to the Play Console Internal testing tester list, then ")
+          .append("email the tester the opt-in link (Testers tab, Copy link).\n");
+    }
+    body.append("Reply to this email to write to the tester.\n");
+
+    send(toAddresses.toArray(String[]::new), subject, body.toString(),
+        "mobile tester sign-up", email);
+  }
+
   // A bad SMTP config or transient network failure must never fail or roll back the operation
   // that triggered the email -- log and move on.
   private void send(String[] toAddresses, String subject, String text, String description) {
