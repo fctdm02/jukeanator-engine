@@ -11,6 +11,19 @@
   const IN_NATIVE_APP = !!(window.Capacitor && window.Capacitor.isNativePlatform
     && window.Capacitor.isNativePlatform());
 
+  // Cover art <img> onerror handlers call this first. A load that fails once (a dropped mobile
+  // request, or the server restarting during a deploy) is retried a single time after a short
+  // delay before the handler falls back to its placeholder. Returns true while that retry is
+  // pending, so the handler stops there. Global because inline onerror attributes run in the
+  // window scope, not inside this closure.
+  window.jukeRetryImg = function (img) {
+    if (img.dataset.retried) return false;
+    img.dataset.retried = '1';
+    const src = img.src;
+    setTimeout(() => { img.src = src + (src.includes('?') ? '&' : '?') + 'retry=1'; }, 2000);
+    return true;
+  };
+
   // ── State ───────────────────────────────────────────────────────────────
   const state = {
     token: localStorage.getItem('jwt'),
@@ -1166,7 +1179,7 @@
   function genreThumbHtml(g) {
     return `<div class="rp-thumb-card">
       <div class="rp-thumb-img rp-thumb-img--genre"><img class="genre-art" src="${genreArtUrl(g)}" alt=""
-            onerror="this.outerHTML='<div class=\\'rp-thumb-placeholder\\'>&#127926;</div>'"></div>
+            onerror="if(jukeRetryImg(this))return;this.outerHTML='<div class=\\'rp-thumb-placeholder\\'>&#127926;</div>'"></div>
       <div class="rp-thumb-song">${escHtml(g.genreName || '')}</div>
     </div>`;
   }
@@ -1179,7 +1192,7 @@
   function genreListRowHtml(g) {
     return `<div class="result-row">
       <img class="result-thumb genre-art" src="${genreArtUrl(g)}" alt=""
-           onerror="this.outerHTML='<div class=\\'result-thumb-placeholder\\'>&#127926;</div>'">
+           onerror="if(jukeRetryImg(this))return;this.outerHTML='<div class=\\'result-thumb-placeholder\\'>&#127926;</div>'">
       <div class="result-info">
         <div class="result-title">${escHtml(g.genreName || '')}</div>
       </div>
@@ -1189,7 +1202,7 @@
   function songThumbHtml(s) {
     const art = s.albumId != null
       ? `<img src="${API_BASE}/api/locations/${state.locationId}/song-library/albums/${s.albumId}/coverArt" alt=""
-              onerror="this.outerHTML='<div class=\\'rp-thumb-placeholder\\'>&#127925;</div>'">`
+              onerror="if(jukeRetryImg(this))return;this.outerHTML='<div class=\\'rp-thumb-placeholder\\'>&#127925;</div>'">`
       : `<div class="rp-thumb-placeholder">&#127925;</div>`;
     return `<div class="rp-thumb-card">
       <div class="rp-thumb-img">${art}</div>
@@ -1201,7 +1214,7 @@
   function artistThumbHtml(a) {
     const art = (a.albums && a.albums.length && a.albums[0].albumId != null)
       ? `<img src="${API_BASE}/api/locations/${state.locationId}/song-library/albums/${a.albums[0].albumId}/coverArt" alt=""
-              onerror="this.outerHTML='<div class=\\'rp-thumb-placeholder\\'>&#127911;</div>'">`
+              onerror="if(jukeRetryImg(this))return;this.outerHTML='<div class=\\'rp-thumb-placeholder\\'>&#127911;</div>'">`
       : `<div class="rp-thumb-placeholder">&#127911;</div>`;
     return `<div class="rp-thumb-card">
       <div class="rp-thumb-img">${art}</div>
@@ -1213,7 +1226,7 @@
   function albumThumbHtml(a) {
     const art = a.albumId != null
       ? `<img src="${API_BASE}/api/locations/${state.locationId}/song-library/albums/${a.albumId}/coverArt" alt=""
-              onerror="this.outerHTML='<div class=\\'rp-thumb-placeholder\\'>&#128191;</div>'">`
+              onerror="if(jukeRetryImg(this))return;this.outerHTML='<div class=\\'rp-thumb-placeholder\\'>&#128191;</div>'">`
       : `<div class="rp-thumb-placeholder">&#128191;</div>`;
     return `<div class="rp-thumb-card">
       <div class="rp-thumb-img">${art}</div>
@@ -1565,7 +1578,7 @@
   function songListRowHtml(s) {
     const art = s.albumId != null
       ? `<img class="result-thumb" src="${API_BASE}/api/locations/${state.locationId}/song-library/albums/${s.albumId}/coverArt" alt=""
-              onerror="this.outerHTML='<div class=\\'result-thumb-placeholder\\'>&#127925;</div>'">`
+              onerror="if(jukeRetryImg(this))return;this.outerHTML='<div class=\\'result-thumb-placeholder\\'>&#127925;</div>'">`
       : `<div class="result-thumb-placeholder">&#127925;</div>`;
     return `<div class="result-row">
       ${art}
@@ -1579,7 +1592,7 @@
   function artistListRowHtml(a) {
     const art = (a.albums && a.albums.length && a.albums[0].albumId != null)
       ? `<img class="result-thumb" src="${API_BASE}/api/locations/${state.locationId}/song-library/albums/${a.albums[0].albumId}/coverArt" alt=""
-              onerror="this.outerHTML='<div class=\\'result-thumb-placeholder\\'>&#127911;</div>'">`
+              onerror="if(jukeRetryImg(this))return;this.outerHTML='<div class=\\'result-thumb-placeholder\\'>&#127911;</div>'">`
       : `<div class="result-thumb-placeholder">&#127911;</div>`;
     return `<div class="result-row">
       ${art}
@@ -1593,7 +1606,7 @@
   function albumListRowHtml(a) {
     const art = a.albumId != null
       ? `<img class="result-thumb" src="${API_BASE}/api/locations/${state.locationId}/song-library/albums/${a.albumId}/coverArt" alt=""
-              onerror="this.outerHTML='<div class=\\'result-thumb-placeholder\\'>&#128191;</div>'">`
+              onerror="if(jukeRetryImg(this))return;this.outerHTML='<div class=\\'result-thumb-placeholder\\'>&#128191;</div>'">`
       : `<div class="result-thumb-placeholder">&#128191;</div>`;
     return `<div class="result-row">
       ${art}
@@ -1658,7 +1671,7 @@
       const crawlText = `${escHtml(song.artistName || '')}${song.albumName ? ' &middot; ' + escHtml(song.albumName) : ''}`;
       widget.innerHTML = `
         <img class="now-playing-album-link" src="${API_BASE}/api/locations/${state.locationId}/song-library/albums/${song.albumId}/coverArt" alt="${escHtml(song.albumName || '')}"
-             onerror="this.remove()">
+             onerror="if(jukeRetryImg(this))return;this.remove()">
         <div class="now-playing-text">
           <div class="now-playing-title-row">
             <div class="song-name now-playing-album-link">${escHtml(song.songName || '')}</div>
@@ -3248,7 +3261,7 @@
   function coverArtHtml(albumId, fallbackEmoji) {
     if (albumId != null) {
       return `<img class="result-thumb" src="${API_BASE}/api/locations/${state.locationId}/song-library/albums/${albumId}/coverArt"
-               alt="" onerror="this.outerHTML=\`<div class='result-thumb-placeholder'>${fallbackEmoji}</div>\`">`;
+               alt="" onerror="if(jukeRetryImg(this))return;this.outerHTML=\`<div class='result-thumb-placeholder'>${fallbackEmoji}</div>\`">`;
     }
     return `<div class="result-thumb-placeholder">${fallbackEmoji}</div>`;
   }
@@ -3256,7 +3269,7 @@
   function artistResultRow(a) {
     const thumb = a.artistId != null
       ? `<img class="result-thumb" src="${API_BASE}/api/locations/${state.locationId}/song-library/artists/${a.artistId}/coverArt"
-               alt="" onerror="this.outerHTML=\`<div class='result-thumb-placeholder'>&#127911;</div>\`">`
+               alt="" onerror="if(jukeRetryImg(this))return;this.outerHTML=\`<div class='result-thumb-placeholder'>&#127911;</div>\`">`
       : `<div class="result-thumb-placeholder">&#127911;</div>`;
     return `<div class="result-row artist-result-row" data-artist-id="${a.artistId ?? ''}">
       ${thumb}
@@ -3715,7 +3728,7 @@
     const yearPublisher = albumYearPublisherHtml(album);
     const coverHtml = album.albumId != null
       ? `<img class="album-detail-cover" src="${API_BASE}/api/locations/${state.locationId}/song-library/albums/${album.albumId}/coverArt"
-              alt="" onerror="this.outerHTML=\`<div class='album-detail-cover album-detail-cover-placeholder'>&#128191;</div>\`">`
+              alt="" onerror="if(jukeRetryImg(this))return;this.outerHTML=\`<div class='album-detail-cover album-detail-cover-placeholder'>&#128191;</div>\`">`
       : `<div class="album-detail-cover album-detail-cover-placeholder">&#128191;</div>`;
 
     contentPanel.querySelector('.sub-title').textContent = album.albumName || '';
@@ -3805,7 +3818,7 @@
       }
       const art = nowPlaying.albumId != null
         ? `<img class="queue-now-playing-thumb" src="${API_BASE}/api/locations/${state.locationId}/song-library/albums/${nowPlaying.albumId}/coverArt"
-                alt="" onerror="this.remove()">`
+                alt="" onerror="if(jukeRetryImg(this))return;this.remove()">`
         : '';
       return `<div class="queue-now-playing-row now-playing-album-link">
         ${art}
@@ -4014,7 +4027,7 @@
 
     const thumbHtml = song.albumId != null
       ? `<img class="song-popup-thumb" src="${API_BASE}/api/locations/${state.locationId}/song-library/albums/${song.albumId}/coverArt"
-              alt="" onerror="this.outerHTML='<div class=\\'song-popup-thumb song-popup-thumb-placeholder\\'>&#127925;</div>'">`
+              alt="" onerror="if(jukeRetryImg(this))return;this.outerHTML='<div class=\\'song-popup-thumb song-popup-thumb-placeholder\\'>&#127925;</div>'">`
       : `<div class="song-popup-thumb song-popup-thumb-placeholder">&#127925;</div>`;
 
     // An ineligible song greys both play actions out (it is not a credits problem); otherwise an
@@ -4224,7 +4237,7 @@
     }
     if (p.firstSongAlbumId != null) {
       return `<div class="${cls}"><img src="${API_BASE}/api/locations/${state.locationId}/song-library/albums/${p.firstSongAlbumId}/coverArt" alt=""
-        onerror="this.src='${API_BASE}/images/Generic_Playlist.png'" style="width:100%;height:100%;object-fit:cover;"></div>`;
+        onerror="if(jukeRetryImg(this))return;this.src='${API_BASE}/images/Generic_Playlist.png'" style="width:100%;height:100%;object-fit:cover;"></div>`;
     }
     return `<div class="${cls}"><img src="${API_BASE}/images/Generic_Playlist.png" alt="" style="width:100%;height:100%;object-fit:contain;"></div>`;
   }
