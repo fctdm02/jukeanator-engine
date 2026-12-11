@@ -18,6 +18,7 @@ import com.djt.jukeanator_engine.domain.user.dto.CreditPackageDto;
 import com.djt.jukeanator_engine.domain.user.dto.HomePageDto;
 import com.djt.jukeanator_engine.domain.user.dto.LoginRequest;
 import com.djt.jukeanator_engine.domain.user.dto.RegisterRequest;
+import com.djt.jukeanator_engine.domain.user.dto.TransactionHistoryEntryDto;
 import com.djt.jukeanator_engine.domain.user.dto.UpdateProfileRequest;
 import com.djt.jukeanator_engine.domain.user.dto.PlaylistSummaryDto;
 import com.djt.jukeanator_engine.domain.user.dto.PricingConfigDto;
@@ -109,6 +110,16 @@ public interface UserService {
    * @return
    */
   UserProfileDto getProfile(String emailAddress);
+
+  /**
+   * The patron's Transaction History across every location they have used, newest first: each Add
+   * Funds purchase and each spend of credits. Song and location names are resolved for the
+   * returned page only.
+   *
+   * @param page zero-based page number
+   * @param size rows per page
+   */
+  List<TransactionHistoryEntryDto> getTransactionHistory(String emailAddress, int page, int size);
 
   /**
    * What's hot at {@code locationId} -- on master, the location the patron picked; a null

@@ -151,8 +151,17 @@ public class WinampMediaPlayer implements Player {
   private static final int DEFAULT_IPC_TIMEOUT_MS = 2000;
   private static final int DEFAULT_STALL_SECONDS = 15;
 
-  /** How long to wait for Winamp's main window after launching winamp.exe. */
+  /** How long to wait for Winamp's main window after relaunching winamp.exe during play. */
   private static final long LAUNCH_WAIT_MS = 8000L;
+
+  /**
+   * How long to wait for Winamp's main window after launching winamp.exe at application startup.
+   * Longer than {@link #LAUNCH_WAIT_MS} because the first start of a freshly extracted winamp.exe
+   * can be slow while Windows checks the new program and its DLLs (Defender scan, SmartScreen),
+   * and killing it before that finishes makes every retry start from scratch. Waiting longer here
+   * costs nothing when Winamp starts quickly: the wait ends as soon as the window appears.
+   */
+  private static final long STARTUP_LAUNCH_WAIT_MS = 60_000L;
 
   /** After a failed launch, further launch attempts are skipped for this long. */
   private static final long LAUNCH_BACKOFF_MS = 10_000L;
@@ -336,10 +345,10 @@ public class WinampMediaPlayer implements Player {
         hwnd = null;
       }
       if (hwnd == null) {
-        hwnd = launchWinamp();
+        hwnd = launchWinamp(STARTUP_LAUNCH_WAIT_MS);
         if (hwnd == null) {
           throw new RuntimeException("Winamp window did not appear after launch at startup (waited "
-              + (LAUNCH_WAIT_MS / 1000) + "s).");
+              + (STARTUP_LAUNCH_WAIT_MS / 1000) + "s).");
         }
         if (!resetWinamp(hwnd)) {
           throw new RuntimeException("Winamp stopped responding right after launch at startup.");
@@ -960,19 +969,20 @@ public class WinampMediaPlayer implements Player {
       return null;
     }
     LOG.warning("Winamp window not found — relaunching winamp.exe.");
-    return launchWinamp();
+    return launchWinamp(LAUNCH_WAIT_MS);
   }
 
   /**
-   * Starts winamp.exe and waits (up to {@link #LAUNCH_WAIT_MS}) for its window to appear. Only
+   * Starts winamp.exe and waits (up to {@code waitMs}) for its window to appear. Only
    * called when no Winamp main window exists, so any winamp.exe still running at that point has no
    * main window (e.g. stuck on a post-crash prompt or hung during startup) and is killed first, so
    * duplicate processes never accumulate. On failure, further launches are skipped for
    * {@link #LAUNCH_BACKOFF_MS}.
    *
+   * @param waitMs how long to wait for the Winamp main window to appear
    * @return the window handle, or {@code null} on failure
    */
-  private synchronized HWND launchWinamp() throws InterruptedException {
+  private synchronized HWND launchWinamp(long waitMs) throws InterruptedException {
 
     killWinampProcesses("relaunching, but the running instance has no Winamp main window");
     try {
@@ -986,9 +996,9 @@ public class WinampMediaPlayer implements Player {
       return null;
     }
 
-    HWND hwnd = waitForWinampWindow(LAUNCH_WAIT_MS);
+    HWND hwnd = waitForWinampWindow(waitMs);
     if (hwnd == null) {
-      LOG.severe("Winamp window did not appear within " + (LAUNCH_WAIT_MS / 1000)
+      LOG.severe("Winamp window did not appear within " + (waitMs / 1000)
           + "s of launching winamp.exe; killing it and retrying in " + (LAUNCH_BACKOFF_MS / 1000)
           + "s.");
       killWinampProcesses("main window did not appear after launch");

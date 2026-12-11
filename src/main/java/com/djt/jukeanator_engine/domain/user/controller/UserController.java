@@ -35,6 +35,7 @@ import com.djt.jukeanator_engine.domain.user.dto.PlaylistSummaryDto;
 import com.djt.jukeanator_engine.domain.user.dto.PricingConfigDto;
 import com.djt.jukeanator_engine.domain.user.dto.RefreshTokenRequest;
 import com.djt.jukeanator_engine.domain.user.dto.RegisterRequest;
+import com.djt.jukeanator_engine.domain.user.dto.TransactionHistoryEntryDto;
 import com.djt.jukeanator_engine.domain.user.dto.UpdateProfileRequest;
 import com.djt.jukeanator_engine.domain.user.dto.UserHomePageDto;
 import com.djt.jukeanator_engine.domain.user.dto.UserProfileDto;
@@ -180,6 +181,18 @@ public class UserController {
   public ResponseEntity<UserProfileDto> me(@AuthenticationPrincipal String emailAddress) {
 
     return ResponseEntity.ok(userService.getProfile(emailAddress));
+  }
+
+  /**
+   * The authenticated patron's Transaction History (funds added and credits spent, at every
+   * location), newest first, one page at a time.
+   */
+  @GetMapping("/transaction-history")
+  public ResponseEntity<List<TransactionHistoryEntryDto>> getTransactionHistory(
+      @AuthenticationPrincipal String emailAddress,
+      @RequestParam(defaultValue = "0") int page, @RequestParam(defaultValue = "50") int size) {
+
+    return ResponseEntity.ok(userService.getTransactionHistory(emailAddress, page, size));
   }
 
   /**

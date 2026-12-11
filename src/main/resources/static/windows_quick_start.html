@@ -119,7 +119,8 @@
 <h3 class="guide-section" id="download-and-unzip">Download and Unzip new_kiosk.zip <a class="top-link" href="#top">&uarr; top</a></h3>
 <ol>
 <li>Download <a href="/temp/new_kiosk.zip">new_kiosk.zip</a> on the computer that will be the jukebox.</li>
-<li>Open the <b>Downloads</b> folder, right-click <code>new_kiosk.zip</code> and choose <b>Extract All</b>.</li>
+<li>Unblock the zip before extracting it. Open the <b>Downloads</b> folder, right-click <code>new_kiosk.zip</code> and choose <b>Properties</b>. At the bottom of the <b>General</b> tab, tick <b>Unblock</b> and click <b>OK</b>. Windows marks every file downloaded from the internet, and extracting a marked zip marks every program inside it too. Windows then checks each marked program the first time it runs, which can delay the first start of Winamp, sometimes long enough for JukeANator to give up on it. If there is no <b>Unblock</b> box, the zip is not marked and nothing needs to be done.</li>
+<li>Right-click <code>new_kiosk.zip</code> again and choose <b>Extract All</b>.</li>
 <li>In the <b>Extract Compressed (Zipped) Folders</b> window, replace the suggested destination with <code>C:\</code> and click <b>Extract</b>. Do not enter <code>C:\new_kiosk</code> as the destination: the zip already contains the <code>new_kiosk</code> folder, so that would create <code>C:\new_kiosk\new_kiosk</code>.
 <div class="guide-shots">
 <figure class="guide-shot">
@@ -137,6 +138,8 @@
 <p>Alternatively, extract it from a Command Prompt:</p>
 <pre>cd /d %USERPROFILE%\Downloads
 tar -xf new_kiosk.zip -C C:\</pre>
+<p>If the zip was extracted without unblocking it first, unblock the extracted files instead. In a Command Prompt:</p>
+<pre>powershell -NoProfile -Command &quot;Get-ChildItem -LiteralPath C:\new_kiosk -Recurse -File | Unblock-File&quot;</pre>
 <p>The package must be in <code>C:\new_kiosk</code>: its start script and settings file refer to that folder.</p>
 
 <h3 class="guide-section" id="whats-in-the-folder">What Is in C:\new_kiosk <a class="top-link" href="#top">&uarr; top</a></h3>
@@ -153,7 +156,12 @@ tar -xf new_kiosk.zip -C C:\</pre>
 <h3 class="guide-section" id="first-start">First Start <a class="top-link" href="#top">&uarr; top</a></h3>
 <ol>
 <li>Double-click <code>C:\new_kiosk\GO.CMD</code>. A console window opens, followed by the JukeANator screen. If Windows shows <b>Windows protected your PC</b>, click <b>More info</b>, then <b>Run anyway</b>.</li>
-<li>If Windows Defender Firewall asks whether to allow Java to communicate, choose <b>Private networks</b> only (on a public Wi-Fi network, see <a href="/windows_setup.html#network-security">Network Security</a>).</li>
+<li>On the first start, Windows Defender Firewall may show a <b>Windows Security Alert</b> for each of two programs. They do not stop JukeANator from starting, and they do not appear again once answered.
+<ul>
+<li><b>Java(TM) Platform SE binary</b> (<code>C:\new_kiosk\jdk-25.0.2\bin\java.exe</code>): tick <b>Private networks</b> only and click <b>Allow</b>. On a public Wi-Fi network, click <b>Cancel</b> instead (see <a href="/windows_setup.html#network-security">Network Security</a>).</li>
+<li><b>Winamp</b> (<code>C:\new_kiosk\Winamp\winamp.exe</code>): click <b>Cancel</b>. Winamp plays the songs from the local disk and needs no incoming connections.</li>
+</ul>
+</li>
 <li>Read and accept the license agreement.</li>
 <li>On the registration screen, choose <b>Try</b> to start in Free/Trial mode, or enter the license you bought.</li>
 <li>Choose your music folder: the folder that holds the genre, artist and album folders.</li>

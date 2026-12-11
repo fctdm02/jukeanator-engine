@@ -540,6 +540,284 @@ input.pw-valid:focus {
   text-decoration: underline;
 }
 
+/* ── Help ───────────────────────────────────────────────────────────────── */
+
+.help-content h6 {
+  margin: 0.9rem 0 0.25rem;
+  font-size: 0.9rem;
+  font-weight: 700;
+  color: #4ab8d8;
+}
+
+.help-toc {
+  background: rgba(255,255,255,0.07);
+  border-radius: 10px;
+  padding: 0.6rem 1rem 0.4rem;
+  margin-bottom: 0.5rem;
+  scroll-margin-top: 1rem;
+}
+
+.help-toc h5 {
+  margin: 0.2rem 0 0.4rem;
+}
+
+.help-toc ol {
+  margin: 0 0 0.4rem;
+  padding-left: 1.3rem;
+}
+
+.help-toc li {
+  margin-bottom: 0.35rem;
+}
+
+.help-content .help-toc a {
+  color: #4ab8d8;
+  text-decoration: none;
+}
+
+.help-section {
+  padding-top: 0.2rem;
+  border-top: 1px solid rgba(255,255,255,0.08);
+  margin-top: 1rem;
+  scroll-margin-top: 0.5rem;
+}
+
+.help-content .help-back-to-top {
+  display: inline-block;
+  font-size: 0.8rem;
+  color: var(--muted);
+  margin-bottom: 0.25rem;
+}
+
+.help-version {
+  text-align: center;
+  color: var(--muted);
+  font-size: 0.8rem;
+  margin-top: 1.5rem;
+}
+
+/* Floating up-arrow: sticks above the bottom tabs while the patron reads further down. */
+.help-top-btn {
+  position: sticky;
+  bottom: 4.5rem;
+  display: block;
+  margin: 0 0 0 auto;
+  width: 2.75rem;
+  height: 2.75rem;
+  border-radius: 50%;
+  border: 1px solid rgba(255,255,255,0.35);
+  background: rgba(12,45,58,0.85);
+  color: var(--text);
+  font-size: 1.3rem;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.sub-content.sub-content--no-clip {
+  overflow: visible;
+}
+
+.help-top-btn[hidden] {
+  display: none;
+}
+
+/* ── Settings ───────────────────────────────────────────────────────────── */
+
+.settings-row {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  padding: 0.9rem 1rem 0.6rem;
+  cursor: pointer;
+}
+
+.settings-row-label {
+  flex: 1;
+  font-size: 1rem;
+  font-weight: 600;
+}
+
+.settings-desc {
+  color: var(--muted);
+  font-size: 0.85rem;
+  line-height: 1.4;
+  padding: 0.6rem 0 0.9rem;
+  border-top: 1px solid rgba(255,255,255,0.08);
+  margin: 0 1rem;
+}
+
+.toggle-switch {
+  position: relative;
+  flex-shrink: 0;
+  width: 3.1rem;
+  height: 1.75rem;
+}
+
+.toggle-switch input {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  margin: 0;
+  cursor: pointer;
+}
+
+.toggle-track {
+  position: absolute;
+  inset: 0;
+  border-radius: 1rem;
+  background: rgba(255,255,255,0.22);
+  transition: background 0.2s;
+  pointer-events: none;
+}
+
+.toggle-thumb {
+  position: absolute;
+  top: 0.2rem;
+  left: 0.2rem;
+  width: 1.35rem;
+  height: 1.35rem;
+  border-radius: 50%;
+  background: #f2f2f2;
+  transition: transform 0.2s;
+}
+
+.toggle-switch input:checked + .toggle-track {
+  background: #2a9fc4;
+}
+
+.toggle-switch input:checked + .toggle-track .toggle-thumb {
+  transform: translateX(1.35rem);
+}
+
+.toggle-switch input:focus-visible + .toggle-track {
+  outline: 2px solid #fff;
+  outline-offset: 2px;
+}
+
+/* ── Transaction History ────────────────────────────────────────────────── */
+
+.txn-player-id {
+  background: rgba(255,255,255,0.07);
+  border-radius: 10px;
+  padding: 0.75rem 1rem;
+  font-size: 1.05rem;
+  font-weight: 700;
+  margin-bottom: 0.75rem;
+}
+
+.txn-list {
+  display: flex;
+  flex-direction: column;
+  gap: 0.4rem;
+}
+
+.txn-row {
+  display: flex;
+  gap: 0.75rem;
+  background: rgba(255,255,255,0.07);
+  border-radius: 10px;
+  padding: 0.6rem 0.75rem;
+}
+
+.txn-row--tappable {
+  cursor: pointer;
+}
+
+.txn-row--tappable:hover {
+  background: rgba(255,255,255,0.11);
+}
+
+.txn-left {
+  flex: 0 0 6.6rem;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+}
+
+.txn-amount {
+  font-size: 1rem;
+  font-weight: 700;
+  margin-bottom: 0.2rem;
+}
+
+.txn-time,
+.txn-date {
+  color: var(--text);
+  opacity: 0.8;
+  font-size: 0.88rem;
+}
+
+.txn-right {
+  position: relative;
+  flex: 1;
+  min-width: 0;
+}
+
+.txn-head {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  padding-bottom: 0.35rem;
+  border-bottom: 1px solid rgba(255,255,255,0.15);
+  margin-bottom: 0.35rem;
+}
+
+.txn-head-text {
+  flex: 1;
+  min-width: 0;
+}
+
+.txn-title {
+  font-weight: 700;
+  font-size: 0.98rem;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.txn-status {
+  color: var(--muted);
+  font-size: 0.9rem;
+  font-weight: 600;
+}
+
+.txn-icon {
+  color: var(--muted);
+  font-size: 1.3rem;
+  flex-shrink: 0;
+}
+
+.txn-detail {
+  padding-right: 1.6rem;
+}
+
+.txn-line {
+  font-weight: 600;
+  font-size: 0.95rem;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.txn-muted {
+  color: var(--muted);
+  font-weight: 500;
+}
+
+.txn-more {
+  position: absolute;
+  right: 0;
+  bottom: 0.3rem;
+  width: 1.4rem;
+  height: 1.4rem;
+  border-radius: 50%;
+  background: #4ab8d8;
+  color: #fff;
+  font-size: 1rem;
+  line-height: 1.4rem;
+  text-align: center;
+}
+
 /* ── Home sections ──────────────────────────────────────────────────────── */
 
 .home-sections {

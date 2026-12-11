@@ -128,7 +128,8 @@
 <h3 class="guide-section" id="download-and-unzip">Download and Unzip new_kiosk.zip <a class="top-link" href="#top">&uarr; top</a></h3>
 <ol>
 <li>On the jukebox computer, download <a href="/temp/new_kiosk.zip">new_kiosk.zip</a>. It contains everything the new application needs: Java (JDK 25), Winamp, the JukeANator application, its settings file and a start script. Nothing else has to be installed.</li>
-<li>Open the <b>Downloads</b> folder, right-click <code>new_kiosk.zip</code> and choose <b>Extract All</b>.</li>
+<li>Unblock the zip before extracting it. Open the <b>Downloads</b> folder, right-click <code>new_kiosk.zip</code> and choose <b>Properties</b>. At the bottom of the <b>General</b> tab, tick <b>Unblock</b> and click <b>OK</b>. Windows marks every file downloaded from the internet, and extracting a marked zip marks every program inside it too. Windows then checks each marked program the first time it runs, which can delay the first start of Winamp, sometimes long enough for JukeANator to give up on it (see &quot;Winamp window did not appear&quot; under <a href="#troubleshooting">Troubleshooting</a>). If there is no <b>Unblock</b> box, the zip is not marked and nothing needs to be done.</li>
+<li>Right-click <code>new_kiosk.zip</code> again and choose <b>Extract All</b>.</li>
 <li>In the <b>Extract Compressed (Zipped) Folders</b> window, replace the suggested destination with <code>C:\</code> and click <b>Extract</b>. Do not enter <code>C:\new_kiosk</code> as the destination: the zip already contains the <code>new_kiosk</code> folder, so that would create <code>C:\new_kiosk\new_kiosk</code>.
 <div class="guide-shots">
 <figure class="guide-shot">
@@ -146,6 +147,8 @@
 <p>Alternatively, extract it from a Command Prompt:</p>
 <pre>cd /d %USERPROFILE%\Downloads
 tar -xf new_kiosk.zip -C C:\</pre>
+<p>If the zip was extracted without unblocking it first, unblock the extracted files instead. In a Command Prompt:</p>
+<pre>powershell -NoProfile -Command &quot;Get-ChildItem -LiteralPath C:\new_kiosk -Recurse -File | Unblock-File&quot;</pre>
 
 <h3 class="guide-section" id="whats-in-the-folder">What Is in C:\new_kiosk <a class="top-link" href="#top">&uarr; top</a></h3>
 <ul>
@@ -206,7 +209,13 @@ exit /b</pre>
 <ol>
 <li>Exit the legacy application. Both applications must never run at the same time, because they share the touchscreen, the bill acceptor and the sound output.</li>
 <li>Leave <code>C:\kiosk</code> exactly where it is. Do not rename, move or delete it: the new application looks for the legacy files there.</li>
-<li>Double-click <code>C:\new_kiosk\GO.CMD</code>. A console window opens, followed by the JukeANator screen.</li>
+<li>Double-click <code>C:\new_kiosk\GO.CMD</code>. A console window opens, followed by the JukeANator screen. If Windows shows <b>Windows protected your PC</b>, click <b>More info</b>, then <b>Run anyway</b>.</li>
+<li>On the first start from <code>C:\new_kiosk</code>, Windows Defender Firewall may show a <b>Windows Security Alert</b> for each of two programs. Windows asks once per program and per folder, so these appear even though the legacy application was allowed before. They do not stop JukeANator from starting, and they do not appear again once answered.
+<ul>
+<li><b>Java(TM) Platform SE binary</b> (<code>C:\new_kiosk\jdk-25.0.2\bin\java.exe</code>): tick <b>Private networks</b> only and click <b>Allow</b>. On a location's public Wi-Fi network, click <b>Cancel</b> instead (see <a href="/windows_setup.html#network-security">Network Security</a>).</li>
+<li><b>Winamp</b> (<code>C:\new_kiosk\Winamp\winamp.exe</code>): click <b>Cancel</b>. Winamp plays the songs from the local disk and needs no incoming connections.</li>
+</ul>
+</li>
 <li>On this first start, JukeANator finds <code>C:\kiosk\JukeANator.properties</code> and copies the license files, passwords and play statistics into <code>C:\new_kiosk\data</code>, and the settings into <code>C:\new_kiosk\config\application.yml</code>.</li>
 <li>Accept the license agreement when it is shown. Because the license key was brought over, the registration screen is not needed.</li>
 <li>JukeANator then scans the legacy music folder and builds its song library. A large library can take from several minutes to an hour; let it finish. If the legacy music folder cannot be found, JukeANator asks for the music folder instead: choose the folder that holds the genre, artist and album folders.</li>
@@ -261,6 +270,7 @@ and click <b>OK</b>. If the old path was in quotes, keep the quotes.</li>
 <li><b>The registration screen asks for a license, or the old password does not work.</b> The migration did not find the legacy files. Check that <code>C:\kiosk\JukeANator.properties</code> exists. Then exit JukeANator, delete <code>C:\new_kiosk\data\LegacyMigration.DONE</code> if it exists, and start <code>GO.CMD</code> again; the migration then runs again. Files it already copied are not copied a second time.</li>
 <li><b>The legacy application is not in <code>C:\kiosk</code>.</b> Add <code>--app.legacy-dir=</code> and the legacy folder to the end of the <code>java</code> line in <code>GO.CMD</code>, for example <code>--app.legacy-dir=D:\kiosk</code>, then follow the step above to run the migration again.</li>
 <li><b>No sound.</b> On the Settings screen, check that the media player is Winamp and the volumes are not at zero. The bundled Winamp is <code>C:\new_kiosk\Winamp\winamp.exe</code>.</li>
+<li><b>Winamp window did not appear.</b> The JukeANator screen never opens, and the log shows <code>Winamp window did not appear after launch at startup</code> each time <code>GO.CMD</code> restarts it. JukeANator waits up to a minute for Winamp at startup. Winamp's first start can take longer than that when the files were extracted from a zip that was not unblocked, because Windows checks each newly extracted program the first time it runs. Close the <code>GO.CMD</code> console window (while it is open, each restart closes any Winamp that is running). Unblock the files as described in <a href="#download-and-unzip">Download and Unzip</a>, then start <code>GO.CMD</code> again. Starting Winamp by hand beforehand is not needed.</li>
 <li><b>The subscription shows as expired.</b> Make sure the jukebox is connected to the internet and restart it, so the subscription can be confirmed with the license server. If it still shows as expired, <a href="/contact.html">contact us</a>.</li>
 <li><b>To go back to the legacy application,</b> change the registry entry back to the old path. <code>C:\kiosk</code> was not changed, so the legacy application starts exactly as before.</li>
 </ul>

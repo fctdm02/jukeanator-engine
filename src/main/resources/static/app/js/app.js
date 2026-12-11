@@ -215,6 +215,45 @@
     restore(LAST_LOGIN_EMAIL_KEY, saved.lastLoginEmail || localStorage.getItem(LAST_LOGIN_EMAIL_KEY));
   }
 
+  // ── Device settings (Settings screen) ───────────────────────────────────
+  // Kept on this device only (not the account), so each phone or browser has its own. In the
+  // native app also mirrored to Capacitor Preferences, like the sign-in above. Kept on sign-out.
+  const CONFIRM_PURCHASE_KEY = 'confirmPurchase';
+
+  /** Settings > Confirm Purchase: ask before credits are spent. Off unless the patron turns it on. */
+  function confirmPurchaseEnabled() {
+    return localStorage.getItem(CONFIRM_PURCHASE_KEY) === 'true';
+  }
+
+  function setConfirmPurchase(on) {
+    localStorage.setItem(CONFIRM_PURCHASE_KEY, on ? 'true' : 'false');
+    if (nativePreferencesAvailable()) {
+      window.Capacitor.nativePromise(PREFERENCES_PLUGIN, 'set',
+        { key: CONFIRM_PURCHASE_KEY, value: on ? 'true' : 'false' })
+        .catch(() => { /* localStorage still has it */ });
+    }
+  }
+
+  /** Restores the device settings from native Preferences at startup (native app only). */
+  async function restoreSettingsFromNative() {
+    if (!nativePreferencesAvailable()) return;
+    try {
+      const result = await window.Capacitor.nativePromise(PREFERENCES_PLUGIN, 'get',
+        { key: CONFIRM_PURCHASE_KEY });
+      if (result && result.value != null) localStorage.setItem(CONFIRM_PURCHASE_KEY, result.value);
+      else if (localStorage.getItem(CONFIRM_PURCHASE_KEY) != null) setConfirmPurchase(confirmPurchaseEnabled());
+    } catch { /* keep localStorage's value */ }
+  }
+
+  /**
+   * Every action that spends credits (playing songs, and any change to the song queue that is
+   * charged) asks this first. Resolves to true straight away when Confirm Purchase is off.
+   */
+  function confirmSpend({ title = 'Confirm Purchase', message = '', confirmLabel = 'Confirm' } = {}) {
+    if (!confirmPurchaseEnabled()) return Promise.resolve(true);
+    return showAppConfirm({ title, message, confirmLabel });
+  }
+
   /** True when `token` (a JWT) expires within the next minute, or cannot be read. */
   function jwtExpiringSoon(token) {
     try {
@@ -842,9 +881,9 @@
       case 'user-profile':      renderUserProfile(params);      break;
       case 'change-password':   renderChangePassword(params);   break;
       case 'delete-account':    renderDeleteAccount(params);    break;
-      case 'transaction-history': renderStub('Transaction History'); break;
-      case 'help':              renderStub('Help');              break;
-      case 'settings':          renderStub('Settings');          break;
+      case 'transaction-history': renderTransactionHistory(); break;
+      case 'help':              renderHelp();                    break;
+      case 'settings':          renderSettings();                break;
       case 'terms':             renderLegal('Terms and Conditions', TERMS_HTML); break;
       case 'privacy':           renderLegal('Privacy Policy', PRIVACY_HTML);     break;
       case 'recent-plays-all':       renderRecentPlaysAll();          break;
@@ -2106,11 +2145,400 @@
     wireBackBtn();
   }
 
-  // ── Sub-screen: Generic stub ────────────────────────────────────────────
-  function renderStub(title) {
-    contentPanel.innerHTML = subScreenShell(title,
-      `<div class="stub-placeholder">${title} — coming soon</div>`);
+  // ── Sub-screen: Settings ────────────────────────────────────────────────
+  function renderSettings() {
+    contentPanel.innerHTML = subScreenShell('Settings', `
+      <div class="menu-list settings-list">
+        <label class="settings-row" for="confirmPurchaseToggle">
+          <span class="settings-row-label">Confirm Purchase</span>
+          <span class="toggle-switch">
+            <input type="checkbox" role="switch" id="confirmPurchaseToggle" ${confirmPurchaseEnabled() ? 'checked' : ''}>
+            <span class="toggle-track"><span class="toggle-thumb"></span></span>
+          </span>
+        </label>
+        <div class="settings-desc">Present a confirmation screen before funds are used to play music or to change the song queue.</div>
+      </div>`);
+    document.getElementById('confirmPurchaseToggle').addEventListener('change', (e) => {
+      setConfirmPurchase(e.target.checked);
+    });
     wireBackBtn();
+  }
+
+  // ── Sub-screen: Help ────────────────────────────────────────────────────
+  // One inline document. The table of contents and "Back to top" links scroll within the screen
+  // (data-section / data-help-top) instead of using #hash links, which would add browser history
+  // entries of their own. Links to Terms and Privacy carry data-nav, as in renderLegal().
+
+  const HELP_SECTIONS = [
+    ['help-getting-started', 'Getting Started', `
+      <h6>Creating an account</h6>
+      <p>Open <b>My Account</b> (the icon at the top right) and choose to register. Enter your first name, last name,
+      email address and a password. We email you a link to verify your email address; open it, then sign in.</p>
+      <h6>Signing in</h6>
+      <p>Sign in with your email address and password. In the iPhone and Android app you stay signed in. In a web
+      browser, tick <b>Keep me signed in</b> to stay signed in on that browser.</p>
+      <h6>Browsing without an account</h6>
+      <p>You can browse and search a jukebox's music without signing in. You need an account to add funds, play
+      songs, and keep playlists and favorites.</p>`],
+
+    ['help-location', 'Choosing a Location', `
+      <p>Every JukeANator jukebox is a separate location. The location button at the top left of the home screen shows
+      the jukebox you are using; tap it to choose another one. The music, the song queue, the price of a play and your
+      credits are all specific to the selected location.</p>
+      <p>Some jukeboxes accept songs only from people on the premises. At those locations the app asks for your device's
+      location when you play a song, and the song can be played only when you are there. If you deny location access,
+      you will not be able to play songs at those jukeboxes.</p>`],
+
+    ['help-adding-funds', 'Adding Funds', `
+      <h6>How funds are used</h6>
+      <p>Purchased funds are added to your account as credits for the location selected at the time of purchase, and
+      can be used only to play music on that location's jukebox. The number of credits you receive and the number of
+      credits each play costs are set by each location, so they can vary between venues. Credits have no cash value,
+      cannot be transferred to another account or location, and are non-refundable, except as required by law or where
+      a charge was made in error.</p>
+      <h6>How to add funds</h6>
+      <p>First make sure the location you want to play music at is selected. Tap <b>Add Funds</b> at the bottom of the
+      screen. You will see the packages offered at that location; select the one you want, then tap <b>Select Payment
+      Method</b>. Choose how you want to pay and complete the payment. Your credits are added as soon as the payment is
+      approved, and your new balance appears at the top of the screen.</p>
+      <p><i>Note: credits bought at one location cannot be used at any other location.</i></p>
+      <h6>Payment methods</h6>
+      <p>You can pay with a credit or debit card, PayPal, Venmo, Google Pay or Apple Pay (where your device supports
+      them). Payments are processed by PayPal, including Braintree (a PayPal service); we never receive your full card
+      number. When paying by card you can choose <b>Save this card for my next purchase</b>; a saved card shows only its
+      type, last four digits and expiry date, and you can remove it at any time from the payment method screen.</p>
+      <h6>Receipts</h6>
+      <p>A receipt is emailed to you after each purchase. Every purchase is also listed in
+      <b>My Account &gt; Transaction History</b>.</p>`],
+
+    ['help-playing-music', 'Playing Music', `
+      <h6>Play Song</h6>
+      <p>Tap any song to open its menu, then tap <b>Play Song</b>. The song is added to the end of the location's song
+      queue and its cost in credits is taken from your balance at that location.</p>
+      <h6>Play Priority Song</h6>
+      <p>When other people's songs are waiting in the queue, <b>Play Priority Song</b> moves your song ahead of them for
+      a higher number of credits, shown next to the option. It is not offered when the queue is empty or holds only
+      your own songs.</p>
+      <h6>Playing several songs at once</h6>
+      <p>In one of your playlists, tap <b>Select Multiple</b>, choose the songs and tap <b>Play</b>. The total cost is
+      shown before you play them.</p>
+      <h6>Why a song cannot be played</h6>
+      <p>A song may be unavailable for a while, for example when it is already in the queue or was played recently, or
+      the jukebox owner may limit requests. The app tells you why when you tap it. If you do not have enough credits,
+      the cost is marked with &#9888; and you can add funds.</p>
+      <h6>Confirming purchases</h6>
+      <p>To be asked before any credits are spent, turn on <b>Confirm Purchase</b> in
+      <b>My Account &gt; Settings</b>.</p>`],
+
+    ['help-song-queue', 'The Song Queue', `
+      <p>The bar at the top of the home screen shows the song now playing. Tap <b>View Queue</b> to see the songs waiting
+      to play, in order. Your own songs are marked so you can find them.</p>`],
+
+    ['help-search', 'Searching for Music', `
+      <p>Type an artist, album or song name in <b>Search for music</b> at the top of the home screen. Tap the microphone
+      to search by voice instead; your device's speech recognition turns what you say into search words. Your recent
+      searches are listed so you can repeat them with one tap.</p>
+      <p>You can also browse the <b>Hot Here</b> lists of the most played artists, albums, songs and genres at the
+      selected location.</p>`],
+
+    ['help-playlists', 'Playlists and Favorites', `
+      <p>Tap <b>Add to My Favorites</b> in a song's menu to keep it in your <b>My Favorites</b> playlist, or
+      <b>Add to a Playlist</b> to add it to a playlist of your own (you can create one there). Your playlists are listed
+      on the home screen under <b>My Playlists</b>, where you can rename them, reorder or remove their songs, and play
+      several songs at once. Playlists are kept for each location.</p>
+      <p>The songs you have played are listed under <b>My Recent Plays</b>.</p>`],
+
+    ['help-transaction-history', 'Transaction History', `
+      <p><b>My Account &gt; Transaction History</b> lists, newest first, every purchase of funds (the amount, the
+      credits received and the payment method) and every use of credits (the location, the song and the credits used),
+      at every location you have used. A song's status shows whether it is still <b>Queued</b>, <b>Now Playing</b> or
+      <b>Played</b>. Tap a song at the selected location to open its menu.</p>`],
+
+    ['help-settings', 'Settings', `
+      <p><b>Confirm Purchase</b>: when on, the app shows a confirmation screen before funds are used to play music or
+      to change the song queue. It is off unless you turn it on, and it applies to this device only.</p>`],
+
+    ['help-account', 'Managing Your Account', `
+      <p>Under <b>My Account &gt; Manage Account</b> you can change your name in <b>User Profile</b>, change your
+      <b>Password</b>, or <b>Delete Account</b>. Deleting your account permanently removes it, along with any credits
+      remaining on it and your saved cards.</p>
+      <p><b>My Account</b> also shows your credits at the selected location and at any other location where you have
+      credits.</p>`],
+
+    ['help-support', 'Contact Support', `
+      <p>For help with a purchase, a charge you believe was made in error, or anything else, email
+      support (at) jukeanator.com. Please include your Player ID, shown in Transaction History.</p>
+      <p>See also the <a href="#" data-nav="terms">Terms and Conditions</a> and the
+      <a href="#" data-nav="privacy">Privacy Policy</a>.</p>`],
+  ];
+
+  function renderHelp() {
+    const toc = HELP_SECTIONS.map(([id, title]) =>
+      `<li><a href="#" data-section="${id}">${title}</a></li>`).join('');
+    const sections = HELP_SECTIONS.map(([id, title, body]) => `
+      <section class="help-section" id="${id}">
+        <h5>${title}</h5>
+        ${body}
+        <a href="#" class="help-back-to-top" data-help-top>Back to top</a>
+      </section>`).join('');
+
+    contentPanel.innerHTML = subScreenShell(`Help`, `
+      <div class="legal-content help-content">
+        <nav class="help-toc" id="helpToc">
+          <h5>Contents</h5>
+          <ol>${toc}</ol>
+        </nav>
+        ${sections}
+        <div class="help-version" id="helpVersion">JukeANator${escHtml(helpVersionText(null))}</div>
+        <button class="help-top-btn" id="helpTopBtn" aria-label="Back to top" hidden>&#8593;</button>
+      </div>`);
+    wireBackBtn();
+
+    const scrollToTop = () => document.getElementById('helpToc')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    contentPanel.querySelectorAll('.help-toc a[data-section]').forEach((link) => {
+      link.addEventListener('click', (e) => {
+        e.preventDefault();
+        document.getElementById(link.dataset.section)?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      });
+    });
+    contentPanel.querySelectorAll('[data-help-top]').forEach((link) => {
+      link.addEventListener('click', (e) => { e.preventDefault(); scrollToTop(); });
+    });
+    contentPanel.querySelectorAll('.help-content a[data-nav]').forEach((link) => {
+      link.addEventListener('click', (e) => { e.preventDefault(); navigateSub(link.dataset.nav); });
+    });
+
+    // The floating up-arrow appears once the table of contents has scrolled out of view. It is
+    // position: sticky, so .sub-content (overflow-y: auto, but never scrolled itself: #contentPanel
+    // is) must not be its scroll container.
+    contentPanel.querySelector('.sub-content')?.classList.add('sub-content--no-clip');
+    const topBtn = document.getElementById('helpTopBtn');
+    topBtn.addEventListener('click', scrollToTop);
+    const updateTopBtn = () => {
+      const tocEl = document.getElementById('helpToc');
+      if (!tocEl || !topBtn.isConnected) return;
+      topBtn.hidden = tocEl.getBoundingClientRect().bottom > contentPanel.getBoundingClientRect().top;
+    };
+    setContentPanelScrollHandler(updateTopBtn);
+    contentPanel.querySelector('.sub-content')?.addEventListener('scroll', updateTopBtn);
+
+    nativeAppInfo().then((appInfo) => {
+      const el = document.getElementById('helpVersion');
+      if (appInfo && el) el.textContent = 'JukeANator' + helpVersionText(appInfo);
+    });
+  }
+
+  // ── Sub-screen: Transaction History ─────────────────────────────────────
+  const TXN_PAGE_SIZE = 50;
+
+  function formatTxnTime(date) {
+    let h = date.getHours();
+    const ampm = h < 12 ? 'am' : 'pm';
+    h = h % 12 || 12;
+    return `${String(h).padStart(2, '0')}:${String(date.getMinutes()).padStart(2, '0')} ${ampm}`;
+  }
+
+  function formatTxnDate(date) {
+    return `${String(date.getMonth() + 1).padStart(2, '0')}/${String(date.getDate()).padStart(2, '0')}/`
+      + String(date.getFullYear() % 100).padStart(2, '0');
+  }
+
+  function formatUsd(amount) {
+    const n = Number(amount);
+    return Number.isFinite(n) ? `$${n.toFixed(2)}` : '';
+  }
+
+  async function renderTransactionHistory() {
+    contentPanel.innerHTML = subScreenShell('Transaction History', `
+      <div class="txn-player-id" id="txnPlayerId"></div>
+      <div class="txn-list" id="txnList"><div class="stub-placeholder">Loading…</div></div>`);
+    wireBackBtn();
+
+    const listEl = document.getElementById('txnList');
+    let page = 0;
+    let loading = false;
+    let done = false;
+    let loadedAny = false;
+    // Played/Queued/Now Playing status for the selected location's songs (see songStatusFor).
+    let queueCounts = new Map(); // "albumId_songId" -> this patron's entries still in the queue
+    let nowPlayingKey = null;
+    let nowPlayingClaimed = false;
+    const seenQueued = new Map(); // "albumId_songId" -> spends already shown as Queued
+
+    const songKey = (albumId, songId) => `${albumId}_${songId}`;
+
+    // Rows arrive newest first, so the N newest spends on a song this patron still has N times in
+    // the queue are the ones waiting; the newest remaining spend on the song now playing (if
+    // recent) is the one playing; everything else has played. Only the selected location's queue
+    // is known here, so songs at other locations always show Played.
+    function songStatusFor(entry) {
+      if (entry.locationId !== state.locationId || entry.albumId == null) return 'Played';
+      const key = songKey(entry.albumId, entry.songId);
+      const used = seenQueued.get(key) || 0;
+      if (used < (queueCounts.get(key) || 0)) {
+        seenQueued.set(key, used + 1);
+        return 'Queued';
+      }
+      if (!nowPlayingClaimed && key === nowPlayingKey
+          && Date.now() - new Date(entry.timestamp).getTime() < 3 * 60 * 60 * 1000) {
+        nowPlayingClaimed = true;
+        return 'Now Playing';
+      }
+      return 'Played';
+    }
+
+    function locationNameFor(entry) {
+      if (entry.locationName) return entry.locationName;
+      if (entry.locationId != null && entry.locationId === state.locationId && state.currentLocation?.name) {
+        return state.currentLocation.name;
+      }
+      const known = (state.locations || []).find(l => (l.id ?? l.persistentIdentity) === entry.locationId);
+      return known?.name || (entry.locationId != null ? `Location ${entry.locationId}` : 'JukeANator');
+    }
+
+    function rowHtml(entry, index) {
+      const when = new Date(entry.timestamp);
+      const timeHtml = `<div class="txn-time">${formatTxnTime(when)}</div><div class="txn-date">${formatTxnDate(when)}</div>`;
+      const location = escHtml(locationNameFor(entry));
+
+      if (entry.type === 'FUNDS_ADDED') {
+        const bonus = entry.bonusCredits > 0 ? ` (incl. ${entry.bonusCredits} bonus)` : '';
+        return `
+          <div class="txn-row">
+            <div class="txn-left">
+              <div class="txn-amount">${escHtml(formatUsd(entry.amountUsd))} added</div>
+              ${timeHtml}
+            </div>
+            <div class="txn-right">
+              <div class="txn-head">
+                <div class="txn-head-text">
+                  <div class="txn-title">Funds Added</div>
+                  <div class="txn-status">Status: Completed</div>
+                </div>
+                <span class="txn-icon">&#128091;</span>
+              </div>
+              <div class="txn-detail">
+                <div class="txn-line">${location}</div>
+                <div class="txn-line">${escHtml(formatCredits(entry.credits, 'Credits'))}${escHtml(bonus)}</div>
+                ${entry.paymentSource ? `<div class="txn-line txn-muted">${escHtml(entry.paymentSource)}</div>` : ''}
+              </div>
+            </div>
+          </div>`;
+      }
+
+      const credits = formatCredits(Math.abs(entry.credits), 'Credits');
+      let status;
+      let line1;
+      let line2;
+      if (entry.type === 'SONG_PLAY') {
+        status = songStatusFor(entry);
+        line1 = entry.songName || 'Song no longer available';
+        line2 = entry.artistName || '';
+      } else if (entry.type === 'QUEUE_CHANGE') {
+        status = 'Completed';
+        line1 = 'Queue Change';
+        line2 = '';
+      } else {
+        status = 'Completed';
+        line1 = 'Credit Adjustment';
+        line2 = '';
+      }
+      const tappable = entry.type === 'SONG_PLAY' && entry.songName
+        && entry.locationId === state.locationId && entry.albumId != null;
+      return `
+        <div class="txn-row${tappable ? ' txn-row--tappable' : ''}" data-index="${index}">
+          <div class="txn-left">
+            <div class="txn-amount">${escHtml(credits)}</div>
+            ${timeHtml}
+          </div>
+          <div class="txn-right">
+            <div class="txn-head">
+              <div class="txn-head-text">
+                <div class="txn-title">${location}</div>
+                <div class="txn-status">Status: ${escHtml(status)}</div>
+              </div>
+              <span class="txn-icon">${entry.type === 'SONG_PLAY' ? '&#9835;' : '&#8645;'}</span>
+            </div>
+            <div class="txn-detail">
+              <div class="txn-line">${escHtml(line1)}</div>
+              ${line2 ? `<div class="txn-line">${escHtml(line2)}</div>` : ''}
+            </div>
+            ${tappable ? '<span class="txn-more" aria-hidden="true">&#8943;</span>' : ''}
+          </div>
+        </div>`;
+    }
+
+    const entries = [];
+
+    async function loadPage() {
+      if (loading || done) return;
+      loading = true;
+      let rows;
+      try {
+        rows = await api(`/api/users/transaction-history?page=${page}&size=${TXN_PAGE_SIZE}`) || [];
+      } catch {
+        loading = false;
+        if (!listEl.isConnected) return;
+        if (!loadedAny) listEl.innerHTML = '<div class="stub-placeholder">Could not load your transaction history.</div>';
+        return;
+      }
+      if (!listEl.isConnected) return;
+      if (!loadedAny) listEl.innerHTML = '';
+      loadedAny = true;
+      page++;
+      if (rows.length < TXN_PAGE_SIZE) done = true;
+
+      const html = rows.map((entry) => {
+        entries.push(entry);
+        return rowHtml(entry, entries.length - 1);
+      }).join('');
+      listEl.insertAdjacentHTML('beforeend', html);
+      if (!entries.length) {
+        listEl.innerHTML = '<div class="stub-placeholder">No transactions yet</div>';
+      }
+      loading = false;
+      // A short first page may not fill the screen, leaving nothing to scroll.
+      maybeLoadMore();
+    }
+
+    function maybeLoadMore() {
+      if (done || loading || !listEl.isConnected) return;
+      if (contentPanel.scrollTop + contentPanel.clientHeight >= contentPanel.scrollHeight - 300) loadPage();
+    }
+
+    listEl.addEventListener('click', (e) => {
+      const row = e.target.closest('.txn-row--tappable');
+      if (!row) return;
+      const entry = entries[Number(row.dataset.index)];
+      if (!entry) return;
+      showSongPopup({
+        albumId: entry.albumId, songId: entry.songId, songName: entry.songName,
+        artistName: entry.artistName, albumName: entry.albumName, artistId: entry.artistId,
+      });
+    });
+    setContentPanelScrollHandler(maybeLoadMore);
+
+    // Player ID and the selected location's queue, then the first page.
+    const [profile, queuedSongs, nowPlaying] = await Promise.all([
+      api('/api/users/me').catch(() => null),
+      state.locationId != null ? api('/api/song-queue/queuedSongs').catch(() => []) : Promise.resolve([]),
+      state.locationId != null ? api('/api/song-player/nowPlayingSong').catch(() => null) : Promise.resolve(null),
+    ]);
+    if (!listEl.isConnected) return;
+    const idEl = document.getElementById('txnPlayerId');
+    if (idEl && profile?.id != null) idEl.textContent = `Player ID: ${profile.id}`;
+    else idEl?.remove();
+
+    const myEmail = (state.emailAddress || '').toLowerCase();
+    queueCounts = new Map();
+    (Array.isArray(queuedSongs) ? queuedSongs : []).forEach((q) => {
+      if ((q.username || '').toLowerCase() !== myEmail || !q.song) return;
+      const key = songKey(q.song.albumId, q.song.songId);
+      queueCounts.set(key, (queueCounts.get(key) || 0) + 1);
+    });
+    nowPlayingKey = nowPlaying && nowPlaying.albumId != null ? songKey(nowPlaying.albumId, nowPlaying.songId) : null;
+
+    await loadPage();
   }
 
   // ── Auth screens ────────────────────────────────────────────────────────
@@ -3696,15 +4124,33 @@
       }
     }
 
+    // Settings > Confirm Purchase. The sheet's idle timer is paused while the patron decides, and
+    // nothing is played if the sheet was closed meanwhile (e.g. by the Back button).
+    async function confirmPlay(isPriorityPlay, cost) {
+      clearTimeout(_songPopupTimer);
+      const what = song.artistName
+        ? `'${song.songName || song.title || ''}' by ${song.artistName}` : `'${song.songName || song.title || ''}'`;
+      const ok = await confirmSpend({
+        title: isPriorityPlay ? 'Play Priority Song' : 'Play Song',
+        message: `Play ${what}${isPriorityPlay ? ' as a Priority Song' : ''} for ${formatCredits(cost, 'Credits')}?`,
+        confirmLabel: 'Play',
+      });
+      if (!document.body.contains(overlay)) return false;
+      resetSongPopupTimer();
+      return ok;
+    }
+
     document.getElementById('spaPlayPriority')?.addEventListener('click', async () => {
       if (!canPriority) { resetSongPopupTimer(); return; }
       resetSongPopupTimer();
+      if (!(await confirmPlay(true, costPriority))) return;
       await submitPlay(priorityLevel, true);
     });
 
     document.getElementById('spaPlay')?.addEventListener('click', async () => {
       if (!canPlay) { resetSongPopupTimer(); return; }
       resetSongPopupTimer();
+      if (!(await confirmPlay(false, costPlay))) return;
       await submitPlay(1, false);
     });
 
@@ -4272,6 +4718,13 @@
           confirmLabel: 'Add Funds',
         });
         if (addFunds) renderMain('addfunds');
+        return;
+      }
+      if (!(await confirmSpend({
+        title: 'Play Songs',
+        message: `Play ${songCountText(n)} for ${formatCredits(total, 'Credits')}?`,
+        confirmLabel: 'Play',
+      }))) {
         return;
       }
 
@@ -5253,6 +5706,7 @@
     // Persistent sign-in: restore what the OS may have evicted from the WebView, and renew an
     // expired JWT before anything (including the websocket) uses it.
     await restoreAuthFromNative();
+    await restoreSettingsFromNative();
     if (state.token && jwtExpiringSoon(state.token)) {
       const renewed = state.refreshToken ? await refreshSession() : false;
       // Refused, or never kept: the saved sign-in is dead (e.g. restored from an old backup, or

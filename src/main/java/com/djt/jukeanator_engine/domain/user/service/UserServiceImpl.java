@@ -54,6 +54,7 @@ import com.djt.jukeanator_engine.domain.user.dto.LoginRequest;
 import com.djt.jukeanator_engine.domain.user.dto.PlaylistSummaryDto;
 import com.djt.jukeanator_engine.domain.user.dto.PricingConfigDto;
 import com.djt.jukeanator_engine.domain.user.dto.RegisterRequest;
+import com.djt.jukeanator_engine.domain.user.dto.TransactionHistoryEntryDto;
 import com.djt.jukeanator_engine.domain.user.dto.UpdateProfileRequest;
 import com.djt.jukeanator_engine.domain.user.dto.UserHomePageDto;
 import com.djt.jukeanator_engine.domain.user.dto.UserProfileDto;
@@ -470,6 +471,68 @@ public class UserServiceImpl implements UserService, AggregateRootService<UserRo
     }
     return new UserProfileDto(user.getPersistentIdentity(), user.getFirstName(), user.getLastName(),
         user.getEmailAddress(), balances);
+  }
+
+  @Override
+  public synchronized List<TransactionHistoryEntryDto> getTransactionHistory(String emailAddress,
+      int page, int size) {
+
+    UserEntity user = requireUser(emailAddress);
+    int pageSize = Math.max(1, Math.min(size, 200));
+    long skip = (long) Math.max(0, page) * pageSize;
+
+    // Purchases and spends from every location account, newest first. Rows are cheap to compare
+    // here; song and location names are looked up for the returned page only.
+    record Row(Instant timestamp, UserAddFundsTransactionEntity funds,
+        UserSongCreditUsageEntity usage) {}
+    List<Row> rows = new ArrayList<>();
+    for (UserLocationAccountEntity account : user.getLocationAccounts()) {
+      for (UserAddFundsTransactionEntity t : account.getAddFundsTransactions()) {
+        rows.add(new Row(t.getTimestamp(), t, null));
+      }
+      for (UserSongCreditUsageEntity u : account.getSongCreditUsages()) {
+        rows.add(new Row(u.getTimestamp(), null, u));
+      }
+    }
+    rows.sort(java.util.Comparator.comparing(Row::timestamp,
+        java.util.Comparator.nullsLast(java.util.Comparator.reverseOrder())));
+
+    java.util.Map<Integer, String> locationNames = new java.util.HashMap<>();
+    List<TransactionHistoryEntryDto> result = new ArrayList<>();
+    for (Row row : rows.stream().skip(skip).limit(pageSize).toList()) {
+      if (row.funds() != null) {
+        UserAddFundsTransactionEntity t = row.funds();
+        result.add(new TransactionHistoryEntryDto(TransactionHistoryEntryDto.Type.FUNDS_ADDED,
+            t.getTimestamp(), t.getLocationId(),
+            locationNames.computeIfAbsent(t.getLocationId(), this::locationNameOf),
+            t.getCreditsAwarded() + t.getBonusCredits(), t.getBonusCredits(), t.getAmountUsd(),
+            t.getPaymentSource(), null, null, null, null, null, null, t.getResultingBalance()));
+        continue;
+      }
+      UserSongCreditUsageEntity u = row.usage();
+      TransactionHistoryEntryDto.Type type = switch (u.getType()) {
+        case QUEUE_ADD -> TransactionHistoryEntryDto.Type.SONG_PLAY;
+        case QUEUE_ACTION -> TransactionHistoryEntryDto.Type.QUEUE_CHANGE;
+        case ADMIN_ADJUSTMENT -> TransactionHistoryEntryDto.Type.ADJUSTMENT;
+      };
+      SongDto song = null;
+      if (u.getLocationId() != null && u.getSongAlbumId() != null && u.getSongId() != null) {
+        try {
+          song = songLibraryService.getSongById(u.getLocationId(), u.getSongAlbumId(),
+              u.getSongId());
+        } catch (Exception e) {
+          // The song may have been removed from the library; show the row without its names.
+        }
+      }
+      result.add(new TransactionHistoryEntryDto(type, u.getTimestamp(), u.getLocationId(),
+          u.getLocationId() != null
+              ? locationNames.computeIfAbsent(u.getLocationId(), this::locationNameOf) : null,
+          u.getAmount(), 0, null, null, u.getSongAlbumId(), u.getSongId(),
+          song != null ? song.songName() : null, song != null ? song.artistName() : null,
+          song != null ? song.albumName() : null, song != null ? song.artistId() : null,
+          u.getResultingBalance()));
+    }
+    return result;
   }
 
   @Override
