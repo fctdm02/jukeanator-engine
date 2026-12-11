@@ -1,0 +1,261 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>Card Reader Setup Guide | JukeANator Digital Jukebox Software</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="description" content="How to add a Nayax VPOS Touch credit card reader to a JukeANator jukebox: what to buy, the Nayax account, wiring, reader settings and jukebox settings.">
+  <meta name="robots" content="index,follow">
+  <link rel="canonical" href="https://www.jukeanator.com/card_reader_setup.html">
+  <meta name="author" content="Digital Jukebox Technologies, LLC">
+  <link href="/assets/css/bootstrap.css" rel="stylesheet">
+  <style>
+    body { padding-top: 60px; }
+    .guide { max-width: 940px; }
+    .guide h3.guide-section { margin-top: 34px; padding-bottom: 6px; border-bottom: 2px solid #800000; }
+    .guide h4 { margin-top: 22px; color: #333; }
+    .guide p, .guide li { line-height: 21px; }
+    .guide li { margin-bottom: 4px; }
+    .guide pre { font-size: 12px; line-height: 17px; white-space: pre-wrap; word-break: normal; word-wrap: break-word; background-color: #f5f5f5; }
+    .guide code { color: #800000; background-color: #f7f2f2; border-color: #e8d8d8; white-space: normal; }
+    .guide pre code { color: inherit; background: none; border: 0; }
+    .guide-toc { margin: 16px 0 10px; padding: 12px 18px; border: 1px solid #ddd; border-radius: 6px; background-color: #f7f7f7; }
+    .guide-toc h5 { margin: 0 0 6px; }
+    .guide-toc ol { margin-bottom: 0; }
+    .guide-note { margin: 14px 0; padding: 10px 14px; border-left: 4px solid #800000; background-color: #f7f2f2; }
+    .guide-figure { margin: 12px 0; }
+    .guide-figure img { display: block; max-width: 100%; height: auto; border: 1px solid #ccc; border-radius: 4px; }
+    .top-link { float: right; font-size: 12px; font-weight: normal; }
+    .guide-back { margin-top: 30px; }
+  </style>
+  <link href="/assets/css/bootstrap-responsive.css" rel="stylesheet">
+  <link href="/assets/css/jukeanator-1.0.0.css" rel="stylesheet">
+  <link rel="shortcut icon" href="/favicon.ico">
+  <link rel="apple-touch-icon" href="/apple-touch-icon.png">
+</head>
+<body>
+
+  <div class="navbar navbar-inverse navbar-fixed-top">
+    <div class="navbar-inner">
+      <div class="container">
+        <button type="button" class="btn btn-navbar" data-toggle="collapse" data-target=".nav-collapse">
+          <span class="icon-bar"></span>
+          <span class="icon-bar"></span>
+          <span class="icon-bar"></span>
+        </button>
+        <a class="brand" href="/"><img class="responsive-image" src="/assets/img/jukeanator_logo_nav.png" srcset="/assets/img/jukeanator_logo_nav.png 1x, /assets/img/jukeanator_logo_nav@2x.png 2x" width="100" height="24" alt="JukeANator Logo"></a>
+        <div class="nav-collapse collapse">
+          <ul class="nav">
+            <li><a href="/">Home</a></li>
+            <li><a href="/screenshots.html">Screenshots</a></li>
+            <li><a href="/photos.html">Photos</a></li>
+            <li><a href="/features.html">Features</a></li>
+            <li><a href="/faq.html">FAQ</a></li>
+            <li class="dropdown active">
+              <a href="#" class="dropdown-toggle" data-toggle="dropdown">Order<b class="caret"></b></a>
+              <ul class="dropdown-menu">
+                <li><a href="/conversionkits.html">Conversion Kits</a></li>
+                <li><a href="/order.html">Software</a></li>
+                <li><a href="/download.html">Download</a></li>
+              </ul>
+            </li>
+            <li class="dropdown">
+              <a href="#" class="dropdown-toggle" data-toggle="dropdown">Legal<b class="caret"></b></a>
+              <ul class="dropdown-menu">
+                <li><a href="/licensing.html">Licensing</a></li>
+                <li><a href="/license_agreement.html">License Agreement</a></li>
+                <li><a href="/privacy_policy.html">Privacy Policy</a></li>
+                <li><a href="/return_policy.html">Shipping &amp; Return Policy</a></li>
+                <li><a href="/terms_and_conditions.html">Terms &amp; Conditions</a></li>
+              </ul>
+            </li>
+            <li><a href="/contact.html">Contact</a></li>
+          </ul>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="container" id="top">
+
+    <div class="row-fluid">
+      <div class="span12 guide">
+        <p><a href="/download.html#card-reader">&laquo; Back to Download</a></p>
+        <h2>Card Reader Setup Guide</h2>
+<p>JukeANator can accept credit and debit cards, as well as cash, through a Nayax VPOS Touch card reader. This guide is for jukebox owners who want to build a jukebox with a card reader, or add one to a jukebox they already have. It covers what to buy, opening a Nayax account, wiring the reader, setting up the reader and turning on card payments in JukeANator.</p>
+<p>A card reader is optional. A jukebox that takes only bills and coins needs none of this.</p>
+<div class="guide-note"><b>Help is available.</b> Setting up a card reader takes some hands-on work and an account with Nayax. If you plan to add one, <a href="/contact.html">contact us</a> first and we will guide you through each step.</div>
+        <div class="guide-toc">
+          <h5>Contents</h5>
+          <ol>
+<li><a href="#how-it-works">How a Card Purchase Works</a></li>
+<li><a href="#requirements">What You Need</a></li>
+<li><a href="#nayax-account">Open a Nayax Account and Activate the Reader</a></li>
+<li><a href="#wiring">Wire the Reader to the Jukebox</a></li>
+<li><a href="#reader-settings">Set Up the Reader in Your Nayax Account</a></li>
+<li><a href="#jukebox-settings">Turn On Card Payments in JukeANator</a></li>
+<li><a href="#final-test">Final Test</a></li>
+<li><a href="#price-changes">When You Change Prices</a></li>
+          </ol>
+        </div>
+
+<h3 class="guide-section" id="how-it-works">How a Card Purchase Works <a class="top-link" href="#top">&uarr; top</a></h3>
+<ol>
+<li>The patron taps <b>$5, $10, $15 or $20</b> on the reader's screen, then taps or swipes a card.</li>
+<li>Nayax approves the charge over the reader's own cellular connection. The jukebox's internet connection is not used, and no card details ever reach the jukebox.</li>
+<li>The reader sends one pulse for each dollar charged. A relay passes each pulse to the jukebox's keyboard encoder, the same device the bill acceptor uses, and JukeANator adds one dollar's worth of credits for each.</li>
+<li>JukeANator shows a &quot;Thank you&quot; message and records the purchase as a card payment in the financial ledger on the Admin screen.</li>
+</ol>
+<p>Nayax deposits the card payments, less its fees, into your own bank account. With the default prices, card purchases give these credits:</p>
+<ul>
+<li>$5: 9 credits</li>
+<li>$10: 20 credits</li>
+<li>$15: 29 credits</li>
+<li>$20: 40 credits</li>
+</ul>
+<p>Card purchases give fewer credits than cash, to cover the card processing fees. You can change this; see <a href="#jukebox-settings">Turn On Card Payments in JukeANator</a>.</p>
+
+<h3 class="guide-section" id="requirements">What You Need <a class="top-link" href="#top">&uarr; top</a></h3>
+<ul>
+<li><b>The current JukeANator application</b> with a <b>Commercial Subscription</b> license. A jukebox still running the legacy application must first be moved to the current one; see the <a href="/legacy_migration.html">Legacy App Migration Guide</a>.</li>
+<li><b>A Hagstrom KE-18 keyboard encoder</b> (or similar) with a spare input. Most jukeboxes with a bill acceptor already have one.</li>
+<li><b>A Nayax VPOS Touch card reader with the Nayax pulse cable, C13003.</b> These are bought from Nayax or a Nayax distributor.</li>
+<li><b>A Nayax account</b>, which includes Nayax's merchant application (see the next section).</li>
+<li><b>Wiring parts</b> (about $100 in total from Amazon):
+<ol>
+<li><b>12 V 3 A power adapter with screw-terminal plug ends</b>, for example the <a href="https://www.amazon.com/Quentacy-Converter-Transformer-5-5x2-1mm-Connector/dp/B07LDY57SQ">Quentacy 12V 3A 2-pack</a>. It should say 12V, 3A, 5.5&times;2.1 mm, center-positive.</li>
+<li><b>Phoenix Contact 2966906 relay (PLC-RSC-12DC/21)</b>, for example from <a href="https://www.amazon.com/Phoenix-Contact-Industrial-PLC-RSC-12DC-651-2961150/dp/B082J56XFK">Amazon</a>, Digi-Key, Mouser or AutomationDirect. It must be the 12 V DC model. Do not substitute a hobby &quot;Arduino relay board&quot;.</li>
+<li><b>Short DIN rail</b> to mount the relay, for example the <a href="https://www.amazon.com/VAMRONE-Din-Rail-4inch/dp/B0DCFN351K">VAMRONE 4-inch DIN rail</a>.</li>
+<li><b>WAGO 221 lever nut kit</b>, for example the <a href="https://www.amazon.com/Compact-Splicing-Connector-Assortment-221-2401/dp/B0BRBPSM9Q">WAGO 221 35-piece kit</a>.</li>
+<li><b>22 AWG solid hookup wire</b> in several colors, for example the <a href="https://www.amazon.com/TUOFENG-Solid-Colors-Tinned-Copper/dp/B07TX6BX47">TUOFENG 22 AWG kit</a>.</li>
+<li><b>Wire stripper</b>, for example the <a href="https://www.amazon.com/IRWIN-VISE-GRIP-2078300-Self-Adjusting-Stripper/dp/B000OQ21CA">IRWIN VISE-GRIP 2078300</a>.</li>
+<li><b>Digital multimeter with a continuity beeper</b>, for example the <a href="https://www.amazon.com/AstroAI-Multimeter-Ohmmeter-Voltmeter-Non-Contact/dp/B0842HTN8C">AstroAI DM130B</a>.</li>
+<li>A small flat screwdriver, zip ties, painter's tape and a marker.</li>
+</ol>
+</li>
+</ul>
+
+<h3 class="guide-section" id="nayax-account">Open a Nayax Account and Activate the Reader <a class="top-link" href="#top">&uarr; top</a></h3>
+<p>Nayax processes the card payments, so you need your own account with Nayax before the reader can take payments. Contact Nayax or a Nayax distributor to:</p>
+<ol>
+<li><b>Complete Nayax's merchant application.</b> This is the account and compliance paperwork Nayax requires before it processes card payments for your business, including the bank account the payments are deposited into.</li>
+<li><b>Ask about the fees</b>, both monthly and per transaction, so you can set card prices that cover them.</li>
+<li><b>Have the reader activated.</b> Nayax or your distributor links the reader to your account and to a machine for your location. You manage it afterwards in <b>Nayax Core</b>, Nayax's website for your account.</li>
+</ol>
+<p>When you call, have the reader's <b>serial number</b> (on the label on the back of the reader or on its box) and your location's name and address ready.</p>
+
+<h3 class="guide-section" id="wiring">Wire the Reader to the Jukebox <a class="top-link" href="#top">&uarr; top</a></h3>
+<p>The reader cannot be wired directly to the keyboard encoder. Its pulse wire sits at about 9 volts, and the encoder's inputs run at 5 volts, so a direct wire could damage the encoder or the computer's USB port. A relay keeps the two apart: each pulse makes the relay click, and the click &quot;presses&quot; an input on the encoder, just like the bill acceptor does. Nothing in this project touches wall (120 V) power directly.</p>
+<div class="guide-figure">
+<a href="/images/guides/nayax_card_reader_wiring.png"><img src="/images/guides/nayax_card_reader_wiring.png" alt="Wiring diagram: the Nayax reader and 12 V adapter connect to the relay coil through lever nuts, and the relay's switch side connects to a spare KE-18 input and GND"></a>
+</div>
+
+<h4>Which Nayax wires you will use</h4>
+<p>Only 5 wires of the C13003 cable are used. Every other wire is capped on its own and never touches anything.</p>
+<ul>
+<li><b>Red</b> (2 wires, labeled AC/DC IN +): to the adapter's <b>+</b></li>
+<li><b>Black</b> (2 wires, labeled AC/DC IN &minus;): to the adapter's <b>&minus;</b></li>
+<li><b>Green</b> (labeled Pulse 1): to the relay's <b>A2 (&minus;)</b></li>
+<li><b>Light blue</b> (labeled VCC): cap it off. <b>Never connect it.</b></li>
+<li>Every other wire: cap it off.</li>
+</ul>
+<p>Check these colors against the tag on your cable first. If anything differs, stop and ask Nayax support (support@nayax.com) for the C13003 wire colors.</p>
+
+<h4>Step by step</h4>
+<p>Keep the adapter <b>unplugged</b> unless a step says otherwise, and build it on a table first.</p>
+<ol>
+<li><b>Check the adapter's + and &minus;.</b> Attach a screw-terminal end, plug the adapter in, and set the meter to DC volts. With the red probe on <b>+</b> and the black probe on <b>&minus;</b>, the meter should read about 12. If it reads &minus;12, the markings are swapped; relabel them with tape. Unplug the adapter.</li>
+<li><b>Cap the unused Nayax wires.</b> Flag the 5 wires you will use (2 red, 2 black, 1 green) with tape. Strip every other wire and push each one, alone, into its own small lever nut.</li>
+<li><b>Connect power.</b> Strip the 2 red, 2 black and 1 green wires, and cut a 6-inch red jumper wire. Put both Nayax reds, one end of the red jumper and a short wire from the adapter's <b>+</b> screw into one 5-port lever nut. Put both Nayax blacks and a short wire from the adapter's <b>&minus;</b> screw into one 3-port lever nut. Tug each wire gently to check that it is held.</li>
+<li><b>Connect the relay coil.</b> Snap the relay onto the DIN rail. Connect the red jumper to the relay's <b>A1 (+)</b> screw and the Nayax <b>green</b> wire to its <b>A2 (&minus;)</b> screw.</li>
+<li><b>Connect the relay to the keyboard encoder</b>, the same way the bill acceptor is wired: relay <b>11 (COM)</b> to a KE-18 <b>GND</b> terminal, and relay <b>14 (NO)</b> to an <b>unused KE-18 input</b>. Write down the input's number. Leave relay <b>12</b> empty.</li>
+<li><b>Meter check</b> (adapter still unplugged). On the continuity setting, relay 11 to 14 should be silent, and 11 to 12 should beep.</li>
+<li><b>Program the KE-18.</b> In Hagstrom's KE-USB utility, set the new input to a single lowercase <code>b</code>, with no auto-repeat and no macro, and save it to the KE-18.</li>
+<li><b>Test the KE-18.</b> Open Notepad on the jukebox computer and briefly touch a wire across relay screws 11 and 14. Exactly one <code>b</code> should appear each time.</li>
+<li><b>Power up.</b> Plug in the adapter. The reader should start within about 2 minutes, and the relay's light should stay off. If it stays on, unplug the adapter and recheck steps 3 and 4.</li>
+<li><b>Install it in the jukebox.</b> Mount the relay away from the amplifier and wall-power wiring, and off the cabinet floor. Plug the adapter into the jukebox's own power strip; do not power the reader from the computer or USB. Zip-tie the cable so a tug on it cannot pull any wires loose.</li>
+</ol>
+
+<h3 class="guide-section" id="reader-settings">Set Up the Reader in Your Nayax Account <a class="top-link" href="#top">&uarr; top</a></h3>
+<p>The reader has no settings menu of its own. Its settings are entered in Nayax Core, and Nayax sends them to the reader over its cellular connection. You can enter them yourself, or call Nayax support and read them the list below.</p>
+<h4>The settings</h4>
+<ul>
+<li><b>Mode:</b> Pulse, using Pulse 1 on the green wire of cable C13003, with <b>Multiple Price &rarr; Price List</b></li>
+<li><b>Decimal Place / Currency:</b> <code>2</code> / <code>USD</code></li>
+<li><b>Credit per Pulse 1:</b> <code>100</code> (one pulse per dollar)</li>
+<li><b>Pulse Increment:</b> <code>5,10,15,20</code> (the four price buttons)</li>
+<li><b>Pulse 1-6 Active Time in ms:</b> <code>100;100;100;100;100;100</code></li>
+<li><b>Pulse 1-6 Inactive Time in ms:</b> <code>150;150;150;150;150;150</code></li>
+<li><b>Pulse Invert:</b> no invert (the default)</li>
+<li><b>Pulse Inhibit:</b> <code>0</code> (not used)</li>
+<li><b>Pulse line welcome message:</b> <code>TAP AMOUNT FOR SONG CREDITS</code></li>
+<li><b>Pulse Title 1-6:</b> <code>9 CREDITS;20 CREDITS;29 CREDITS;40 CREDITS</code>. This is the text shown under each price button. It is correct for the default prices; if you change the prices, see <a href="#price-changes">When You Change Prices</a>.</li>
+</ul>
+<h4>Entering them yourself</h4>
+<ol>
+<li>Sign in to Nayax Core and go to <b>Operations &rarr; Machines &rarr; <i>your machine</i> &rarr; General &rarr; Pulse/ccTalk</b>.</li>
+<li>Run the <b>Pulse Wizard</b> to put the reader in pulse mode, and choose <b>Multiple Price &rarr; Price List</b>.</li>
+<li>Enter the settings above and save.</li>
+<li>Run <b>Actions &rarr; Update Queue</b>, then <b>Actions &rarr; Restart Device</b>. The reader downloads the settings and restarts.</li>
+<li>If the reader's screen does not change, run <b>Reset Default Parameters &rarr; Reload Configuration &rarr; Restart Device</b>.</li>
+</ol>
+<p>Menu names may differ slightly in the current version of Nayax Core. When it is done, the reader's screen shows the $5, $10, $15 and $20 buttons with the credit amounts under them.</p>
+
+<h3 class="guide-section" id="jukebox-settings">Turn On Card Payments in JukeANator <a class="top-link" href="#top">&uarr; top</a></h3>
+<p>Card payments are turned on in JukeANator's settings file, <code>C:\new_kiosk\config\application.yml</code> (or the <code>config</code> folder of wherever JukeANator is installed). Exit JukeANator from the Admin screen, open the file in Notepad, and under <code>user-interface:</code> set:</p>
+<pre>increment-credits-credit-card-reader-key: b
+enable-credit-card-processing: true</pre>
+<p>Save the file and start JukeANator again. The credits panel on the jukebox screen then shows a <code>CARD:</code> price line.</p>
+<p>Card prices follow the jukebox's cash prices (<code>credits-per-dollar</code> and the $5 and $10 bonus credits). The setting <code>credit-card-cost-multiplier</code> (default <code>2</code>) sets how much less a card purchase gives than cash, to cover Nayax's fees: card purchases give the cash credits divided by this value, rounded up. For example, <code>1.5</code> gives more credits per card purchase than the default. Every setting is described in the <a href="/download.html#ug-ui">User Guide</a>.</p>
+<p>Keep <code>enable-credit-card-processing</code> set to <code>false</code> until the reader is wired and set up, so patrons do not see card prices before the reader works.</p>
+
+<h3 class="guide-section" id="final-test">Final Test <a class="top-link" href="#top">&uarr; top</a></h3>
+<ol>
+<li>Before turning on card payments in JukeANator, open Notepad and buy $5 with a real card. You should hear 5 relay clicks and see <code>bbbbb</code>. Repeat with $10 and $20 and check for exactly 10 and 20 <code>b</code>s.</li>
+<li>Turn on card payments as described above and start JukeANator. Buy $5: the credits should rise by 9 (with the default prices) and the &quot;Thank you&quot; message should appear.</li>
+<li>On the Admin screen, check that the financial ledger shows the card purchase.</li>
+<li>If you like, refund the test charges in Nayax Core.</li>
+</ol>
+
+<h3 class="guide-section" id="price-changes">When You Change Prices <a class="top-link" href="#top">&uarr; top</a></h3>
+<p>The credits a card purchase gives always follow JukeANator's settings, but the text under the reader's price buttons is stored in Nayax Core and does not update by itself. After changing <code>credits-per-dollar</code>, a bonus setting or <code>credit-card-cost-multiplier</code>:</p>
+<ol>
+<li>Restart JukeANator.</li>
+<li>Open its log file, <code>C:\new_kiosk\logs\jukeanator-service.log</code>, in Notepad and search for <code>Pulse Title</code>. The line ends with the new button text, for example <code>9 CREDITS;20 CREDITS;29 CREDITS;40 CREDITS</code>.</li>
+<li>Enter that text as <b>Pulse Title 1-6</b> in Nayax Core, then run <b>Update Queue</b> and <b>Restart Device</b>.</li>
+</ol>
+<p>The four price amounts ($5, $10, $15 and $20) are fixed. <a href="/contact.html">Contact us</a> if you need different amounts.</p>
+
+<p>Questions? <a href="/contact.html">Contact us</a>.</p>
+        <p class="guide-back"><a href="/download.html#card-reader">&laquo; Back to Download</a> &nbsp;|&nbsp; <a href="#top">&uarr; Back to top</a></p>
+      </div>
+    </div>
+
+    <div class="row-fluid">
+      <div class="span12">
+        <hr>
+        <footer>
+          <p>
+            <small style="color: gray;">
+            &#169;2004-2026 Digital Jukebox Technologies, LLC<span id="build-time"></span><script src="/assets/js/build-info.js"></script>
+            </small>
+          </p>
+        </footer>
+      </div>
+    </div>
+  </div> <!-- /container -->
+
+  <script src="/assets/js/jquery.js"></script>
+  <script src="/assets/js/bootstrap-transition.js"></script>
+  <script src="/assets/js/bootstrap-dropdown.js"></script>
+  <script src="/assets/js/bootstrap-collapse.js"></script>
+  <script>
+    jQuery(function ($) {
+      $("li.dropdown a").click(function (e) {
+        $(this).next('ul.dropdown-menu').css("display", "block");
+        e.stopPropagation();
+      });
+    });
+  </script>
+</body>
+</html>

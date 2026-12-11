@@ -189,6 +189,36 @@
           </div>
         </div>
 
+        <h3 id="card-reader">Credit Card reader guide (pulse based only)</h3>
+        <div class="row-fluid">
+          <div class="span12">
+            <div class="os-card" style="min-height: 0;">
+              <h4>Credit card reader (optional)</h4>
+              <p>Adding a Nayax VPOS Touch card reader to a jukebox, so patrons can pay by card as well as cash: what to
+                buy, opening a Nayax account, wiring the reader to the keyboard encoder, the reader's settings in Nayax
+                Core, and turning on card payments in JukeANator. Requires a Commercial Subscription license.</p>
+              <p><a class="btn" href="/card_reader_setup.html">Card Reader Setup Guide &raquo;</a></p>
+            </div>
+          </div>
+        </div>
+
+        <h3 id="discogs">Discogs album lookups (optional)</h3>
+        <div class="row-fluid">
+          <div class="span12">
+            <div class="os-card" style="min-height: 0;">
+              <h4>Free Discogs API key</h4>
+              <p>JukeANator looks up album information and cover art from MusicBrainz with no setup. To also look up
+                albums in the Discogs music database, create a free Discogs account, register an application at
+                <a href="https://www.discogs.com/settings/developers" target="_blank" rel="noopener">discogs.com/settings/developers</a>
+                to get a consumer key and secret, and set them as the <code>DISCOGS_CONSUMER_KEY</code> and
+                <code>DISCOGS_CONSUMER_SECRET</code> environment variables on the jukebox computer. Restart JukeANator
+                afterwards. The setup guides show how, step by step:</p>
+              <p><a class="btn" href="/windows_setup.html#install-jukeanator-step-2-set-the-environment-variables-once">Windows: Set the Environment Variables &raquo;</a></p>
+              <p><a class="btn" href="/linux_setup.html#install-jukeanator-step-2-set-the-environment-variables-once">Linux: Set the Environment Variables &raquo;</a></p>
+            </div>
+          </div>
+        </div>
+
         <h3>Quick start</h3>
         <p>
           On Windows, download the <a href="/temp/new_kiosk.zip">Windows package</a> and follow the
@@ -312,7 +342,8 @@
             <tr><td><code>discogs.consumer-key</code><br><code>discogs.consumer-secret</code></td><td><code>dummy</code></td>
               <td>Your own key and secret for the Discogs music database, used to look up album information.
                 <code>dummy</code> means not set. Normally set through the <code>DISCOGS_CONSUMER_KEY</code> and
-                <code>DISCOGS_CONSUMER_SECRET</code> environment variables.</td></tr>
+                <code>DISCOGS_CONSUMER_SECRET</code> environment variables; see
+                <a href="#discogs">Discogs album lookups</a>.</td></tr>
             <tr><td><code>accepted-song-file-extensions</code></td><td><code>.mp3</code>, <code>.flac</code>, <code>.wav</code></td>
               <td>Files with these extensions are added to the library when it is scanned, one per line. Other formats
                 such as <code>.m4a</code>, <code>.ogg</code> or <code>.wma</code> can be added if your media player
