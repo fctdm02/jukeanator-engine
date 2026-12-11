@@ -40,6 +40,12 @@ public class UserActivityConfig {
   }
 
   @Bean
+  public ActivityExclusionStore activityExclusionStore(AppProperties appProperties) {
+
+    return new ActivityExclusionStore(appProperties.getDataDir());
+  }
+
+  @Bean
   public UserActivityService userActivityService(UserActivityRepository userActivityRepository,
       ApplicationEventPublisher eventPublisher, ObjectProvider<LocationService> locationService) {
     return new UserActivityServiceImpl(userActivityRepository, eventPublisher,

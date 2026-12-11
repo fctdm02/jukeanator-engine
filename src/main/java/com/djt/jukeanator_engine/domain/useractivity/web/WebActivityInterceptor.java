@@ -115,6 +115,15 @@ public class WebActivityInterceptor implements HandlerInterceptor {
     } else if (pattern.equals(LOCATION_PREFIX + "/albums/{id}")) {
       type = UserActivityType.ALBUM_VIEWED;
       putIfPresent(details, "albumId", uriVariable(request, "id"));
+    } else if (pattern.equals(LOCATION_PREFIX + "/albums/browse")
+        && request.getParameter("genreId") != null && !request.getParameter("genreId").isBlank()) {
+      // The Genre detail screen pages through /albums/browse?genreId=; only its first page (or a
+      // change of sort, which reloads page 0) is a genre view.
+      if (isLaterPage(request, "page")) {
+        return;
+      }
+      type = UserActivityType.GENRE_VIEWED;
+      putIfPresent(details, "genreId", request.getParameter("genreId"));
     } else {
       return;
     }

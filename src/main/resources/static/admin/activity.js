@@ -18,9 +18,10 @@
     TAB_NAVIGATION: 'Tab',
     PAGE_NAVIGATION: 'Page',
     SEARCH_QUERY: 'Search',
-    SEARCH_RESULT_CLICK: 'Search result click',
+    SEARCH_RESULT_CLICK: 'Search Result',
     ARTIST_VIEWED: 'Artist viewed',
     ALBUM_VIEWED: 'Album viewed',
+    GENRE_VIEWED: 'Genre viewed',
     QUEUE_SONG_ADDED: 'Song queued',
     QUEUE_PRIORITY_SONG_ADDED: 'Priority song queued',
     QUEUE_SONG_REMOVED: 'Song removed from queue',
@@ -56,10 +57,13 @@
     sessionToken = null;
   }
 
-  async function api(path) {
+  async function api(path, method, payload) {
     const headers = { 'Content-Type': 'application/json' };
     if (sessionToken) headers.Authorization = 'Bearer ' + sessionToken;
-    const res = await fetch(path, { headers });
+    const options = { headers };
+    if (method) options.method = method;
+    if (payload !== undefined) options.body = JSON.stringify(payload);
+    const res = await fetch(path, options);
     if (res.status === 401) {
       clearAuth();
       showLogin('Your session has expired. Please sign in again.');
@@ -121,16 +125,61 @@
     return browser || os || ua.slice(0, 40);
   }
 
+  // Onsite jukebox tab names (as recorded) and the screens they open.
+  const TAB_SCREENS = {
+    HOME: 'Home Screen',
+    SEARCH: 'Search Screen',
+    'HOT HERE': 'Hot Here Screen',
+    HOT_HERE: 'Hot Here Screen',
+    GENRES: 'Genres Screen',
+    QUEUE: 'Queue Screen',
+  };
+
+  /** "HOT_HERE" / "HOT HERE" as "Hot Here". */
+  function titleCase(text) {
+    return String(text).toLowerCase().split(/[\s_]+/).filter(Boolean)
+      .map((w) => w.charAt(0).toUpperCase() + w.slice(1)).join(' ');
+  }
+
+  /**
+   * The Details column: just the search text, or the name of the artist, album or genre viewed
+   * (the Activity column already says which); the id only when the name is unknown.
+   */
   function describeDetails(type, details) {
     if (!details) return '';
+    switch (type) {
+      case 'SEARCH_QUERY':
+        if (details.query != null) return String(details.query);
+        break;
+      case 'ARTIST_VIEWED':
+        if (details.artistName != null) return String(details.artistName);
+        if (details.artistId != null) return 'artist #' + details.artistId;
+        break;
+      case 'ALBUM_VIEWED':
+        if (details.albumName != null) return String(details.albumName);
+        if (details.albumId != null) return 'album #' + details.albumId;
+        break;
+      case 'GENRE_VIEWED':
+        if (details.genreName != null) return String(details.genreName);
+        if (details.genreId != null) return 'genre #' + details.genreId;
+        break;
+      case 'TAB_NAVIGATION':
+        if (details.tabName != null) {
+          return TAB_SCREENS[details.tabName] || titleCase(details.tabName) + ' Screen';
+        }
+        break;
+      default:
+        break;
+    }
     const parts = [];
-    if (details.query != null) parts.push('"' + details.query + '"');
+    if (details.query != null) parts.push(details.query);
     if (details.artistName != null) parts.push('artist ' + details.artistName);
-    if (details.artistId != null) parts.push('artist #' + details.artistId);
-    if (details.albumId != null) parts.push('album #' + details.albumId);
+    if (details.artistId != null && details.artistName == null) parts.push('artist #' + details.artistId);
+    if (details.albumName != null) parts.push('album ' + details.albumName);
+    if (details.albumId != null && details.albumName == null) parts.push('album #' + details.albumId);
     if (details.songId != null) parts.push('song #' + details.songId);
     for (const [k, v] of Object.entries(details)) {
-      if (['query', 'artistName', 'artistId', 'albumId', 'songId'].includes(k)) continue;
+      if (['query', 'artistName', 'artistId', 'albumName', 'albumId', 'songId'].includes(k)) continue;
       parts.push(k + ': ' + (typeof v === 'object' ? JSON.stringify(v) : v));
     }
     return parts.join(', ');
@@ -153,7 +202,45 @@
     $('who').replaceChildren(email + ' ',
       el('button', { type: 'button', onclick: () => { clearAuth(); showLogin(); } }, 'Sign out'));
     loadLocations();
+    loadExclusions();
     search();
+  }
+
+  /** "a, b\nc" as ['a', 'b', 'c']. */
+  function splitList(text) {
+    return text.split(/[\s,;]+/).map((s) => s.trim()).filter(Boolean);
+  }
+
+  function showExclusions(exclusions) {
+    $('exUsers').value = (exclusions.usernames || []).join(', ');
+    $('exIps').value = (exclusions.clientAddresses || []).join(', ');
+  }
+
+  async function loadExclusions() {
+    try {
+      showExclusions(await api(API + '/exclusions'));
+    } catch (e) {
+      $('exclusionStatus').textContent = 'Could not load the exclusion list: ' + e.message;
+    }
+  }
+
+  async function saveExclusions() {
+    $('exclusionStatus').textContent = 'Saving...';
+    try {
+      showExclusions(await api(API + '/exclusions', 'PUT', {
+        usernames: splitList($('exUsers').value),
+        clientAddresses: splitList($('exIps').value),
+      }));
+      $('exclusionStatus').textContent = 'Saved.';
+      search();
+    } catch (e) {
+      $('exclusionStatus').textContent = e.message;
+    }
+  }
+
+  /** Hide internal activity applies unless the search is already narrowed to a user or IP. */
+  function hidingInternal() {
+    return $('fHideInternal').checked && !$('fUser').value.trim() && !$('fIp').value.trim();
   }
 
   async function loadLocations() {
@@ -185,6 +272,7 @@
     if (to) params.set('to', to);
     params.set('limit', $('fLimit').value);
     params.set('resolveHosts', $('fHosts').checked ? 'true' : 'false');
+    params.set('hideInternal', hidingInternal() ? 'true' : 'false');
     return params.toString();
   }
 
@@ -216,7 +304,8 @@
     const anonymous = rows.filter((r) => r.source !== 'SWING_UI' && !r.signedIn).length;
     $('summary').textContent = rows.length + ' record(s) shown, newest first  |  '
       + users.size + ' signed-in user(s)  |  ' + addresses.size + ' IP address(es)  |  '
-      + anonymous + ' anonymous web/app record(s)';
+      + anonymous + ' anonymous web/app record(s)'
+      + (hidingInternal() ? '  |  internal activity hidden' : '');
 
     if (!rows.length) {
       $('results').replaceChildren(el('p', { class: 'hint' }, 'No activity found.'));
@@ -264,6 +353,7 @@
     ['fUser', 'fIp', 'fLocation', 'fFrom', 'fTo'].forEach((id) => { $(id).value = ''; });
     $('fLimit').value = '200';
     $('fHosts').checked = true;
+    $('fHideInternal').checked = true;
     search();
   }
 
@@ -292,6 +382,8 @@
 
   $('filterForm').addEventListener('submit', (event) => { event.preventDefault(); search(); });
   $('resetBtn').addEventListener('click', resetFilters);
+  $('fHideInternal').addEventListener('change', search);
+  $('saveExclusionsBtn').addEventListener('click', saveExclusions);
 
   if (sessionToken) showAdmin(); else showLogin();
 })();

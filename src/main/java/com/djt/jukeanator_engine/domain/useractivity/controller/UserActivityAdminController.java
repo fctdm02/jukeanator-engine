@@ -15,12 +15,17 @@ import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PutMapping;
+import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.server.ResponseStatusException;
 import com.djt.jukeanator_engine.domain.location.dto.LocationSummaryDto;
 import com.djt.jukeanator_engine.domain.location.service.LocationService;
+import com.djt.jukeanator_engine.domain.songlibrary.service.SongLibraryService;
+import com.djt.jukeanator_engine.domain.useractivity.config.ActivityExclusionStore;
+import com.djt.jukeanator_engine.domain.useractivity.config.ActivityExclusionStore.ActivityExclusions;
 import com.djt.jukeanator_engine.domain.useractivity.model.UserActivityQuery;
 import com.djt.jukeanator_engine.domain.useractivity.model.UserActivityRecord;
 import com.djt.jukeanator_engine.domain.useractivity.model.UserActivitySource;
@@ -60,14 +65,54 @@ public class UserActivityAdminController {
   public record LocationOptionDto(Integer locationId, String name) {
   }
 
+  static final int MAX_EXCLUSIONS = 50;
+  static final int MAX_EXCLUSION_LENGTH = 254;
+
   private final UserActivityService userActivityService;
   private final ObjectProvider<LocationService> locationService;
+  private final ActivityExclusionStore exclusionStore;
+  private final ObjectProvider<SongLibraryService> songLibraryService;
   private final HostnameResolver hostnameResolver = new HostnameResolver(HOSTNAME_BUDGET);
 
   public UserActivityAdminController(UserActivityService userActivityService,
-      ObjectProvider<LocationService> locationService) {
+      ObjectProvider<LocationService> locationService, ActivityExclusionStore exclusionStore,
+      ObjectProvider<SongLibraryService> songLibraryService) {
     this.userActivityService = userActivityService;
     this.locationService = locationService;
+    this.exclusionStore = exclusionStore;
+    this.songLibraryService = songLibraryService;
+  }
+
+  /** The users and IP addresses hidden by "Hide internal activity". */
+  @GetMapping("/exclusions")
+  public ActivityExclusions exclusions() {
+    return exclusionStore.load();
+  }
+
+  /** Replaces the users and IP addresses hidden by "Hide internal activity". */
+  @PutMapping("/exclusions")
+  public ActivityExclusions saveExclusions(@RequestBody ActivityExclusions exclusions) {
+    ActivityExclusions cleaned = new ActivityExclusions(
+        clean("usernames", exclusions.usernames(), true),
+        clean("clientAddresses", exclusions.clientAddresses(), false));
+    exclusionStore.save(cleaned);
+    return cleaned;
+  }
+
+  private static List<String> clean(String name, List<String> values, boolean lowerCase) {
+    List<String> cleaned = values.stream().filter(Objects::nonNull).map(String::strip)
+        .filter(v -> !v.isEmpty())
+        .map(v -> lowerCase ? v.toLowerCase(Locale.ROOT) : v)
+        .distinct().toList();
+    if (cleaned.size() > MAX_EXCLUSIONS) {
+      throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
+          "At most " + MAX_EXCLUSIONS + " " + name + " can be excluded");
+    }
+    if (cleaned.stream().anyMatch(v -> v.length() > MAX_EXCLUSION_LENGTH)) {
+      throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
+          "Each of " + name + " must be at most " + MAX_EXCLUSION_LENGTH + " characters");
+    }
+    return cleaned;
   }
 
   /**
@@ -81,6 +126,8 @@ public class UserActivityAdminController {
    * @param to ISO-8601 instant, exclusive
    * @param limit at most this many records (capped at {@value #MAX_LIMIT})
    * @param resolveHosts look up hostnames of the client addresses shown
+   * @param hideInternal leave out activity of the users and IP addresses in the stored
+   *        exclusion list (see {@link #exclusions()})
    */
   @GetMapping
   public List<ActivityDto> findActivity(@RequestParam(required = false) String source,
@@ -88,10 +135,14 @@ public class UserActivityAdminController {
       @RequestParam(required = false) Integer locationId,
       @RequestParam(required = false) String from, @RequestParam(required = false) String to,
       @RequestParam(defaultValue = "" + DEFAULT_LIMIT) int limit,
-      @RequestParam(defaultValue = "true") boolean resolveHosts) {
+      @RequestParam(defaultValue = "true") boolean resolveHosts,
+      @RequestParam(defaultValue = "false") boolean hideInternal) {
 
+    ActivityExclusions exclusions = hideInternal ? exclusionStore.load()
+        : new ActivityExclusions(List.of(), List.of());
     UserActivityQuery query = new UserActivityQuery(locationId, parseSources(source), user, ip,
-        parseInstant("from", from), parseInstant("to", to), Math.clamp(limit, 1, MAX_LIMIT));
+        parseInstant("from", from), parseInstant("to", to), Math.clamp(limit, 1, MAX_LIMIT),
+        Set.copyOf(exclusions.usernames()), Set.copyOf(exclusions.clientAddresses()));
     List<UserActivityRecord> records = userActivityService.findActivity(query);
 
     Map<Integer, String> locationNames = locationNames();
@@ -100,10 +151,12 @@ public class UserActivityAdminController {
             .filter(Objects::nonNull).distinct().toList())
         : Map.of();
 
+    ActivityNameResolver names = new ActivityNameResolver(songLibraryService.getIfAvailable());
+
     return records.stream().map(r -> new ActivityDto(r.occurredAt(), r.source(), r.username(),
         isSignedIn(r), r.locationId(), r.locationId() == null ? null
             : locationNames.get(r.locationId()),
-        r.activityType().name(), r.details(), r.clientAddress(),
+        r.activityType().name(), names.withNames(r.locationId(), r.details()), r.clientAddress(),
         r.clientAddress() == null ? null : hosts.get(r.clientAddress()), r.userAgent()))
         .toList();
   }

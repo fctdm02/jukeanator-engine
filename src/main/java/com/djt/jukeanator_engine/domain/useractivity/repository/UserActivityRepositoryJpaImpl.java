@@ -86,6 +86,14 @@ public final class UserActivityRepositoryJpaImpl implements UserActivityReposito
       jpql.append(" and a.clientAddress like :clientAddress escape '!'");
       parameters.put("clientAddress", "%" + likeEscape(query.clientAddressContains()) + "%");
     }
+    if (!query.excludedUsernames().isEmpty()) {
+      jpql.append(" and (a.username is null or lower(a.username) not in :excludedUsernames)");
+      parameters.put("excludedUsernames", List.copyOf(query.excludedUsernames()));
+    }
+    if (!query.excludedClientAddresses().isEmpty()) {
+      jpql.append(" and (a.clientAddress is null or a.clientAddress not in :excludedAddresses)");
+      parameters.put("excludedAddresses", List.copyOf(query.excludedClientAddresses()));
+    }
     if (query.from() != null) {
       jpql.append(" and a.occurredAt >= :from");
       parameters.put("from", query.from());

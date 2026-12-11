@@ -65,6 +65,22 @@ final class FindActivityFixture {
     // By time: from inclusive, to exclusive.
     assertEquals(List.of("a-3", "a-2"), ids(repository.findActivity(query(null, Set.of(), null,
         null, anonymousWeb.occurredAt(), appQueue.occurredAt(), 10))));
+    // Excluding a username (whole name, ignoring case) hides only that user's records.
+    assertEquals(List.of("a-2", "a-1"), ids(repository.findActivity(new UserActivityQuery(null,
+        Set.of(), null, null, null, null, 10, Set.of("pat@example.com"), Set.of()))));
+    // Part of a username excludes nothing.
+    assertEquals(List.of("a-4", "a-3", "a-2", "a-1"), ids(repository.findActivity(
+        new UserActivityQuery(null, Set.of(), null, null, null, null, 10, Set.of("pat"),
+            Set.of()))));
+    // Excluding an IP address hides every record from it, signed in or not; records without an
+    // address (onsite jukebox) stay.
+    assertEquals(List.of("a-4", "a-3", "a-1"), ids(repository.findActivity(new UserActivityQuery(
+        null, Set.of(), null, null, null, null, 10, Set.of(), Set.of("203.0.113.7")))));
+    // A record is hidden if either its user or its address is excluded; the limit counts only
+    // the records left.
+    assertEquals(List.of("a-1"), ids(repository.findActivity(new UserActivityQuery(null,
+        Set.of(), null, null, null, null, 1, Set.of("PAT@EXAMPLE.COM"),
+        Set.of("203.0.113.7")))));
   }
 
   private static UserActivityQuery query(Integer locationId, Set<UserActivitySource> sources,

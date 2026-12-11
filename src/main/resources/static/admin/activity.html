@@ -62,6 +62,13 @@
           <button type="submit">Search</button>
           <button type="button" id="resetBtn">Reset</button>
         </div>
+        <div class="exclusions">
+          <label class="inline"><input type="checkbox" id="fHideInternal" checked> Hide internal activity</label>
+          <label>Excluded users <input type="text" id="exUsers" placeholder="Emails, comma-separated"></label>
+          <label>Excluded IP addresses <input type="text" id="exIps" placeholder="IP addresses, comma-separated"></label>
+          <button type="button" id="saveExclusionsBtn">Save list</button>
+          <span class="hint" id="exclusionStatus"></span>
+        </div>
       </form>
       <p class="error" id="adminError"></p>
       <p class="hint" id="summary"></p>
@@ -69,6 +76,9 @@
         no IP address. Web and mobile app activity is recorded for visitors who are not signed in
         as well, shown as anonymous. Click a user or an IP address to filter on it. Activity is
         kept for the configured retention period (30 days by default).</p>
+      <p class="hint">Hide internal activity leaves out every record of the excluded users and
+        every record from the excluded IP addresses (signed in or anonymous). Filtering on a user
+        or an IP address shows its records even when it is excluded.</p>
       <div id="results"></div>
     </section>
   </main>

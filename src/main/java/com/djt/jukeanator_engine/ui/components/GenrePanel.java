@@ -437,6 +437,17 @@ public class GenrePanel extends JPanel implements TabNavigator {
 
   private void showGenreAlbums(GenreDto genre) {
 
+    Map<String, Object> genreDetails = new java.util.HashMap<>();
+    genreDetails.put("tab", "GENRES");
+    if (genre.genreId() != null) {
+      genreDetails.put("genreId", genre.genreId());
+    }
+    if (genre.genreName() != null) {
+      genreDetails.put("genreName", genre.genreName());
+    }
+    userActivityService.recordSwingActivity(songLibraryService.getOwnLocationId(),
+        UserActivityType.GENRE_VIEWED, genreDetails);
+
     SearchResultDto results;
     try {
       results = songLibraryService.getGenreMusicByPopularity(songLibraryService.getOwnLocationId(),
