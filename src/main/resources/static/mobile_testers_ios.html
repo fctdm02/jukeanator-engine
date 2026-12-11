@@ -89,11 +89,52 @@
 
     <h4>Step 3: First launch</h4>
     <ul>
-      <li>The app asks for permission to use your <b>location</b> and your <b>microphone</b>. The microphone is used for
-        voice search. Please allow both.</li>
+      <li>The app does not ask for any permissions when it starts. The first time you tap the <b>microphone</b> button in
+        the search bar, your iPhone asks whether JukeANator may use the <b>microphone</b> and <b>speech recognition</b>;
+        allow both to try voice search. See <a href="#privacy">Privacy</a> below for what they are used for.</li>
       <li>You can browse the music without an account. Creating an account and everything else to try is described in the
         <a href="/mobile_testing_guide.html">testing guide</a>.</li>
     </ul>
+
+    <h4 id="privacy">Privacy: Microphone and Location</h4>
+    <p>
+      The permission messages your iPhone shows, and the privacy details in TestFlight and the App Store, can make an app
+      sound as if it collects more than it does. JukeANator does not track you and does not listen to or record your
+      conversations. This is what it uses each permission for:
+    </p>
+    <p><b>Microphone and speech recognition: voice search only</b></p>
+    <ul>
+      <li>The microphone is used only when you tap the microphone button in the search bar to say an artist, album or
+        song name.</li>
+      <li>It listens only after that tap, and stops as soon as you stop speaking (after 15 seconds at most). It never
+        listens in the background or while the app is closed.</li>
+      <li>Your iPhone's own speech recognition (Apple's) turns your words into text. The audio is not sent to JukeANator
+        and JukeANator does not record or keep it; only the resulting words reach the search box, exactly as if you had
+        typed them.</li>
+    </ul>
+    <p><b>Location: only to confirm you are at the venue</b></p>
+    <ul>
+      <li>A venue can require patrons to be on site to queue songs, so that someone far away cannot take over its jukebox.
+        Only at such a venue, and only at the moment you queue a song or move or remove one, the app reads your location
+        once and sends it with that request.</li>
+      <li>The JukeANator server only checks that you are near the venue; it does not store your location. The app asks
+        only for location "While Using the App", never reads it in the background, and keeps no location history.</li>
+      <li>The test venue does not use this check during testing, so the app will not ask for your location at all.</li>
+    </ul>
+    <p><b>Your choice</b></p>
+    <ul>
+      <li>You can say no to any of these permissions. Without the microphone, type your searches instead. Without location,
+        you can do everything except queue songs at a venue that requires you to be there.</li>
+      <li>You can change them at any time in your iPhone's <b>Settings</b>, <b>Apps</b>, <b>JukeANator</b> (on older
+        iPhones, <b>Settings</b>, <b>JukeANator</b>).</li>
+    </ul>
+    <p><b>What JukeANator does keep</b></p>
+    <p>
+      Your account details (name and email address), your credits and purchases, the songs you queue, your favorites and
+      playlists, and your recent searches, so the app can show them to you. Card details are handled by the payment
+      processor (Braintree, a PayPal service), not stored by JukeANator. The full details are in the
+      <a href="/privacy_policy.html">Privacy Policy</a>.
+    </p>
 
     <h4>New test versions</h4>
     <ul>

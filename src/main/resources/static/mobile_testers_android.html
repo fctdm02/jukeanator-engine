@@ -73,11 +73,56 @@
 
     <h4>Step 3: First launch</h4>
     <ul>
-      <li>The app asks for permission to use your <b>location</b> and your <b>microphone</b>. The microphone is used for
-        voice search. Please allow both.</li>
+      <li>The app does not ask for any permissions when it starts. The first time you tap the <b>microphone</b> button in
+        the search bar, Android asks whether JukeANator may use the microphone; allow it to try voice search. See
+        <a href="#privacy">Privacy</a> below for what it is used for.</li>
       <li>You can browse the music without an account. Creating an account and everything else to try is described in the
         <a href="/mobile_testing_guide.html">testing guide</a>.</li>
     </ul>
+
+    <h4 id="privacy">Privacy: Microphone and Location</h4>
+    <p>
+      Google Play lists the permissions an app may ask for, in Android's own wording, for example
+      <b>"record audio"</b> for the microphone and <b>"precise location"</b>. That wording can sound alarming. JukeANator
+      does not track you and does not listen to or record your conversations. This is what it uses each one for:
+    </p>
+    <p><b>Microphone: voice search only</b></p>
+    <ul>
+      <li>The microphone is used only when you tap the microphone button in the search bar to say an artist, album or
+        song name.</li>
+      <li>It listens only after that tap, and stops as soon as you stop speaking (after 15 seconds at most). It never
+        listens in the background or while the app is closed.</li>
+      <li>Your phone's own speech recognition (Google's, on Android) turns your words into text. The audio is not sent to
+        JukeANator and JukeANator does not record or keep it; only the resulting words reach the search box, exactly as if
+        you had typed them.</li>
+    </ul>
+    <p><b>Location: only to confirm you are at the venue</b></p>
+    <ul>
+      <li>A venue can require patrons to be on site to queue songs, so that someone far away cannot take over its jukebox.
+        Only at such a venue, and only at the moment you queue a song or move or remove one, the app reads your location
+        once and sends it with that request.</li>
+      <li>The JukeANator server only checks that you are near the venue; it does not store your location. The app never
+        reads your location in the background, and keeps no location history.</li>
+      <li>The test venue does not use this check during testing, so the app will not ask for your location at all.</li>
+    </ul>
+    <p><b>Your choice</b></p>
+    <ul>
+      <li>You can say no to either permission. Without the microphone, type your searches instead. Without location, you
+        can do everything except queue songs at a venue that requires you to be there.</li>
+      <li>You can change either one at any time in your phone's <b>Settings</b>, <b>Apps</b>, <b>JukeANator</b>,
+        <b>Permissions</b>.</li>
+      <li>On that screen, newer versions of Android may also list <b>Nearby devices</b> under
+        <b>Allowed to keep app working</b>. JukeANator does not ask for it: Android grants local network access to apps
+        automatically while it introduces a new permission for it. JukeANator does not use it; the app connects only to
+        www.jukeanator.com over the internet, never to other devices on your Wi-Fi.</li>
+    </ul>
+    <p><b>What JukeANator does keep</b></p>
+    <p>
+      Your account details (name and email address), your credits and purchases, the songs you queue, your favorites and
+      playlists, and your recent searches, so the app can show them to you. Card details are handled by the payment
+      processor (Braintree, a PayPal service), not stored by JukeANator. The full details are in the
+      <a href="/privacy_policy.html">Privacy Policy</a>.
+    </p>
 
     <h4>New test versions</h4>
     <ul>

@@ -174,6 +174,30 @@ public interface SongLibraryService {
   List<AlbumDto> getAlbumsForGenre(Integer locationId, Integer genreId);
 
   /**
+   * One server page (of {@link #getSearchResultPageSize()} albums) of a lightweight album listing,
+   * for the Web/Mobile UI's Genre Details and Browse Music screens. Each {@link AlbumDto} carries
+   * an empty {@code songs} list (its {@code songNumPlays} is still filled in), so even a very large
+   * genre or library stays cheap to page through on a phone.
+   *
+   * @param genreId the genre to list, or {@code null} for every album in the library
+   * @param sort "popularity" (most played first), "artist" (artist name, then album name) or
+   *        "album" (album name, then artist name); anything else is treated as "album"
+   * @param pageIndex 0-based page index; past the end returns an empty list
+   */
+  List<AlbumDto> browseAlbums(Integer locationId, Integer genreId, String sort, int pageIndex);
+
+  /**
+   * The Web/Mobile UI's tile image for one genre: the genre's {@code <genre name>.png} artwork
+   * (an operator override in {@code <dataDir>/images/} first, else the image bundled with the
+   * kiosk UI), scaled down with its near-white background made transparent.
+   *
+   * @return PNG bytes, or {@code null} when there is no artwork for this genre
+   * @throws com.djt.jukeanator_engine.domain.common.exception.ResourceNotFoundException if
+   *         {@code genreId} is not a genre at this location
+   */
+  byte[] getGenreImagePng(Integer locationId, Integer genreId);
+
+  /**
    *
    * @param artistName
    * @return

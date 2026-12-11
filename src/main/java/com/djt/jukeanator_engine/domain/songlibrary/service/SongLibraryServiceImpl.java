@@ -68,6 +68,7 @@ import com.djt.jukeanator_engine.domain.songlibrary.repository.SongLibraryReposi
 import com.djt.jukeanator_engine.domain.songlibrary.repository.SongLibraryRepositoryFileSystemImpl;
 import com.djt.jukeanator_engine.domain.license.model.LicenseFeatures;
 import com.djt.jukeanator_engine.domain.songlibrary.service.utils.AdminPasswordAuthenticator;
+import com.djt.jukeanator_engine.domain.songlibrary.service.utils.GenreImageRenderer;
 import com.djt.jukeanator_engine.domain.songlibrary.service.utils.SongLibraryStructuralComparator;
 import com.djt.jukeanator_engine.domain.songlibrary.service.utils.SongScanner;
 import com.djt.jukeanator_engine.domain.songqueue.dto.SongQueueEntryDto;
@@ -121,6 +122,14 @@ public class SongLibraryServiceImpl
 
   private boolean isInitialized;
   private boolean libraryLoadFailedAtStartup;
+
+  // Classpath package holding the genre artwork bundled with the kiosk UI (e.g. "Rock.png").
+  private static final String BUNDLED_GENRE_IMAGE_PACKAGE = "com/djt/jukeanator_engine/ui/components/";
+
+  // Rendered web genre images (see getGenreImagePng), keyed by "<genre name>|<override file's
+  // lastModified, or 0 for the bundled image>" so replacing an operator override image is picked up
+  // without a restart. An empty array caches "no artwork for this genre".
+  private final Map<String, byte[]> genreImageCache = new java.util.concurrent.ConcurrentHashMap<>();
 
   public SongLibraryServiceImpl(AppProperties appProperties,
       SongLibraryRepository songLibraryRepository, LocationService locationService,
@@ -975,7 +984,102 @@ public class SongLibraryServiceImpl
       return List.of();
     }
 
-    return SongLibraryMapper.toAlbumDtoList(getOrLoadRoot(locationId).getAlbumsForGenre(genreId));
+    Collection<AlbumFolderEntity> albums = getOrLoadRoot(locationId).getAlbumsForGenre(genreId);
+    if (albums == null) {
+      return List.of();
+    }
+    return SongLibraryMapper.toAlbumDtoList(albums);
+  }
+
+  @Override
+  public List<AlbumDto> browseAlbums(Integer locationId, Integer genreId, String sort,
+      int pageIndex) {
+
+    if (!isInitialized) {
+      throw new SongLibraryServiceException("SongLibraryService has not been initialized yet!");
+    }
+
+    RootFolderEntity root = getOrLoadRoot(locationId);
+    Collection<AlbumFolderEntity> source =
+        genreId != null ? root.getAlbumsForGenre(genreId) : root.getAlbums();
+    if (source == null || source.isEmpty()) {
+      return List.of();
+    }
+
+    Comparator<AlbumFolderEntity> byAlbumName = Comparator.comparing(AlbumFolderEntity::getName,
+        Comparator.nullsLast(String.CASE_INSENSITIVE_ORDER));
+    Comparator<AlbumFolderEntity> byArtistName = Comparator.comparing(
+        (AlbumFolderEntity album) -> album.getParentArtist() != null
+            ? album.getParentArtist().getName() : null,
+        Comparator.nullsLast(String.CASE_INSENSITIVE_ORDER));
+    Comparator<AlbumFolderEntity> byPlays = Comparator.comparing(AlbumFolderEntity::getNumPlays,
+        Comparator.nullsLast(Comparator.reverseOrder()));
+
+    Comparator<AlbumFolderEntity> comparator = switch (sort == null ? "" : sort.toLowerCase()) {
+      case "popularity" -> byPlays.thenComparing(byAlbumName);
+      case "artist" -> byArtistName.thenComparing(byAlbumName);
+      default -> byAlbumName.thenComparing(byArtistName);
+    };
+
+    List<AlbumFolderEntity> sorted = new ArrayList<>(source);
+    sorted.sort(comparator);
+
+    List<AlbumDto> page = new ArrayList<>();
+    for (AlbumFolderEntity album : slicePage(sorted, pageIndex, searchResultPageSize)) {
+      page.add(SongLibraryMapper.toAlbumSummaryDto(album));
+    }
+    return page;
+  }
+
+  @Override
+  public byte[] getGenreImagePng(Integer locationId, Integer genreId) {
+
+    if (!isInitialized) {
+      throw new SongLibraryServiceException("SongLibraryService has not been initialized yet!");
+    }
+
+    String genreName;
+    try {
+      genreName = getOrLoadRoot(locationId).getGenreById(genreId).getName();
+    } catch (EntityDoesNotExistException ednee) {
+      throw new ResourceNotFoundException("Could not find genre by id: " + genreId, ednee);
+    }
+    // The name becomes part of a file path: never let it climb out of the images directory.
+    if (genreName == null || genreName.isBlank() || genreName.contains("/")
+        || genreName.contains("\\") || genreName.contains("..")) {
+      return null;
+    }
+    String fileName = genreName + ".png";
+
+    Path overridePath = isBlank(dataDir) ? null : Path.of(dataDir, "images", fileName);
+    long overrideModified = 0L;
+    if (overridePath != null && Files.isRegularFile(overridePath)) {
+      try {
+        overrideModified = Files.getLastModifiedTime(overridePath).toMillis();
+      } catch (IOException e) {
+        overridePath = null;
+      }
+    } else {
+      overridePath = null;
+    }
+
+    final Path sourcePath = overridePath;
+    byte[] png = genreImageCache.computeIfAbsent(genreName + "|" + overrideModified, key -> {
+      try (java.io.InputStream in = sourcePath != null
+          ? Files.newInputStream(sourcePath)
+          : SongLibraryServiceImpl.class.getClassLoader()
+              .getResourceAsStream(BUNDLED_GENRE_IMAGE_PACKAGE + fileName)) {
+        if (in == null) {
+          return new byte[0];
+        }
+        byte[] rendered = GenreImageRenderer.renderWebImage(in);
+        return rendered != null ? rendered : new byte[0];
+      } catch (IOException e) {
+        log.warn("Could not render genre image for genre: " + genreName, e);
+        return new byte[0];
+      }
+    });
+    return png.length > 0 ? png : null;
   }
 
   @Override

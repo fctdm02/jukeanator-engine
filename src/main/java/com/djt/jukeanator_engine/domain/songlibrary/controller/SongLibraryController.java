@@ -12,6 +12,8 @@ import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.core.io.FileSystemResource;
 import org.springframework.core.io.Resource;
 import org.springframework.http.CacheControl;
+import org.springframework.http.HttpHeaders;
+import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -222,6 +224,46 @@ public class SongLibraryController {
       }
     }
     return bestId != null ? bestId : albums.get(0).albumId();
+  }
+
+  /**
+   * The Web/Mobile UI's genre tile image: the genre's artwork, scaled down with its white
+   * background made transparent (see {@link SongLibraryService#getGenreImagePng}). A genre with no
+   * artwork falls back to the cover art of its most popular album.
+   */
+  @GetMapping("/genres/{genreId}/coverArt")
+  public ResponseEntity<?> getGenreCoverArt(@PathVariable Integer locationId,
+      @PathVariable Integer genreId) throws EntityDoesNotExistException {
+
+    byte[] png = songLibraryService.getGenreImagePng(locationId, genreId);
+    if (png != null) {
+      return ResponseEntity.ok()
+          .contentType(MediaType.IMAGE_PNG)
+          .cacheControl(CacheControl.maxAge(Duration.ofDays(1)))
+          .body(png);
+    }
+
+    Integer representativeAlbumId =
+        pickRepresentativeAlbumId(songLibraryService.getAlbumsForGenre(locationId, genreId));
+    if (representativeAlbumId == null) {
+      throw new EntityDoesNotExistException("No image or albums for genre: " + genreId);
+    }
+    return ResponseEntity.status(HttpStatus.FOUND)
+        .header(HttpHeaders.LOCATION, "/api/locations/" + locationId + "/song-library/albums/"
+            + representativeAlbumId + "/coverArt")
+        .build();
+  }
+
+  /**
+   * One page of a lightweight album listing (albums without their songs) for the Web/Mobile UI's
+   * Genre Details and Browse Music screens. {@code genreId} omitted lists every album.
+   */
+  @GetMapping("/albums/browse")
+  public List<AlbumDto> browseAlbums(@PathVariable Integer locationId,
+      @RequestParam(required = false) Integer genreId,
+      @RequestParam(defaultValue = "album") String sort,
+      @RequestParam(defaultValue = "0") int page) {
+    return songLibraryService.browseAlbums(locationId, genreId, sort, page);
   }
 
   @GetMapping("/albums/{id}/coverArt")

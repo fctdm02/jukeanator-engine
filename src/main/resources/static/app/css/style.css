@@ -564,7 +564,7 @@ input.pw-valid:focus {
   font-size: 0.85rem;
   font-weight: 700;
   letter-spacing: 0.06em;
-  color: var(--muted);
+  color: #fff;
   border-bottom: 1px solid rgba(255,255,255,0.06);
 }
 
@@ -651,6 +651,17 @@ html.has-top-inset .home-sections .rp-thumb-row {
   height: 100%;
   object-fit: cover;
   display: block;
+}
+
+/* Genre artwork is round with a transparent background: show all of it, with no tile box. */
+.rp-thumb-img--genre {
+  background: none;
+}
+
+.rp-thumb-img img.genre-art,
+img.result-thumb.genre-art {
+  object-fit: contain;
+  background: none;
 }
 
 .rp-thumb-placeholder {
@@ -1771,6 +1782,20 @@ input {
   padding: 0.25rem 0 1rem;
 }
 
+/* Genre Details / Browse Music: album tiles the size of the home screen's tiles, as many per
+   row as fit, scrolling vertically (more pages load as the patron nears the bottom). */
+.album-browse-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(85px, 1fr));
+  gap: 0.6rem 0.5rem;
+  padding: 0.5rem 0 1rem;
+}
+
+.album-browse-grid > .search-empty {
+  grid-column: 1 / -1;
+}
+
+.album-browse-grid .rp-thumb-card,
 .playlist-grid .rp-thumb-card {
   flex: unset;
   min-width: unset;

@@ -53,9 +53,13 @@ public final class SongLibraryMapper {
           creditedSongIds.isEmpty() ? albumDto : albumDto.withMatchedSongIds(creditedSongIds));
     }
 
+    // The "None" placeholder genre (genre mode off, or no genre folder) has no id: no genre then.
+    GenreFolderEntity genre = artistEntity.getParentGenre();
+    String genreName = genre != null && genre.getId() != null ? genre.getName() : null;
+
     return new ArtistDto(artistEntity.getId(), artistEntity.getName(),
         artistEntity.getCoverArtPath(), artistEntity.getAlbumCount(), artistEntity.getSongCount(),
-        artistEntity.getNumPlays(), albumDtos);
+        artistEntity.getNumPlays(), albumDtos, genreName);
   }
 
   /**
@@ -102,6 +106,19 @@ public final class SongLibraryMapper {
 
     ArtistFolderEntity artist = albumEntity.getParentArtist();
     return toAlbumDto(artist, albumEntity);
+  }
+
+  /**
+   * Same as {@link #toAlbumDto(AlbumFolderEntity)} but with an empty {@code songs} list
+   * ({@code songNumPlays} is still the album's total), for lightweight album listings.
+   */
+  public static AlbumDto toAlbumSummaryDto(AlbumFolderEntity albumEntity) {
+
+    AlbumDto full = toAlbumDto(albumEntity);
+    return new AlbumDto(full.genreId(), full.genreName(), full.artistId(), full.artistName(),
+        full.albumId(), full.albumName(), full.hasExplicit(), full.recordLabel(),
+        full.releaseDate(), full.coverArtPath(), full.isCompilation(), full.songNumPlays(),
+        List.of());
   }
 
 	public static AlbumDto toAlbumDto(ArtistFolderEntity artist, AlbumFolderEntity albumEntity) {

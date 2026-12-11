@@ -29,6 +29,8 @@
     hotHereArtists: [],    // cached from home page API; refreshed on loadHomePage
     hotHereAlbums: [],     // cached from home page API; refreshed on loadHomePage
     hotHereSongs: [],      // cached from home page API; refreshed on loadHomePage
+    hotHereGenres: [],     // the location's genres, most played first ([] when genres are off)
+    browseAlbums: [],      // Browse Music teaser row (first page by album name), genres-off only
     numCredits: 0,         // credits at the selected location; refreshed on loadCredits()
     myPlaylists: [],       // [{name, songCount, firstSongAlbumId}] from GET /api/users/playlists
     favoriteSongIds: new Set(), // Set of 'albumId_songId' strings (selected location only)
@@ -849,6 +851,9 @@
       case 'artists-hot-here-all':   renderArtistsHotHereAll();       break;
       case 'albums-hot-here-all':    renderAlbumsHotHereAll();        break;
       case 'songs-hot-here-all':     renderSongsHotHereAll();         break;
+      case 'genres-hot-here-all':    renderGenresHotHereAll();        break;
+      case 'genre-detail':           renderGenreDetail(params);       break;
+      case 'browse-music':           renderBrowseMusic(params);       break;
       case 'my-playlists-all':       renderMyPlaylistsAll();          break;
       case 'playlist-detail':        renderPlaylistDetail(params);    break;
       case 'playlist-edit-order':    renderPlaylistEditOrder(params); break;
@@ -984,6 +989,9 @@
   async function loadHomePage(container) {
     if (!container) return;
 
+    // Genres load alongside the rest; a library without genres gets the Browse Music row instead.
+    const genresPromise = api('/api/song-library/genres').catch(() => []);
+
     try {
       if (state.token) {
         const [homePage, playlists, favIds] = await Promise.all([
@@ -1006,6 +1014,10 @@
         state.myPlaylists      = [];
         state.favoriteSongIds  = new Set();
       }
+      state.hotHereGenres = (await genresPromise) || [];
+      state.browseAlbums = state.hotHereGenres.length
+        ? []
+        : (await api('/api/song-library/albums/browse?sort=album&page=0').catch(() => [])) || [];
     } catch {
       container.innerHTML = '<div class="stub-placeholder">Could not load home page.</div>';
       return;
@@ -1066,7 +1078,22 @@
           <button class="home-section-view-all" id="songsHotHereViewAll">View All</button>
         </div>
         <div class="home-section-body" id="songsHotHereBody">${renderSwipeableSongThumbs(state.hotHereSongs, 'hot')}</div>
-      </section>`;
+      </section>
+      ${state.hotHereGenres.length ? `
+      <section class="home-section">
+        <div class="home-section-header">
+          <h2 class="home-section-title">Genres Hot Here</h2>
+          <button class="home-section-view-all" id="genresHotHereViewAll">View All</button>
+        </div>
+        <div class="home-section-body" id="genresHotHereBody">${renderSwipeableGenreThumbs(state.hotHereGenres)}</div>
+      </section>` : `
+      <section class="home-section">
+        <div class="home-section-header">
+          <h2 class="home-section-title">Browse Music</h2>
+          <button class="home-section-view-all" id="browseMusicViewAll">View All</button>
+        </div>
+        <div class="home-section-body" id="browseMusicBody">${renderSwipeableAlbumThumbs(state.browseAlbums)}</div>
+      </section>`}`;
   }
 
   function wireHotHereButtons() {
@@ -1081,6 +1108,43 @@
     wireSwipeableClicks('albumsHotHereBody', state.hotHereAlbums,
       a => navigateSub('album-detail', { albumId: a.albumId }));
     wireSwipeableClicks('songsHotHereBody', state.hotHereSongs, s => showSongPopup(s));
+    document.getElementById('genresHotHereViewAll')
+      ?.addEventListener('click', () => navigateSub('genres-hot-here-all'));
+    wireSwipeableClicks('genresHotHereBody', state.hotHereGenres,
+      g => navigateSub('genre-detail', { genreId: g.genreId, genreName: g.genreName }));
+    document.getElementById('browseMusicViewAll')
+      ?.addEventListener('click', () => navigateSub('browse-music'));
+    wireSwipeableClicks('browseMusicBody', state.browseAlbums,
+      a => navigateSub('album-detail', { albumId: a.albumId }));
+  }
+
+  function genreArtUrl(g) {
+    // v= changes whenever the server's rendering of genre images changes, so browsers that cached
+    // the previous rendering (cached for a day) fetch the new one.
+    return `${API_BASE}/api/locations/${state.locationId}/song-library/genres/${g.genreId}/coverArt?v=2`;
+  }
+
+  function genreThumbHtml(g) {
+    return `<div class="rp-thumb-card">
+      <div class="rp-thumb-img rp-thumb-img--genre"><img class="genre-art" src="${genreArtUrl(g)}" alt=""
+            onerror="this.outerHTML='<div class=\\'rp-thumb-placeholder\\'>&#127926;</div>'"></div>
+      <div class="rp-thumb-song">${escHtml(g.genreName || '')}</div>
+    </div>`;
+  }
+
+  function renderSwipeableGenreThumbs(genres) {
+    if (!genres || genres.length === 0) return '<div class="stub-placeholder">Nothing to show yet</div>';
+    return `<div class="rp-thumb-row">${genres.map(genreThumbHtml).join('')}</div>`;
+  }
+
+  function genreListRowHtml(g) {
+    return `<div class="result-row">
+      <img class="result-thumb genre-art" src="${genreArtUrl(g)}" alt=""
+           onerror="this.outerHTML='<div class=\\'result-thumb-placeholder\\'>&#127926;</div>'">
+      <div class="result-info">
+        <div class="result-title">${escHtml(g.genreName || '')}</div>
+      </div>
+    </div>`;
   }
 
   function songThumbHtml(s) {
@@ -1103,7 +1167,7 @@
     return `<div class="rp-thumb-card">
       <div class="rp-thumb-img">${art}</div>
       <div class="rp-thumb-song">${escHtml(a.artistName || '')}</div>
-      <div class="rp-thumb-artist">${a.songCount != null ? escHtml(String(a.songCount)) + ' songs' : ''}</div>
+      <div class="rp-thumb-artist">${escHtml(a.genreName || '')}</div>
     </div>`;
   }
 
@@ -1174,13 +1238,30 @@
     contentPanel.innerHTML = subScreenShell(title, '<div class="stub-placeholder">Loading…</div>');
     wireBackBtn();
 
+    const ownEntry = state.navStack[state.navStack.length - 1];
+    // Where the patron was when they last left this screen (see the click handler): coming Back
+    // reloads that many items and returns to that scroll position.
+    const savedParams = (ownEntry && ownEntry.params) || {};
+    const restoreCount = savedParams.loaded > 0 ? savedParams.loaded : 0;
+    const restoreScroll = restoreCount ? (savedParams.scrollTop || 0) : 0;
+
     let items = [];
     let nextPage = 0;
     let exhausted = false;
     let loading = false;
+    let failed = false;
+    let inFlight = null;
 
-    async function loadPage() {
-      if (loading || exhausted) return;
+    // While a page is loading, callers wait for that same page rather than returning at once
+    // (so the restore loop below never spins).
+    function loadPage() {
+      if (loading) return inFlight;
+      if (exhausted) return Promise.resolve();
+      inFlight = fetchPage();
+      return inFlight;
+    }
+
+    async function fetchPage() {
       loading = true;
       try {
         const res = await api(`/api/song-library/popular?${pageParam}=${nextPage}`);
@@ -1197,6 +1278,7 @@
         }
       } catch {
         // Transient failure -- leave state as-is, allow the next scroll to retry.
+        failed = true;
       } finally {
         loading = false;
       }
@@ -1212,7 +1294,15 @@
       if (!row) return;
       const rows = Array.from(container.querySelectorAll('.result-row'));
       const idx = rows.indexOf(row);
-      if (idx >= 0 && idx < items.length) onRowClick(items[idx]);
+      if (idx < 0 || idx >= items.length) return;
+      // Remember how far down the list the patron is, in this screen's stack entry and its
+      // history entry, so the on-screen back arrow, the browser/phone Back button and a reload
+      // all return to the same spot instead of the top of the list.
+      if (ownEntry && state.navStack[state.navStack.length - 1] === ownEntry) {
+        ownEntry.params = { ...ownEntry.params, loaded: items.length, scrollTop: contentPanel.scrollTop };
+        recordHistory(); // same view: replaces this screen's history entry
+      }
+      onRowClick(items[idx]);
     });
 
     // .sub-content has no bounded height of its own here -- it just grows to fit all its
@@ -1226,6 +1316,13 @@
     });
 
     await loadPage();
+    // Coming Back: load the items shown before again, then return to the same scroll position.
+    while (restoreCount && items.length < restoreCount && !exhausted && !failed && container.isConnected) {
+      await loadPage();
+    }
+    if (restoreScroll && container.isConnected) {
+      contentPanel.scrollTop = restoreScroll;
+    }
   }
 
   function renderArtistsHotHereAll() {
@@ -1241,6 +1338,184 @@
   function renderSongsHotHereAll() {
     renderHotHereAll('Songs Hot Here', 'songPage', 'songs', songListRowHtml,
       s => showSongPopup(s));
+  }
+
+  async function renderGenresHotHereAll() {
+    contentPanel.innerHTML = subScreenShell('Genres Hot Here', '<div class="stub-placeholder">Loading…</div>');
+    wireBackBtn();
+
+    if (!state.hotHereGenres.length) {
+      // Opened straight from history (e.g. after a reload), before the home screen loaded them.
+      state.hotHereGenres = (await api('/api/song-library/genres').catch(() => [])) || [];
+    }
+    const genres = state.hotHereGenres;
+    const subContent = contentPanel.querySelector('.sub-content');
+    if (!subContent) return; // the patron already moved on
+    subContent.innerHTML = `<div class="recent-plays-all">${genres.length
+      ? genres.map(genreListRowHtml).join('')
+      : '<div class="stub-placeholder">Nothing to show yet</div>'}</div>`;
+    subContent.querySelectorAll('.result-row').forEach((row, i) => {
+      row.style.cursor = 'pointer';
+      row.addEventListener('click', () =>
+        navigateSub('genre-detail', { genreId: genres[i].genreId, genreName: genres[i].genreName }));
+    });
+  }
+
+  /**
+   * Shared sort-button bar plus infinite-scroll album list for the Genre Details and Browse Music
+   * screens, paged from /albums/browse (albums without their songs, sorted on the server).
+   * The chosen sort is saved into this screen's navStack params (replacing its history entry), so
+   * returning from an album or reloading keeps it.
+   *
+   * @param title screen title
+   * @param params this screen's navStack params ({ genreId?, sort? })
+   * @param sorts [{ key, label }] sort buttons, in display order; the first is the default
+   */
+  function renderAlbumBrowseScreen(title, params, sorts) {
+    const genreId = params.genreId;
+    let sort = sorts.some(s => s.key === params.sort) ? params.sort : sorts[0].key;
+    // A genre's album count is already known from the genre list, when it has been loaded.
+    const genre = genreId != null ? state.hotHereGenres.find(g => g.genreId === genreId) : null;
+    const albumCount = genre && genre.albumIds ? genre.albumIds.length : null;
+
+    contentPanel.innerHTML = subScreenShell(escHtml(title), `
+      ${albumCount != null ? `<div class="artist-detail-counts">${albumCount.toLocaleString()} ${albumCount === 1 ? 'Album' : 'Albums'}</div>` : ''}
+      <div class="artist-tabs-bar">
+        ${sorts.map(s => `<button class="artist-tab${s.key === sort ? ' active' : ''}" data-sort="${s.key}">${s.label}</button>`).join('')}
+      </div>
+      <div class="artist-tab-panels"><div class="album-browse-grid"></div></div>`);
+    wireBackBtn();
+
+    const list = contentPanel.querySelector('.album-browse-grid');
+    const ownEntry = state.navStack[state.navStack.length - 1];
+    // Where the patron was when they last left this screen for an album (see the click handler):
+    // coming Back reloads that many albums and returns to that scroll position.
+    // Used once, by the first load only.
+    let restoreCount = params.sort === sort && params.loaded > 0 ? params.loaded : 0;
+    let restoreScroll = restoreCount ? (params.scrollTop || 0) : 0;
+    let items = [];
+    let nextPage = 0;
+    let exhausted = false;
+    let loading = false;
+    let failed = false;
+    let inFlight = null;
+    let generation = 0; // bumped on every sort change, so a late page of the old sort is dropped
+
+    // While a page is loading, callers wait for that same page rather than returning at once
+    // (so loadInitial's loop never spins).
+    function loadPage() {
+      if (loading) return inFlight;
+      if (exhausted) return Promise.resolve();
+      inFlight = fetchPage();
+      return inFlight;
+    }
+
+    async function fetchPage() {
+      loading = true;
+      const myGeneration = generation;
+      try {
+        const query = new URLSearchParams({ sort, page: String(nextPage) });
+        if (genreId != null) query.set('genreId', String(genreId));
+        const page = await api(`/api/song-library/albums/browse?${query.toString()}`);
+        if (myGeneration !== generation) return;
+        if (!page || page.length === 0) {
+          exhausted = true;
+          if (items.length === 0) list.innerHTML = '<div class="search-empty">No albums found</div>';
+        } else {
+          items = items.concat(page);
+          nextPage += 1;
+          list.insertAdjacentHTML('beforeend', page.map(albumThumbHtml).join(''));
+        }
+      } catch {
+        // Transient failure -- the next scroll retries.
+        if (myGeneration === generation) failed = true;
+      } finally {
+        if (myGeneration === generation) loading = false;
+      }
+    }
+
+    /**
+     * Loads the first page, then further pages until the screen is full (a wide screen shows many
+     * tiles at once) and, when coming Back, until the albums shown before are loaded again.
+     */
+    async function loadInitial() {
+      const myGeneration = generation;
+      const targetCount = restoreCount;
+      const targetScroll = restoreScroll;
+      restoreCount = 0;
+      restoreScroll = 0;
+      failed = false;
+      await loadPage();
+      while (myGeneration === generation && !exhausted && !failed && list.isConnected
+             && (items.length < targetCount
+                 || contentPanel.scrollHeight <= contentPanel.clientHeight + 150)) {
+        await loadPage();
+      }
+      if (targetScroll && myGeneration === generation && list.isConnected) {
+        contentPanel.scrollTop = targetScroll;
+      }
+    }
+
+    list.addEventListener('click', (e) => {
+      const tile = e.target.closest('.rp-thumb-card');
+      if (!tile) return;
+      const idx = Array.from(list.querySelectorAll('.rp-thumb-card')).indexOf(tile);
+      if (idx < 0 || idx >= items.length) return;
+      // Remember how far down the list the patron is, in this screen's stack entry and its
+      // history entry, so the on-screen back arrow, the browser/phone Back button and a reload
+      // all return to the same spot instead of the top of the list.
+      if (ownEntry && state.navStack[state.navStack.length - 1] === ownEntry) {
+        ownEntry.params = { ...ownEntry.params, sort, loaded: items.length, scrollTop: contentPanel.scrollTop };
+        recordHistory(); // same view: replaces this screen's history entry
+      }
+      navigateSub('album-detail', { albumId: items[idx].albumId });
+    });
+
+    contentPanel.querySelectorAll('.artist-tab[data-sort]').forEach(btn => {
+      btn.addEventListener('click', () => {
+        if (btn.dataset.sort === sort) return;
+        sort = btn.dataset.sort;
+        contentPanel.querySelectorAll('.artist-tab[data-sort]')
+          .forEach(b => b.classList.toggle('active', b === btn));
+        if (ownEntry && state.navStack[state.navStack.length - 1] === ownEntry) {
+          // A new sort starts at the top: drop any saved position from the previous sort.
+          const { loaded, scrollTop, ...rest } = ownEntry.params;
+          ownEntry.params = { ...rest, sort };
+          recordHistory(); // same view: replaces this screen's history entry
+        }
+        generation += 1;
+        items = [];
+        nextPage = 0;
+        exhausted = false;
+        loading = false;
+        list.innerHTML = '';
+        contentPanel.scrollTop = 0;
+        loadInitial();
+      });
+    });
+
+    setContentPanelScrollHandler(() => {
+      if (contentPanel.scrollTop + contentPanel.clientHeight >= contentPanel.scrollHeight - 150) {
+        loadPage();
+      }
+    });
+
+    loadInitial();
+  }
+
+  function renderGenreDetail(params = {}) {
+    renderAlbumBrowseScreen(params.genreName || 'Genre', params, [
+      { key: 'popularity', label: 'Popularity' },
+      { key: 'artist', label: 'Artist' },
+      { key: 'album', label: 'Album' },
+    ]);
+  }
+
+  function renderBrowseMusic(params = {}) {
+    renderAlbumBrowseScreen('Browse Music', params, [
+      { key: 'album', label: 'Album' },
+      { key: 'artist', label: 'Artist' },
+    ]);
   }
 
   function songListRowHtml(s) {
@@ -1266,7 +1541,7 @@
       ${art}
       <div class="result-info">
         <div class="result-title">${escHtml(a.artistName || '')}</div>
-        <div class="result-sub">${a.songCount != null ? escHtml(String(a.songCount)) + ' songs' : ''}</div>
+        <div class="result-sub">${escHtml(a.genreName || '')}</div>
       </div>
     </div>`;
   }
@@ -2797,6 +3072,8 @@
   }
 
   async function renderArtistDetail(params = {}) {
+    const ownEntry = state.navStack[state.navStack.length - 1];
+    let showingSongs = params.tab === 'songs';
     contentPanel.innerHTML = subScreenShell('Artist', '<div class="stub-placeholder">Loading…</div>');
     wireBackBtn();
 
@@ -2826,29 +3103,52 @@
     contentPanel.querySelector('.sub-content').innerHTML = `
       <div class="artist-detail-counts">${artist.songCount ?? songs.length} Songs, ${artist.albumCount ?? albums.length} Albums</div>
       <div class="artist-tabs-bar">
-        <button class="artist-tab active" data-tab="albums">Albums</button>
-        <button class="artist-tab" data-tab="songs">Songs</button>
+        <button class="artist-tab${showingSongs ? '' : ' active'}" data-tab="albums">Albums</button>
+        <button class="artist-tab${showingSongs ? ' active' : ''}" data-tab="songs">Songs</button>
       </div>
       <div class="artist-sort-label">
         <span id="artistSortText">Sorted by Popularity</span>
         <span class="artist-sort-icon">&#8693;</span>
       </div>
       <div class="artist-tab-panels">
-        <div class="artist-tab-panel active" id="artist-tab-albums">
+        <div class="artist-tab-panel${showingSongs ? '' : ' active'}" id="artist-tab-albums">
           ${albums.length ? albums.map(artistAlbumRow).join('') : '<div class="search-empty">No albums found</div>'}
         </div>
-        <div class="artist-tab-panel" id="artist-tab-songs">
+        <div class="artist-tab-panel${showingSongs ? ' active' : ''}" id="artist-tab-songs">
           ${songs.length ? songs.map(artistSongRow).join('') : '<div class="search-empty">No songs found</div>'}
         </div>
       </div>`;
 
+    function showArtistTab(name) {
+      contentPanel.querySelectorAll('.artist-tab')
+        .forEach(t => t.classList.toggle('active', t.dataset.tab === name));
+      contentPanel.querySelectorAll('.artist-tab-panel')
+        .forEach(p => p.classList.toggle('active', p.id === 'artist-tab-' + name));
+      document.getElementById('artistSortText').textContent = 'Sorted by Popularity';
+    }
+
+    // The Songs tab gets its own history entry (a second artist-detail entry with tab: 'songs'),
+    // so the browser/phone Back button and the back arrow on Songs return to this artist's
+    // Albums tab rather than leaving the artist.
     contentPanel.querySelectorAll('.artist-tab').forEach(tab => {
       tab.addEventListener('click', () => {
-        contentPanel.querySelectorAll('.artist-tab').forEach(t => t.classList.remove('active'));
-        contentPanel.querySelectorAll('.artist-tab-panel').forEach(p => p.classList.remove('active'));
-        tab.classList.add('active');
-        document.getElementById('artist-tab-' + tab.dataset.tab).classList.add('active');
-        document.getElementById('artistSortText').textContent = 'Sorted by Popularity';
+        const top = state.navStack[state.navStack.length - 1];
+        if (tab.dataset.tab === 'songs' && !showingSongs) {
+          showingSongs = true;
+          if (ownEntry && top === ownEntry) {
+            state.navStack.push({ screen: 'artist-detail', params: { ...ownEntry.params, tab: 'songs' } });
+            recordHistory();
+          }
+          showArtistTab('songs');
+        } else if (tab.dataset.tab === 'albums' && showingSongs) {
+          showingSongs = false;
+          if (top && top.screen === 'artist-detail' && top.params && top.params.tab === 'songs'
+              && state.navStack.length > 1) {
+            goBack(); // back to the Albums entry underneath
+          } else {
+            showArtistTab('albums');
+          }
+        }
       });
     });
 
