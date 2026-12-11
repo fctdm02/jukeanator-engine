@@ -63,6 +63,24 @@ public final class SongLibraryMapper {
   }
 
   /**
+   * Same as {@link #toArtistDto(ArtistFolderEntity)} but each album has an empty {@code songs} list
+   * (its {@code songNumPlays} is still the album's total), for lightweight artist listings such as
+   * the Web UI's Artists Hot Here View All screen, which shows only the artist's name, genre and
+   * first album's cover.
+   */
+  public static ArtistDto toArtistSummaryDto(ArtistFolderEntity artistEntity) {
+
+    ArtistDto full = toArtistDto(artistEntity);
+    List<AlbumDto> albumSummaries = full.albums().stream()
+        .map(a -> new AlbumDto(a.genreId(), a.genreName(), a.artistId(), a.artistName(),
+            a.albumId(), a.albumName(), a.hasExplicit(), a.recordLabel(), a.releaseDate(),
+            a.coverArtPath(), a.isCompilation(), a.songNumPlays(), List.of()))
+        .toList();
+    return new ArtistDto(full.artistId(), full.artistName(), full.coverArtPath(),
+        full.albumCount(), full.songCount(), full.numPlays(), albumSummaries, full.genreName());
+  }
+
+  /**
    * For an album that belongs to a different artist folder (e.g. a "Compilations" soundtrack that
    * an {@link ArtistFromSongEntity} is merely credited on), returns the ids of the tracks credited
    * to {@code artist}, so the album detail opened from that artist's view can list just those.

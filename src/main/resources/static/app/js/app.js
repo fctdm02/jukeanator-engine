@@ -1221,20 +1221,24 @@
     });
   }
 
+  // Hot Here View All page size: about twice the rows a phone shows at once, so the first screen
+  // fills quickly and the next page is already there when the patron starts scrolling.
+  const HOT_HERE_ALL_PAGE_SIZE = 24;
+  const HOT_HERE_ALL_RESTORE_PAGES = 4; // pages per request when restoring a long list on Back (96 <= server max of 100)
+
   /**
    * Shared infinite-scroll "View All" screen for one Hot Here category. Unlike the home screen's
-   * teaser row (state.hotHereArtists/hotHereAlbums/hotHereSongs, capped at 10 items), this fetches directly from
-   * the paginated /popular endpoint so the user can keep scrolling arbitrarily deep -- fetching the
-   * next server page and appending whenever the scroll position nears the bottom, and stopping once
-   * a fetch returns no further items.
+   * teaser row (state.hotHereArtists/hotHereAlbums/hotHereSongs, capped at 10 items), this fetches
+   * from the paginated /popular/{type} endpoint (that category only, artists and albums without
+   * their songs) so the user can keep scrolling arbitrarily deep -- fetching the next page and
+   * appending whenever the scroll position nears the bottom, and stopping at the last page.
    *
    * @param title screen title
-   * @param pageParam which of artistPage/albumPage/songPage this category advances
-   * @param resultField the SearchResultDto field ('artists', 'albums', or 'songs') to read from the response
+   * @param type 'artists', 'albums' or 'songs'
    * @param rowFn row-HTML renderer for one item
    * @param onRowClick called with the clicked item
    */
-  async function renderHotHereAll(title, pageParam, resultField, rowFn, onRowClick) {
+  async function renderHotHereAll(title, type, rowFn, onRowClick) {
     contentPanel.innerHTML = subScreenShell(title, '<div class="stub-placeholder">Loading…</div>');
     wireBackBtn();
 
@@ -1254,26 +1258,29 @@
 
     // While a page is loading, callers wait for that same page rather than returning at once
     // (so the restore loop below never spins).
-    function loadPage() {
+    // pagesAtOnce > 1 fetches that many pages in one request (used only to restore a long list
+    // from the top, so nextPage stays a multiple of it and the page numbers stay aligned).
+    function loadPage(pagesAtOnce = 1) {
       if (loading) return inFlight;
       if (exhausted) return Promise.resolve();
-      inFlight = fetchPage();
+      inFlight = fetchPage(pagesAtOnce);
       return inFlight;
     }
 
-    async function fetchPage() {
+    async function fetchPage(pagesAtOnce) {
       loading = true;
       try {
-        const res = await api(`/api/song-library/popular?${pageParam}=${nextPage}`);
-        const newItems = res[resultField] || [];
+        const size = HOT_HERE_ALL_PAGE_SIZE * pagesAtOnce;
+        const page = Math.floor(nextPage / pagesAtOnce);
+        const newItems = (await api(`/api/song-library/popular/${type}?page=${page}&pageSize=${size}`)) || [];
+        if (newItems.length < size) exhausted = true; // a short (or empty) page is the last one
         if (newItems.length === 0) {
-          exhausted = true;
           if (items.length === 0) {
             container.innerHTML = '<div class="stub-placeholder">Nothing to show yet</div>';
           }
         } else {
           items = items.concat(newItems);
-          nextPage += 1;
+          nextPage += pagesAtOnce;
           container.insertAdjacentHTML('beforeend', newItems.map(rowFn).join(''));
         }
       } catch {
@@ -1315,10 +1322,11 @@
       }
     });
 
-    await loadPage();
-    // Coming Back: load the items shown before again, then return to the same scroll position.
+    // Coming Back: load the items shown before again (four pages per request, to keep it quick),
+    // then return to the same scroll position.
+    await loadPage(restoreCount > HOT_HERE_ALL_PAGE_SIZE ? HOT_HERE_ALL_RESTORE_PAGES : 1);
     while (restoreCount && items.length < restoreCount && !exhausted && !failed && container.isConnected) {
-      await loadPage();
+      await loadPage(nextPage % HOT_HERE_ALL_RESTORE_PAGES === 0 ? HOT_HERE_ALL_RESTORE_PAGES : 1);
     }
     if (restoreScroll && container.isConnected) {
       contentPanel.scrollTop = restoreScroll;
@@ -1326,17 +1334,17 @@
   }
 
   function renderArtistsHotHereAll() {
-    renderHotHereAll('Artists Hot Here', 'artistPage', 'artists', artistListRowHtml,
+    renderHotHereAll('Artists Hot Here', 'artists', artistListRowHtml,
       a => navigateSub('artist-detail', { artistId: a.artistId }));
   }
 
   function renderAlbumsHotHereAll() {
-    renderHotHereAll('Albums Hot Here', 'albumPage', 'albums', albumListRowHtml,
+    renderHotHereAll('Albums Hot Here', 'albums', albumListRowHtml,
       a => navigateSub('album-detail', { albumId: a.albumId }));
   }
 
   function renderSongsHotHereAll() {
-    renderHotHereAll('Songs Hot Here', 'songPage', 'songs', songListRowHtml,
+    renderHotHereAll('Songs Hot Here', 'songs', songListRowHtml,
       s => showSongPopup(s));
   }
 
@@ -1374,12 +1382,9 @@
   function renderAlbumBrowseScreen(title, params, sorts) {
     const genreId = params.genreId;
     let sort = sorts.some(s => s.key === params.sort) ? params.sort : sorts[0].key;
-    // A genre's album count is already known from the genre list, when it has been loaded.
-    const genre = genreId != null ? state.hotHereGenres.find(g => g.genreId === genreId) : null;
-    const albumCount = genre && genre.albumIds ? genre.albumIds.length : null;
 
     contentPanel.innerHTML = subScreenShell(escHtml(title), `
-      ${albumCount != null ? `<div class="artist-detail-counts">${albumCount.toLocaleString()} ${albumCount === 1 ? 'Album' : 'Albums'}</div>` : ''}
+      <div class="sort-by-label">Sort By:</div>
       <div class="artist-tabs-bar">
         ${sorts.map(s => `<button class="artist-tab${s.key === sort ? ' active' : ''}" data-sort="${s.key}">${s.label}</button>`).join('')}
       </div>
@@ -3077,55 +3082,111 @@
     contentPanel.innerHTML = subScreenShell('Artist', '<div class="stub-placeholder">Loading…</div>');
     wireBackBtn();
 
-    let artist;
-    try {
-      const url = params.albumId != null
-        ? `/api/song-library/artistByAlbum/${params.albumId}`
-        : `/api/song-library/artists/${params.artistId}`;
-      artist = await api(url);
-    } catch {
-      contentPanel.querySelector('.sub-content').innerHTML = '<div class="stub-placeholder">Could not load artist.</div>';
+    // By album first (the album's own artist folder). A Compilations album has no single artist,
+    // so the server refuses that lookup: fall back to the song's own artist, by id then by name
+    // (e.g. A-ha's "Take On Me" on "Totally 80s").
+    const lookups = [];
+    if (params.albumId != null) lookups.push(`/api/song-library/artistByAlbum/${params.albumId}`);
+    if (params.artistId != null) lookups.push(`/api/song-library/artists/${params.artistId}`);
+    if (params.artistName) lookups.push(`/api/song-library/artist?artistName=${encodeURIComponent(params.artistName)}`);
+    let artist = null;
+    for (const url of lookups) {
+      try {
+        artist = await api(url);
+        if (artist) break;
+      } catch {
+        // Try the next lookup.
+      }
+    }
+    if (!artist) {
+      const subContent = contentPanel.querySelector('.sub-content');
+      if (subContent) subContent.innerHTML = '<div class="stub-placeholder">Could not load artist.</div>';
       return;
     }
 
+    const byName = field => (a, b) => (a[field] || '').localeCompare(b[field] || '', undefined, { sensitivity: 'base' });
     const albumPlays = al => (al.songs || []).reduce((sum, s) => sum + (s.numPlays || 0), 0);
-    const albums = [...(artist.albums || [])]
-      .sort((a, b) => albumPlays(b) - albumPlays(a) || (a.albumName || '').localeCompare(b.albumName || ''));
+    // Popularity order (most played first); the sort button re-sorts copies of these.
+    const albumsByPlays = [...(artist.albums || [])]
+      .sort((a, b) => albumPlays(b) - albumPlays(a) || byName('albumName')(a, b));
     // On another artist's album (e.g. a compilation), only this artist's credited tracks count.
-    const songs = (artist.albums || [])
+    const songsByPlays = (artist.albums || [])
       .flatMap(al => {
         const matchedIds = new Set(al.matchedSongIds || []);
         return (al.songs || []).filter(s => !matchedIds.size || matchedIds.has(s.songId));
       })
       .sort((a, b) => (b.numPlays || 0) - (a.numPlays || 0));
 
+    // Each tab's sort: 'popularity' or 'name'. It is kept in that tab's own stack entry (the
+    // Albums entry, or the Songs entry pushed on top of it), so Back from an album or song keeps it.
+    let albumsSort = !showingSongs && params.sort === 'name' ? 'name' : 'popularity';
+    let songsSort = showingSongs && params.sort === 'name' ? 'name' : 'popularity';
+    let albums = albumsByPlays;
+    let songs = songsByPlays;
+
     contentPanel.querySelector('.sub-title').textContent = artist.artistName || '';
     contentPanel.querySelector('.sub-content').innerHTML = `
-      <div class="artist-detail-counts">${artist.songCount ?? songs.length} Songs, ${artist.albumCount ?? albums.length} Albums</div>
       <div class="artist-tabs-bar">
         <button class="artist-tab${showingSongs ? '' : ' active'}" data-tab="albums">Albums</button>
         <button class="artist-tab${showingSongs ? ' active' : ''}" data-tab="songs">Songs</button>
       </div>
       <div class="artist-sort-label">
-        <span id="artistSortText">Sorted by Popularity</span>
-        <span class="artist-sort-icon">&#8693;</span>
+        <span id="artistSortText"></span>
+        <button type="button" class="artist-sort-btn" id="artistSortBtn" aria-label="Change sort order">&#8693;</button>
       </div>
       <div class="artist-tab-panels">
-        <div class="artist-tab-panel${showingSongs ? '' : ' active'}" id="artist-tab-albums">
-          ${albums.length ? albums.map(artistAlbumRow).join('') : '<div class="search-empty">No albums found</div>'}
-        </div>
-        <div class="artist-tab-panel${showingSongs ? ' active' : ''}" id="artist-tab-songs">
-          ${songs.length ? songs.map(artistSongRow).join('') : '<div class="search-empty">No songs found</div>'}
-        </div>
+        <div class="artist-tab-panel${showingSongs ? '' : ' active'}" id="artist-tab-albums"></div>
+        <div class="artist-tab-panel${showingSongs ? ' active' : ''}" id="artist-tab-songs"></div>
       </div>`;
+
+    function renderAlbumsPanel() {
+      albums = albumsSort === 'name' ? [...albumsByPlays].sort(byName('albumName')) : albumsByPlays;
+      document.getElementById('artist-tab-albums').innerHTML = albums.length
+        ? albums.map(artistAlbumRow).join('') : '<div class="search-empty">No albums found</div>';
+    }
+
+    function renderSongsPanel() {
+      songs = songsSort === 'name' ? [...songsByPlays].sort(byName('songName')) : songsByPlays;
+      document.getElementById('artist-tab-songs').innerHTML = songs.length
+        ? songs.map(artistSongRow).join('') : '<div class="search-empty">No songs found</div>';
+    }
+
+    function updateSortText() {
+      const sort = showingSongs ? songsSort : albumsSort;
+      document.getElementById('artistSortText').textContent = sort === 'name'
+        ? (showingSongs ? 'Sorted by Song Name' : 'Sorted by Album Name')
+        : 'Sorted by Popularity';
+    }
+
+    renderAlbumsPanel();
+    renderSongsPanel();
+    updateSortText();
 
     function showArtistTab(name) {
       contentPanel.querySelectorAll('.artist-tab')
         .forEach(t => t.classList.toggle('active', t.dataset.tab === name));
       contentPanel.querySelectorAll('.artist-tab-panel')
         .forEach(p => p.classList.toggle('active', p.id === 'artist-tab-' + name));
-      document.getElementById('artistSortText').textContent = 'Sorted by Popularity';
+      updateSortText();
     }
+
+    document.getElementById('artistSortBtn').addEventListener('click', () => {
+      let sort;
+      if (showingSongs) {
+        songsSort = sort = songsSort === 'name' ? 'popularity' : 'name';
+        renderSongsPanel();
+      } else {
+        albumsSort = sort = albumsSort === 'name' ? 'popularity' : 'name';
+        renderAlbumsPanel();
+      }
+      updateSortText();
+      // Save it in the showing tab's stack entry; same view, so this replaces its history entry.
+      const top = state.navStack[state.navStack.length - 1];
+      if (top && top.screen === 'artist-detail' && (top.params && top.params.tab === 'songs') === showingSongs) {
+        top.params = { ...top.params, sort };
+        recordHistory();
+      }
+    });
 
     // The Songs tab gets its own history entry (a second artist-detail entry with tab: 'songs'),
     // so the browser/phone Back button and the back arrow on Songs return to this artist's
@@ -3136,8 +3197,14 @@
         if (tab.dataset.tab === 'songs' && !showingSongs) {
           showingSongs = true;
           if (ownEntry && top === ownEntry) {
-            state.navStack.push({ screen: 'artist-detail', params: { ...ownEntry.params, tab: 'songs' } });
+            // The Songs entry has its own sort, starting at Popularity (not the Albums tab's sort).
+            const { sort: _albumsSort, ...artistParams } = ownEntry.params || {};
+            state.navStack.push({ screen: 'artist-detail', params: { ...artistParams, tab: 'songs' } });
             recordHistory();
+            if (songsSort !== 'popularity') {
+              songsSort = 'popularity';
+              renderSongsPanel();
+            }
           }
           showArtistTab('songs');
         } else if (tab.dataset.tab === 'albums' && showingSongs) {
@@ -3213,16 +3280,11 @@
 
     const songs = [...(album.songs || [])].sort((a, b) => (a.trackNumber || 0) - (b.trackNumber || 0));
     // Opened from a search album result reached only by a song-artist match: list just the
-    // tracks that hit the search term (the header's song and play counts reflect just those).
+    // tracks that hit the search term.
     const matchedIds = new Set(params.matchedSongIds || []);
     const visibleSongs = matchedIds.size ? songs.filter(s => matchedIds.has(s.songId)) : songs;
+    // Release year and publisher (record label), e.g. "1982 · Capitol"; either may be absent.
     const yearPublisher = albumYearPublisherHtml(album);
-    const songCount = visibleSongs.length;
-    const playCount = matchedIds.size
-      ? visibleSongs.reduce((sum, s) => sum + (s.numPlays || 0), 0)
-      : (album.songNumPlays || 0);
-    const countsText = `${songCount.toLocaleString()} ${songCount === 1 ? 'Song' : 'Songs'}`
-      + ` &middot; ${playCount.toLocaleString()} ${playCount === 1 ? 'Play' : 'Plays'}`;
     const coverHtml = album.albumId != null
       ? `<img class="album-detail-cover" src="${API_BASE}/api/locations/${state.locationId}/song-library/albums/${album.albumId}/coverArt"
               alt="" onerror="this.outerHTML=\`<div class='album-detail-cover album-detail-cover-placeholder'>&#128191;</div>\`">`
@@ -3235,7 +3297,7 @@
         <div class="album-detail-header-info">
           <div class="album-detail-name">${escHtml(album.albumName || '')}</div>
           <div class="album-detail-artist" id="albumDetailArtist">${escHtml(album.artistName || '')}</div>
-          <div class="album-detail-meta">${yearPublisher ? yearPublisher + ' &middot; ' : ''}${countsText}</div>
+          ${yearPublisher ? `<div class="album-detail-meta">${yearPublisher}</div>` : ''}
         </div>
       </div>
       <div class="album-track-list">
@@ -3250,7 +3312,9 @@
     });
 
     const artistEl = document.getElementById('albumDetailArtist');
-    if (artistEl && album.albumId != null) {
+    // A Compilations album has no single artist to open ("Compilations" is only its folder), so
+    // its artist name stays plain text.
+    if (artistEl && album.albumId != null && !album.isCompilation) {
       artistEl.classList.add('album-detail-artist-link');
       artistEl.addEventListener('click', () => navigateSub('artist-detail', { albumId: album.albumId }));
     }
@@ -3646,8 +3710,14 @@
 
     document.getElementById('spaArtist').addEventListener('click', () => {
       dismissSongPopup();
-      if (song.albumId != null) navigateSub('artist-detail', { albumId: song.albumId });
-      else if (song.artistId != null) navigateSub('artist-detail', { artistId: song.artistId });
+      // The song's own artist too: on a Compilations album the by-album lookup has no single artist.
+      if (song.albumId != null || song.artistId != null || song.artistName) {
+        navigateSub('artist-detail', {
+          albumId: song.albumId ?? undefined,
+          artistId: song.artistId ?? undefined,
+          artistName: song.artistName || undefined,
+        });
+      }
     });
 
     document.getElementById('spaFavorite').addEventListener('click', async () => {

@@ -74,6 +74,24 @@ public class SongLibraryController {
     return songLibraryService.getMusicByPopularity(locationId, artistPage, albumPage, songPage);
   }
 
+  /**
+   * One page of a single popularity category ("artists", "albums" or "songs") as a plain list, for
+   * the Web/Mobile UI's Hot Here View All screens: only that category, artists and albums without
+   * their song lists, and {@code pageSize} items (1 to 100; the configured page size when absent).
+   */
+  @GetMapping("/popular/{type}")
+  public List<?> getPopularPage(@PathVariable Integer locationId, @PathVariable String type,
+      @RequestParam(defaultValue = "0") int page, @RequestParam(required = false) Integer pageSize) {
+
+    int size = pageSize != null ? pageSize : songLibraryService.getSearchResultPageSize();
+    SearchResultDto result = songLibraryService.getPopularPage(locationId, type, page, size);
+    return switch (type.toLowerCase()) {
+      case "artists" -> result.artists();
+      case "albums" -> result.albums();
+      default -> result.songs();
+    };
+  }
+
   @GetMapping("/title")
   public SearchResultDto getMusicByTitle(@PathVariable Integer locationId,
       @RequestParam(defaultValue = "0") int artistPage, @RequestParam(defaultValue = "0") int albumPage,

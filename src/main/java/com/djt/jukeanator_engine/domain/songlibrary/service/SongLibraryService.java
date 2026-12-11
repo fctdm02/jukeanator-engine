@@ -66,6 +66,19 @@ public interface SongLibraryService {
       int songPageIndex);
 
   /**
+   * One page of a single popularity category, for the Web/Mobile UI's Hot Here View All screens.
+   * Same items and order as {@link #getMusicByPopularity}, but only the requested category is
+   * filled in (the other two lists are empty), and artists and albums carry no song lists, so a
+   * page stays small on a phone.
+   *
+   * @param type "artists", "albums" or "songs"
+   * @param pageIndex 0-based page index; past the end returns an empty list
+   * @param pageSize items per page, between 1 and 100
+   * @throws IllegalArgumentException for any other {@code type}
+   */
+  SearchResultDto getPopularPage(Integer locationId, String type, int pageIndex, int pageSize);
+
+  /**
    *
    * @return
    */

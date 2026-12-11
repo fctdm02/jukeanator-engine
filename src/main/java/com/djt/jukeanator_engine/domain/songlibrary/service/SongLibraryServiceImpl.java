@@ -93,6 +93,9 @@ public class SongLibraryServiceImpl
   private final SongScanner songScanner;
   // Volatile: reloaded from the Settings screen, see handleApplicationSettingsChangedEvent().
   private volatile Integer searchResultPageSize;
+
+  /** Largest page {@link #getPopularPage} returns, whatever page size is asked for. */
+  private static final int MAX_POPULAR_PAGE_SIZE = 100;
   private final boolean isMaster;
   private final boolean jpaRepositoryType;
   private volatile Supplier<LicenseFeatures> licenseFeaturesSupplier =
@@ -464,6 +467,46 @@ public class SongLibraryServiceImpl
 
     return getMusic(getOrLoadRoot(locationId), null, null, SortOrder.POPULARITY, artistPageIndex,
         albumPageIndex, songPageIndex);
+  }
+
+  @Override
+  public SearchResultDto getPopularPage(Integer locationId, String type, int pageIndex,
+      int pageSize) {
+
+    if (!isInitialized) {
+      throw new SongLibraryServiceException("SongLibraryService has not been initialized yet!");
+    }
+
+    // A fixed cap, not the admin-adjustable searchResultPageSize: the Web UI relies on getting
+    // exactly the page size it asks for (up to this cap) to keep its page numbers aligned.
+    int size = Math.max(1, Math.min(pageSize, MAX_POPULAR_PAGE_SIZE));
+    // Same item set and order as the plain popularity browse in getMusic(), one category only.
+    MatchedLibraryItems matched = matchLibraryItems(getOrLoadRoot(locationId), null, null);
+    Comparator<LibraryItem> byPlays = Comparator.comparing(LibraryItem::getNumPlays,
+        Comparator.nullsLast(Comparator.reverseOrder()));
+
+    switch (type == null ? "" : type.toLowerCase()) {
+      case "songs": {
+        List<SongFileEntity> page =
+            slicePage(matched.songs().stream().sorted(byPlays).toList(), pageIndex, size);
+        return new SearchResultDto(SongLibraryMapper.toSongDtoList(page), List.of(), List.of());
+      }
+      case "artists": {
+        List<ArtistDto> page =
+            slicePage(matched.artists().stream().sorted(byPlays).toList(), pageIndex, size)
+                .stream().map(SongLibraryMapper::toArtistSummaryDto).toList();
+        return new SearchResultDto(List.of(), page, List.of());
+      }
+      case "albums": {
+        List<AlbumDto> page =
+            slicePage(matched.albums().stream().sorted(byPlays).toList(), pageIndex, size)
+                .stream().map(SongLibraryMapper::toAlbumSummaryDto).toList();
+        return new SearchResultDto(List.of(), List.of(), page);
+      }
+      default:
+        throw new IllegalArgumentException(
+            "Unknown popularity category: " + type + " (expected artists, albums or songs)");
+    }
   }
 
   @Override

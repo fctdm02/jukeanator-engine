@@ -130,6 +130,7 @@ public class SecurityConfig {
 
             // ── Public: read-only music browsing ─────────────────────────────
             .requestMatchers(HttpMethod.GET, "/api/locations/*/song-library/popular",
+                "/api/locations/*/song-library/popular/*",
                 "/api/locations/*/song-library/search", "/api/locations/*/song-library/genres",
                 "/api/locations/*/song-library/genres/**", "/api/locations/*/song-library/artists",
                 "/api/locations/*/song-library/artists/**",

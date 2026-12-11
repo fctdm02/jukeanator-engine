@@ -49,6 +49,15 @@ logging:
     # trace for its failed close-frame echo. SlaveConnectionManager already logs and reconnects.
     org.apache.tomcat.websocket.WsRemoteEndpointImplClient: ERROR
 
+# Compress JSON, HTML, CSS and JavaScript responses (for browsers that accept gzip): song library
+# listings and the Web UI's app.js shrink several-fold, which matters most on phones. Production's
+# nginx passes these through as-is (it compresses only text/html itself).
+server:
+  compression:
+    enabled: true
+    mime-types: application/json,text/html,text/css,text/javascript,application/javascript
+    min-response-size: 2KB
+
 spring:
   application:
     name: JukeANator

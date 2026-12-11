@@ -1417,6 +1417,14 @@ input {
   margin: 0 0 1rem;
 }
 
+/* Genre Details / Browse Music: says what the sort buttons below it are for. */
+.sort-by-label {
+  color: var(--muted);
+  font-size: 0.85rem;
+  font-weight: 600;
+  margin: 0 0 0.5rem;
+}
+
 .artist-tabs-bar {
   display: flex;
   gap: 0.5rem;
@@ -1450,17 +1458,27 @@ input {
   padding: 0.4rem 0.1rem 0.6rem;
 }
 
-.artist-sort-icon {
+/* Artist Details: switches the showing tab between Popularity and name order. */
+.artist-sort-btn {
   display: flex;
   align-items: center;
   justify-content: center;
-  width: 28px;
-  height: 28px;
+  width: 32px;
+  height: 32px;
+  padding: 0;
+  border: none;
   border-radius: 50%;
-  background: rgba(255,255,255,0.08);
-  color: var(--muted);
-  font-size: 0.85rem;
+  background: rgba(255,255,255,0.12);
+  color: #fff;
+  font-size: 1.05rem;
+  font-weight: 700;
+  line-height: 1;
+  cursor: pointer;
   flex-shrink: 0;
+}
+
+.artist-sort-btn:active {
+  background: rgba(255,255,255,0.22);
 }
 
 .artist-tab-panels {
