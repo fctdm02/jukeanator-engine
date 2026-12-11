@@ -196,12 +196,16 @@ For every release, only steps 1 and 2 are needed, followed by a message to the t
    - **Build the signed .ipa** usually takes 5 to 15 minutes.
    - **Publishing** uploads the build to App Store Connect.
 8. **ACTION: check the result.** A green check means the upload succeeded. If a step shows a red mark instead, click it to read the error; the `.ipa` and the Xcode logs are under **Artifacts**.
+9. **ACTION: check it was the right workflow.** Under **Build overview**, **Workflow** must say **iOS TestFlight**, and the steps must include **Build the signed .ipa**, with **Publishing** taking about a minute. If it says **iOS compile check (unsigned)** (steps "Build for the iOS Simulator without signing", **Publishing** a few seconds), nothing was sent to Apple even though the build is green (happened 2026-12-11): start again from item 3 and pick **iOS TestFlight**.
 
 #### 2. Wait for Apple to process the build
 
 1. **ACTION:** open appstoreconnect.apple.com, then **Apps, JukeANator, TestFlight**.
 2. **NO ACTION: wait.** The new build appears under **iOS Builds** as version (build number), for example **1.0.4 (3)**: the version from step 2 of Before either platform, and the build number N from step 1. It shows **Processing** for 10 to 30 minutes; Apple emails when it is done. Then it shows **Ready to Submit** or **Testing**, and the internal testers get it automatically.
 3. **ACTION, only if it shows Missing Compliance:** click it and answer the encryption question (the app uses only standard HTTPS). `Info.plist` already declares this (`ITSAppUsesNonExemptEncryption`), so it normally does not appear.
+4. **ACTION: check that the internal group has the build.** On the **iOS Builds** page, click the new build number (the blue number, for example **4**, under **Version 1.0.4**). The build's page opens on its **Test Information** tab. Under **Group**, **JukeANator testers** (Internal) must be listed; **Save** at the top right is greyed out when nothing needs saving. Automatic distribution normally adds the group by itself. If **Group (0)** shows instead, click the blue **+** next to **Group**, tick **JukeANator testers**, add it, and click **Save**.
+   - **NO ACTION: the group's Builds list can lag.** **INTERNAL TESTING, JukeANator testers, Builds** tab may go on listing only the older builds for several minutes after the build's page already shows the group (seen 2026-12-11 with 1.0.5 (4)). Trust the build's page; the list catches up after a while.
+   - **Optional: What to Test.** On the same page, the **What to Test** box shows testers a note next to the build in TestFlight. Type the same points as the tester message below and click **Save**.
 
 **The iOS release is done once step 2 shows the new build as Testing** in TestFlight, **INTERNAL TESTING, JukeANator testers**, **Builds** tab: the internal testers can install it from the TestFlight app. Older builds listed there (also "Testing") can be left alone; TestFlight installs the newest. The next thing to do is to install the build on an iPhone and test it. Steps 3 and 4 below are not part of a release.
 
