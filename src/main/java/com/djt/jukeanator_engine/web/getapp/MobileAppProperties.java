@@ -5,7 +5,7 @@ import org.springframework.boot.context.properties.ConfigurationProperties;
 /**
  * Where {@code /get-app} (the address printed in the jukebox QR codes) sends a phone, bound to the
  * {@code mobile-app:} YAML prefix. A blank store URL means that app is not published yet, so those
- * phones go to the Web/Mobile UI at {@link #getWebAppUrl()} instead.
+ * phones go to the store's own home page instead (see {@link GetAppController}).
  */
 @ConfigurationProperties(prefix = "mobile-app")
 public class MobileAppProperties {
@@ -15,9 +15,6 @@ public class MobileAppProperties {
 
   // Google Play listing, e.g. https://play.google.com/store/apps/details?id=com.djt.jukeanator
   private String androidStoreUrl;
-
-  // Everyone else (desktop browsers, other phones, and any phone whose app is not published yet).
-  private String webAppUrl = "/app/";
 
   public String getIosStoreUrl() {
     return iosStoreUrl;
@@ -33,13 +30,5 @@ public class MobileAppProperties {
 
   public void setAndroidStoreUrl(String androidStoreUrl) {
     this.androidStoreUrl = androidStoreUrl;
-  }
-
-  public String getWebAppUrl() {
-    return webAppUrl;
-  }
-
-  public void setWebAppUrl(String webAppUrl) {
-    this.webAppUrl = webAppUrl;
   }
 }

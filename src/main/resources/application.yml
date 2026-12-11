@@ -198,11 +198,14 @@ license-server:   # master mode only: www.jukeanator.com license server and publ
   site-base-url: https://www.jukeanator.com   # canonical public site origin for legacy-page 301s; blank = relative redirects
 
 # Where /get-app (the address printed in the jukebox QR codes) sends each phone. Leave a store URL
-# blank until that app is published; those phones go to web-app-url instead.
+# blank until that app is published; those phones go to the store's own home page instead
+# (App Store / Google Play). Everyone else (desktop browsers, other phones, crawlers) goes to the
+# website's home page, never to the Web/Mobile UI at /app/.
+# TODO: once the apps are publicly available, set both URLs to the JukeANator listings in the
+# production application.yml.
 mobile-app:
   ios-store-url: ~       # Apple App Store listing, e.g. https://apps.apple.com/us/app/jukeanator/id1234567890
   android-store-url: ~   # Google Play listing, e.g. https://play.google.com/store/apps/details?id=com.jukeanator.app
-  web-app-url: /app/     # everyone else: desktop browsers, other phones, and unpublished apps
 
 auto-update:   # nightly check for a newer published build; standalone and slave only (see "Automatic Updates" in WindowsConfig.md)
   enabled: true   # false = no check and no download (set this after rolling back a bad build)

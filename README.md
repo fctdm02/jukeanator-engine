@@ -422,5 +422,6 @@ The complete path from the current state to both apps being available in the sto
 
 ### 10. After approval
 
-- Set `mobile-app.ios-store-url` and `mobile-app.android-store-url` in the production `application.yml` (`/var/lib/jukeanator/config/application.yml`) and restart the application. The `/get-app` QR codes on the home page and marquees then send iPhones and Android phones to the right store, and everyone else to `/app/`.
+- Set `mobile-app.ios-store-url` and `mobile-app.android-store-url` in the production `application.yml` (`/var/lib/jukeanator/config/application.yml`) and restart the application. The `/get-app` QR codes on the home page and marquees then send iPhones and Android phones to the JukeANator listings. Until then (store URL blank), `GetAppController` sends them to the store's own home page (`https://apps.apple.com/`, `https://play.google.com/store/apps`). Everyone else, crawlers included, always goes to the home page `/`, never to `/app/`.
+- Also change the App Store and Google Play badge links under the QR code in `src/main/resources/static/index.html` (marked with a TODO comment) to the listings, then deploy.
 - Web UI changes reach app users only after a new app version is built and published (step 9), because the UI is bundled into the app. Server-only changes take effect immediately.

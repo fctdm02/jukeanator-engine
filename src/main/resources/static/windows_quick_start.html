@@ -27,6 +27,10 @@
     .guide-back { margin-top: 30px; }
     .guide .btn-large { margin: 6px 0; }
     .small-note { color: #666; font-size: 12px; }
+    .guide-shots { display: flex; flex-wrap: wrap; gap: 14px; margin: 10px 0 6px; }
+    .guide-shot { margin: 0; flex: 0 1 300px; max-width: 300px; }
+    .guide-shot img { display: block; width: 100%; height: auto; border: 1px solid #ccc; border-radius: 4px; }
+    .guide-shot figcaption { margin-top: 4px; font-size: 12px; line-height: 17px; color: #555; }
   </style>
   <link href="/assets/css/bootstrap-responsive.css" rel="stylesheet">
   <link href="/assets/css/jukeanator-1.0.0.css" rel="stylesheet">
@@ -116,7 +120,18 @@
 <ol>
 <li>Download <a href="/temp/new_kiosk.zip">new_kiosk.zip</a> on the computer that will be the jukebox.</li>
 <li>Open the <b>Downloads</b> folder, right-click <code>new_kiosk.zip</code> and choose <b>Extract All</b>.</li>
-<li>In the <b>Extract Compressed (Zipped) Folders</b> window, replace the suggested destination with <code>C:\</code> and click <b>Extract</b>. Do not enter <code>C:\new_kiosk</code> as the destination: the zip already contains the <code>new_kiosk</code> folder, so that would create <code>C:\new_kiosk\new_kiosk</code>.</li>
+<li>In the <b>Extract Compressed (Zipped) Folders</b> window, replace the suggested destination with <code>C:\</code> and click <b>Extract</b>. Do not enter <code>C:\new_kiosk</code> as the destination: the zip already contains the <code>new_kiosk</code> folder, so that would create <code>C:\new_kiosk\new_kiosk</code>.
+<div class="guide-shots">
+<figure class="guide-shot">
+<a href="/images/guides/windows_extract_suggested_destination.png"><img src="/images/guides/windows_extract_suggested_destination.png" width="614" height="454" alt="Extract Compressed (Zipped) Folders window showing the suggested destination C:\Users\[your_user_id]\Downloads\new_kiosk"></a>
+<figcaption><b>Before:</b> Windows suggests a folder in <b>Downloads</b>.</figcaption>
+</figure>
+<figure class="guide-shot">
+<a href="/images/guides/windows_extract_c_drive_destination.png"><img src="/images/guides/windows_extract_c_drive_destination.png" width="614" height="454" alt="Extract Compressed (Zipped) Folders window with the destination changed to C:\"></a>
+<figcaption><b>After:</b> the destination is just <code>C:\</code>. Click <b>Extract</b>.</figcaption>
+</figure>
+</div>
+</li>
 <li>Open <code>C:\new_kiosk</code> in File Explorer and check that <code>GO.CMD</code> is directly inside it (the full path must be <code>C:\new_kiosk\GO.CMD</code>). If you see a second <code>new_kiosk</code> folder instead, delete <code>C:\new_kiosk</code> and extract again to <code>C:\</code>.</li>
 </ol>
 <p>Alternatively, extract it from a Command Prompt:</p>
