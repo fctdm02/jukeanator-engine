@@ -688,10 +688,25 @@
   let historyIdx = 0;           // this app's position in the browser history (0 = first entry)
   let historyOverride = null;   // 'replace' or 'skip' while a render must not push an entry
   let suppressedPops = 0;       // popstate events caused by our own history.go(), to ignore
-  // { song, opts } to reopen in showSongPopup once the patron comes back from a credits-shortfall
-  // detour to Add Funds. Cleared defensively in renderMain() for any non-addfunds tab, so leaving
-  // Add Funds any other way than Back can't leave a stale value for a later Back to pick up.
-  let pendingSongPopupReopen = null;
+  // Where to return the patron after a credits-shortfall detour (tapping an "Add N Credits"
+  // warning) to Add Funds or, when signed out, to Login:
+  //   { kind: 'popup', song, opts } -- reopen the song popup over the same song
+  //   { kind: 'queue', selectedKey } -- the Song Queue screen, with the same song selected
+  // Consumed by one Back step out of the detour (showHistoryEntry) or by a successful login
+  // (afterLogin). Cleared defensively in renderMain() for any non-addfunds tab, so leaving the
+  // detour any other way can't leave a stale value for a later Back or login to pick up.
+  let pendingCreditsReturn = null;
+
+  /** Sends a patron who tapped a credits-shortfall warning to Add Funds, or to Login if signed out. */
+  function handleCreditsShortfall(returnTo) {
+    pendingCreditsReturn = returnTo;
+    if (!state.token) {
+      state.pendingScreen = null;
+      renderLogin();
+    } else {
+      renderMain('addfunds');
+    }
+  }
 
   function historySnapshot() {
     return {
@@ -822,15 +837,16 @@
     }
     const trimmed = tab !== entry.tab || stack.length !== entry.stack.length;
 
-    // An actual Back (not Forward, not reload) landing anywhere but Add Funds, while a reopen is
+    // An actual Back (not Forward, not reload) landing anywhere but Add Funds, while a return is
     // pending, means this is the one Back step out of the credits-shortfall detour. Capture into
     // a local and null out the module-level slot right now -- before the render below (and
     // renderMain's own defensive clear) gets a chance to run -- so there's no race between
-    // "clear on other navigation" and "consume for reopen".
+    // "clear on other navigation" and "consume for reopen". A Song Queue return needs nothing
+    // more: its history entry already carries the selected song (see renderSongQueue).
     let reopen = null;
-    if (direction < 0 && tab !== 'addfunds' && pendingSongPopupReopen) {
-      reopen = pendingSongPopupReopen;
-      pendingSongPopupReopen = null;
+    if (direction < 0 && tab !== 'addfunds' && pendingCreditsReturn) {
+      if (pendingCreditsReturn.kind === 'popup') reopen = pendingCreditsReturn;
+      pendingCreditsReturn = null;
     }
 
     currentAuthView = null;
@@ -936,7 +952,7 @@
       case 'search-results':    renderSearchResults(params.query, params.result); break;
       case 'artist-detail':     renderArtistDetail(params);      break;
       case 'album-detail':      renderAlbumDetail(params);       break;
-      case 'song-queue':        renderSongQueue();                break;
+      case 'song-queue':        renderSongQueue(params);          break;
       default:                  renderMain(state.currentMainTab);
     }
   }
@@ -960,7 +976,7 @@
   async function renderMain(tab = 'music') {
     activeContentPanelScrollHandler = null;
     cancelActiveVoiceSearch();
-    if (tab !== 'addfunds') pendingSongPopupReopen = null;
+    if (tab !== 'addfunds') pendingCreditsReturn = null;
     state.currentMainTab = tab;
     state.navStack = [];
     currentAuthView = null;
@@ -2874,7 +2890,18 @@
 
   function afterLogin() {
     state.pendingScreen = null;
-    renderMain('music');
+    // Signing in from a credits-shortfall warning returns the patron to where they tapped it.
+    // Captured before renderMain, which clears the module-level slot for the music tab.
+    const returnTo = pendingCreditsReturn;
+    pendingCreditsReturn = null;
+    const mainRender = renderMain('music');
+    if (!returnTo) return;
+    // renderMain awaits a fresh credits fetch before resolving, so the reopened popup or queue
+    // buttons reflect the patron's real balance.
+    Promise.resolve(mainRender).then(() => {
+      if (returnTo.kind === 'popup') showSongPopup(returnTo.song, returnTo.opts);
+      else if (returnTo.kind === 'queue') navigateSub('song-queue', { selectedKey: returnTo.selectedKey });
+    });
   }
 
   // ── Search ──────────────────────────────────────────────────────────────
@@ -3792,7 +3819,11 @@
   // handlers call it so the screen follows song transitions and other users' queue changes.
   let activeSongQueueRefresh = null;
 
-  async function renderSongQueue() {
+  /**
+   * @param params.selectedKey an `albumId:songId` key to select once the queue loads -- set when
+   *        the patron comes back from a credits-shortfall detour (see handleAction).
+   */
+  async function renderSongQueue(params = {}) {
     contentPanel.innerHTML = subScreenShell('Song Queue', '<div class="stub-placeholder">Loading&hellip;</div>');
     wireBackBtn();
     const subContent = contentPanel.querySelector('.sub-content');
@@ -3801,6 +3832,7 @@
     let topQueue = [];
     let selectedIndex = -1;
     let reloadSeq = 0;
+    let initialSelectedKey = params.selectedKey || null;
 
     function songKey(entry) {
       const s = entry?.song;
@@ -3809,13 +3841,14 @@
 
     async function reload() {
       const seq = ++reloadSeq;
-      const selectedKey = selectedIndex >= 0 ? songKey(topQueue[selectedIndex]) : null;
+      const selectedKey = selectedIndex >= 0 ? songKey(topQueue[selectedIndex]) : initialSelectedKey;
       const [np, queue] = await Promise.all([
         api('/api/song-player/nowPlayingSong').catch(() => null),
         api('/api/song-queue/queuedSongs').catch(() => []),
       ]);
       // Drop stale responses (a newer reload started) and responses for a screen that's gone.
       if (seq !== reloadSeq || !subContent.isConnected) return;
+      initialSelectedKey = null;
       nowPlaying = np;
       topQueue = (queue || []).slice(0, QUEUE_TOP_N);
       // Keep the same song selected as it moves, or clear the selection once it leaves the top N.
@@ -3921,6 +3954,7 @@
         const sub = btn.querySelector('.qab-sub');
         btn.classList.remove('state-grey', 'state-normal', 'state-warn');
         btn.disabled = true;
+        delete btn.dataset.shortfall;
         if (!entry || locked) {
           btn.classList.add('state-grey');
           sub.textContent = '';
@@ -3931,9 +3965,12 @@
           sub.textContent = formatCredits(cost);
           btn.disabled = false;
         } else {
+          // Tappable: the "ADD N CREDITS" warning leads to Add Funds (or Login), see handleAction.
           btn.classList.add('state-warn');
           const needed = cost - state.numCredits;
           sub.textContent = formatShortfall(needed);
+          btn.dataset.shortfall = '1';
+          btn.disabled = false;
         }
       }
 
@@ -3945,6 +3982,19 @@
     async function handleAction(action) {
       if (selectedIndex < 0) return;
       const entry = topQueue[selectedIndex];
+      if (state.numCredits < queueActionCost(entry.priority)) {
+        // Credits shortfall: off to Add Funds (or Login when signed out), like the song popup.
+        // Store the selection in this screen's history entry first, so Back -- or the return
+        // after signing in -- shows the queue with the same song still selected.
+        const selectedKey = songKey(entry);
+        const top = state.navStack[state.navStack.length - 1];
+        if (top && top.screen === 'song-queue') {
+          top.params = { ...(top.params || {}), selectedKey };
+          withHistory('replace', recordHistory);
+        }
+        handleCreditsShortfall({ kind: 'queue', selectedKey });
+        return;
+      }
       const song = entry.song;
       const endpoint = action === 'up' ? 'moveSongUpInQueue'
         : action === 'down' ? 'moveSongDownInQueue'
@@ -4181,17 +4231,17 @@
     }
 
     // Clicking the credits-shortfall warning (not some other reason the row is unavailable) sends
-    // the patron straight to Add Funds instead of sitting there unresponsive; the sheet reopens
-    // over the same song if they come back via Back (see pendingSongPopupReopen / showHistoryEntry).
-    function goToAddFunds() {
-      pendingSongPopupReopen = { song, opts };
+    // the patron straight to Add Funds -- or to Login when signed out -- instead of sitting there
+    // unresponsive; the sheet reopens over the same song if they come back via Back or sign in
+    // (see pendingCreditsReturn / showHistoryEntry / afterLogin).
+    function onCreditsShortfall() {
       dismissSongPopup();
-      renderMain('addfunds');
+      handleCreditsShortfall({ kind: 'popup', song, opts });
     }
 
     document.getElementById('spaPlayPriority')?.addEventListener('click', async () => {
       if (ineligible || !priorityAllowed) { resetSongPopupTimer(); return; }
-      if (!canPriority) { goToAddFunds(); return; }
+      if (!canPriority) { onCreditsShortfall(); return; }
       resetSongPopupTimer();
       if (!(await confirmPlay(true, costPriority))) return;
       await submitPlay(priorityLevel, true);
@@ -4199,7 +4249,7 @@
 
     document.getElementById('spaPlay')?.addEventListener('click', async () => {
       if (ineligible) { resetSongPopupTimer(); return; }
-      if (!canPlay) { goToAddFunds(); return; }
+      if (!canPlay) { onCreditsShortfall(); return; }
       resetSongPopupTimer();
       if (!(await confirmPlay(false, costPlay))) return;
       await submitPlay(1, false);

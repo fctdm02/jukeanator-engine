@@ -7,4 +7,4 @@
 // profile. The app's own store version (versionName / MARKETING_VERSION) is separate and is shown
 // next to this number in the native apps. Commit this file with the deployed changes, so the next
 // Codemagic build of the mobile apps shows the same version as the website.
-window.JUKEANATOR_UI_VERSION = '1.0.0.22';
+window.JUKEANATOR_UI_VERSION = '1.0.0.23';
