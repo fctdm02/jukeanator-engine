@@ -1,0 +1,124 @@
+PayPal invoice template: Commercial Subscription
+================================================
+
+Texts for the PayPal invoice template used to bill the commercial subscription customers at the new
+price (from December 2026). PayPal character limits are shown for each field.
+
+
+TEMPLATE DETAILS
+----------------
+
+Template Name:
+Commercial Subscription
+
+Description (150 characters max):
+2027 annual renewal at $199.95 per jukebox (without ASCAP/BMI/SESAC licensing)
+
+Set as default template for new invoices: tick it if most invoices are this subscription.
+
+
+BILL TO
+-------
+
+Leave blank in the template. Choose the customer on each invoice.
+
+
+ITEMS
+-----
+
+Untick "Includes shippable items" (nothing is shipped).
+Type: Quantity
+
+Name:
+JukeANator Commercial Subscription (1 year)
+
+Qty: 1 (use 2 for a customer billed for two jukeboxes)
+
+Price per unit: 199.95
+
+Description (1000 characters max; shown to the customer under the item name). The same for every customer: each renewal pays for the next year.
+2027 annual renewal (without ASCAP/BMI/SESAC licensing). Includes both the legacy and new versions and their updates.
+
+Save item for future invoices: tick it.
+
+For a discounted customer, use Invoice discount on that invoice rather than changing the template.
+
+
+NOTE TO YOUR CUSTOMER (1000 characters max; this text is 958)
+---------------------
+
+Thank you for renewing your JukeANator subscription. In case you did not receive my December 11 email, here is a summary:
+
+1. ASCAP, BMI and SESAC licensing is no longer included. The Jukebox License Office closed in 2025, and each organization now charges every jukebox its own flat fee (a combined $1,168 per jukebox per year in 2026). For coverage, contact ASCAP (ascap.com/music-users), BMI (bmi.com/licensing) and SESAC (sesac.com/about-music-licensing).
+
+2. Your subscription price is reduced from $399 to $199.95 per jukebox per year. You still own your jukebox and keep 100% of its earnings.
+
+3. Your current JukeANator keeps working as long as your subscription is paid. The new JukeANator is included at no extra cost:
+Screenshots: https://www.jukeanator.com/screenshots.html
+Download: https://www.jukeanator.com/download.html
+Migration guide: https://www.jukeanator.com/legacy_migration.html
+
+Questions? Tom Myers, tmyers1@yahoo.com, 313-319-8105
+
+
+TERMS AND CONDITIONS (2500 characters max; this text is 1316)
+--------------------
+
+ASCAP, BMI and SESAC licensing: By paying this invoice, you acknowledge that public performance licensing from ASCAP, BMI and SESAC is not included in your JukeANator subscription, and that obtaining it, if you choose to, is your responsibility.
+
+For many years, a single license from the Jukebox License Office covered a jukebox for ASCAP, BMI and SESAC together. The Jukebox License Office closed in 2025. Each organization now licenses jukeboxes directly and charges the same flat fee for every jukebox: in 2026, $237 for ASCAP, $485 for BMI and $446 for SESAC, a combined $1,168 per jukebox per year. These fees are separate from any license your business already holds for background music, television, DJs or live music. To license your location, contact each organization directly:
+ASCAP: https://www.ascap.com/music-users
+BMI: https://www.bmi.com/licensing
+SESAC: https://www.sesac.com/about-music-licensing/
+
+Subscription: The subscription covers one jukebox for one year and includes the current JukeANator application and its updates. Your current JukeANator application continues to work as long as the subscription is paid. You own your jukebox and keep 100% of its earnings.
+
+The JukeANator software is provided under the JukeANator License Agreement: https://www.jukeanator.com/license_agreement.html
+
+
+REFERENCE NUMBER
+----------------
+
+Leave blank in the template. On each invoice, enter the jukebox serial number (for example 564865152
+for Lucky 13), so each payment can be matched to its license record.
+
+
+MEMO TO SELF (only you see this)
+------------
+
+After payment: update last_paid_quarter for this customer's machine(s) on the license server.
+
+
+TEMPLATE OPTIONS
+----------------
+
+Schedule: Send right away. Due date: Due on receipt, or Due in 30 days to give customers time.
+Partial payment: off.
+Tipping: off.
+
+
+BUSINESS INFO (Template options, Business info; applies to all invoices, not just this template)
+-------------
+
+Legal business name: Digital Jukebox Technologies, LLC (edited in PayPal account settings, not here)
+Public business name: Digital Jukebox Technologies, LLC
+First name / Last name: Tom / Myers
+Email: tmyers@jukeanator.com
+Address: 325 E. Seventh St., Royal Oak, MI 48067, United States
+Phone number: the business phone on the PayPal account
+Website: https://www.jukeanator.com
+Tax ID: blank
+
+Logo: upload the outlined JukeANator logo here, not under Upload files (Upload files sends an
+attachment; the Logo is shown on the invoice page and PDF). Use either:
+  src/main/resources/static/images/JukeANatorLogoOutlined.png (660 x 159, transparent background)
+  tools/brochure/jukeanator-logo-outlined-cropped.png (1723 x 414, same design, higher resolution)
+
+Email notes:
+- The Email dropdown only lists addresses confirmed on the PayPal account. To use a different
+  address, add and confirm it in PayPal's account settings first; it then appears in the dropdown.
+- tmyers@jukeanator.com forwards to the Yahoo inbox through a Postfix alias on the production server
+  (/etc/postfix/virtual, added 2026-12-12), so customer replies to invoices arrive there. If this
+  email is ever changed, make sure the new address has an alias in /etc/postfix/virtual too.
+
+Click Preview before saving to check how the note and terms look to the customer.
