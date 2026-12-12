@@ -688,6 +688,10 @@
   let historyIdx = 0;           // this app's position in the browser history (0 = first entry)
   let historyOverride = null;   // 'replace' or 'skip' while a render must not push an entry
   let suppressedPops = 0;       // popstate events caused by our own history.go(), to ignore
+  // { song, opts } to reopen in showSongPopup once the patron comes back from a credits-shortfall
+  // detour to Add Funds. Cleared defensively in renderMain() for any non-addfunds tab, so leaving
+  // Add Funds any other way than Back can't leave a stale value for a later Back to pick up.
+  let pendingSongPopupReopen = null;
 
   function historySnapshot() {
     return {
@@ -818,10 +822,22 @@
     }
     const trimmed = tab !== entry.tab || stack.length !== entry.stack.length;
 
+    // An actual Back (not Forward, not reload) landing anywhere but Add Funds, while a reopen is
+    // pending, means this is the one Back step out of the credits-shortfall detour. Capture into
+    // a local and null out the module-level slot right now -- before the render below (and
+    // renderMain's own defensive clear) gets a chance to run -- so there's no race between
+    // "clear on other navigation" and "consume for reopen".
+    let reopen = null;
+    if (direction < 0 && tab !== 'addfunds' && pendingSongPopupReopen) {
+      reopen = pendingSongPopupReopen;
+      pendingSongPopupReopen = null;
+    }
+
     currentAuthView = null;
+    let mainRender = null;
     withHistory(trimmed ? 'replace' : 'skip', () => {
       if (stack.length === 0) {
-        renderMain(tab);
+        mainRender = renderMain(tab);
       } else {
         state.currentMainTab = tab;
         state.navStack = stack;
@@ -829,6 +845,12 @@
         renderSubScreen(stack[stack.length - 1].screen, stack[stack.length - 1].params);
       }
     });
+
+    if (reopen) {
+      // renderMain awaits a fresh credits fetch before resolving, so a reopened sheet already
+      // reflects any funds the patron just added.
+      Promise.resolve(mainRender).then(() => showSongPopup(reopen.song, reopen.opts));
+    }
   }
 
   window.addEventListener('popstate', (e) => {
@@ -938,6 +960,7 @@
   async function renderMain(tab = 'music') {
     activeContentPanelScrollHandler = null;
     cancelActiveVoiceSearch();
+    if (tab !== 'addfunds') pendingSongPopupReopen = null;
     state.currentMainTab = tab;
     state.navStack = [];
     currentAuthView = null;
@@ -4042,6 +4065,10 @@
     const priorityCreditClass = priorityAllowed ? creditClass(canPriority) : 'spa-credits';
     const playCreditClass     = creditClass(canPlay);
     const warnMark = (can) => ineligible || can ? '' : ' ⚠';
+    // The warn case alone reads "Add N Credits" instead of the plain cost -- local to this sheet,
+    // so it doesn't change formatCredits' other callers (e.g. the "Not Enough Credits" dialog).
+    const creditsLabel = (can, cost) =>
+      (ineligible || can) ? formatCredits(cost, 'Credits') : `Add ${formatCredits(cost, 'Credits')}`;
 
     const overlay = document.createElement('div');
     overlay.id = 'songPopupOverlay';
@@ -4065,11 +4092,11 @@
         <div class="song-popup-geo-note">${escHtml(ineligibleSongMessage(song.songName, ineligibleReason))}</div>` : ''}
         <div class="${playClass}" id="spaPlay">
           <span class="spa-label">Play Song</span>
-          <span class="${playCreditClass}">${formatCredits(costPlay, 'Credits')}${warnMark(canPlay)}</span>
+          <span class="${playCreditClass}">${creditsLabel(canPlay, costPlay)}${warnMark(canPlay)}</span>
         </div>
         <div class="${priorityClass}" id="spaPlayPriority">
           <span class="spa-label">Play Priority Song</span>
-          <span class="${priorityCreditClass}">${priorityAllowed ? `${formatCredits(costPriority, 'Credits')}${warnMark(canPriority)}` : 'Not available'}</span>
+          <span class="${priorityCreditClass}">${priorityAllowed ? `${creditsLabel(canPriority, costPriority)}${warnMark(canPriority)}` : 'Not available'}</span>
         </div>`}
         <div class="song-popup-action song-popup-action--icon" id="spaArtist">
           <span class="spa-icon">&#128100;</span>
@@ -4153,15 +4180,26 @@
       return ok;
     }
 
+    // Clicking the credits-shortfall warning (not some other reason the row is unavailable) sends
+    // the patron straight to Add Funds instead of sitting there unresponsive; the sheet reopens
+    // over the same song if they come back via Back (see pendingSongPopupReopen / showHistoryEntry).
+    function goToAddFunds() {
+      pendingSongPopupReopen = { song, opts };
+      dismissSongPopup();
+      renderMain('addfunds');
+    }
+
     document.getElementById('spaPlayPriority')?.addEventListener('click', async () => {
-      if (!canPriority) { resetSongPopupTimer(); return; }
+      if (ineligible || !priorityAllowed) { resetSongPopupTimer(); return; }
+      if (!canPriority) { goToAddFunds(); return; }
       resetSongPopupTimer();
       if (!(await confirmPlay(true, costPriority))) return;
       await submitPlay(priorityLevel, true);
     });
 
     document.getElementById('spaPlay')?.addEventListener('click', async () => {
-      if (!canPlay) { resetSongPopupTimer(); return; }
+      if (ineligible) { resetSongPopupTimer(); return; }
+      if (!canPlay) { goToAddFunds(); return; }
       resetSongPopupTimer();
       if (!(await confirmPlay(false, costPlay))) return;
       await submitPlay(1, false);
