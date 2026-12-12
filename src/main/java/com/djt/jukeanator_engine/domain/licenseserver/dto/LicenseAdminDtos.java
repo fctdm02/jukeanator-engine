@@ -55,6 +55,12 @@ public final class LicenseAdminDtos {
 
   public record AddLicensesRequest(int count) {}
 
+  /**
+   * Set the paid-through quarter on every machine of a customer at once (blank clears it, meaning
+   * perpetual/unpaid).
+   */
+  public record SetQuarterRequest(String lastPaidQuarter) {}
+
   public record RevokeRequest(boolean revoked) {}
 
   /** Update a machine; null fields are left unchanged. */

@@ -21,6 +21,7 @@ import com.djt.jukeanator_engine.domain.licenseserver.dto.LicenseAdminDtos.Exten
 import com.djt.jukeanator_engine.domain.licenseserver.dto.LicenseAdminDtos.MachineDto;
 import com.djt.jukeanator_engine.domain.licenseserver.dto.LicenseAdminDtos.MachineRequest;
 import com.djt.jukeanator_engine.domain.licenseserver.dto.LicenseAdminDtos.RevokeRequest;
+import com.djt.jukeanator_engine.domain.licenseserver.dto.LicenseAdminDtos.SetQuarterRequest;
 import com.djt.jukeanator_engine.domain.licenseserver.service.LicenseServerService;
 
 /**
@@ -67,6 +68,12 @@ public class LicenseAdminController {
   @PostMapping("/customers/{id}/revoke")
   public CustomerDto revokeCustomer(@PathVariable int id, @RequestBody RevokeRequest request) {
     return licenseServerService.setCustomerRevoked(id, request.revoked());
+  }
+
+  @PostMapping("/customers/{id}/set-quarter")
+  public CustomerDto setCustomerMachinesQuarter(@PathVariable int id,
+      @RequestBody SetQuarterRequest request) {
+    return licenseServerService.setCustomerMachinesQuarter(id, request);
   }
 
   @PutMapping("/machines/{id}")

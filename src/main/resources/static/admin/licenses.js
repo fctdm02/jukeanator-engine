@@ -116,6 +116,8 @@
       el('div', { class: 'customer-actions' },
         el('button', { type: 'button', onclick: () => openCustomerDialog(c) }, 'Edit'),
         el('button', { type: 'button', onclick: () => addLicenses(c) }, 'Add licenses'),
+        el('button', { type: 'button', onclick: () => setCustomerQuarter(c) },
+          'Set quarter for all machines'),
         el('button', { type: 'button', class: c.revoked ? '' : 'danger',
           onclick: () => setRevoked(c) }, c.revoked ? 'Unrevoke' : 'Revoke')));
 
@@ -176,6 +178,15 @@
     if (revoked && !confirm('Revoke every computer of ' + c.email + '?')) return;
     run(() => api(API + '/customers/' + c.id + '/revoke',
       { method: 'POST', body: JSON.stringify({ revoked }) }));
+  }
+
+  function setCustomerQuarter(c) {
+    if (!c.machines.length) { alert('This customer has no registered computers.'); return; }
+    const q = prompt('Paid-through quarter for every computer of ' + c.email
+      + ' (e.g. 4Q2027; blank for perpetual):', '');
+    if (q === null) return;
+    run(() => api(API + '/customers/' + c.id + '/set-quarter',
+      { method: 'POST', body: JSON.stringify({ lastPaidQuarter: q.trim().toUpperCase() }) }));
   }
 
   function extend(m) {

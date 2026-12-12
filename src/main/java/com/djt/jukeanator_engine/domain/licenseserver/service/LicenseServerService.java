@@ -10,6 +10,7 @@ import com.djt.jukeanator_engine.domain.licenseserver.dto.LicenseAdminDtos.Custo
 import com.djt.jukeanator_engine.domain.licenseserver.dto.LicenseAdminDtos.ExtendRequest;
 import com.djt.jukeanator_engine.domain.licenseserver.dto.LicenseAdminDtos.MachineDto;
 import com.djt.jukeanator_engine.domain.licenseserver.dto.LicenseAdminDtos.MachineRequest;
+import com.djt.jukeanator_engine.domain.licenseserver.dto.LicenseAdminDtos.SetQuarterRequest;
 import com.djt.jukeanator_engine.domain.licenseserver.dto.ProvisionOutcome;
 
 /**
@@ -57,6 +58,9 @@ public interface LicenseServerService {
   CustomerDto addLicenses(int customerId, AddLicensesRequest request);
 
   CustomerDto setCustomerRevoked(int customerId, boolean revoked);
+
+  /** Sets the paid-through quarter on every machine belonging to this customer. */
+  CustomerDto setCustomerMachinesQuarter(int customerId, SetQuarterRequest request);
 
   MachineDto updateMachine(int machineId, MachineRequest request);
 

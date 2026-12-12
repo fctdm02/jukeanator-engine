@@ -26,6 +26,7 @@ import com.djt.jukeanator_engine.domain.licenseserver.dto.LicenseAdminDtos.Custo
 import com.djt.jukeanator_engine.domain.licenseserver.dto.LicenseAdminDtos.ExtendRequest;
 import com.djt.jukeanator_engine.domain.licenseserver.dto.LicenseAdminDtos.MachineDto;
 import com.djt.jukeanator_engine.domain.licenseserver.dto.LicenseAdminDtos.MachineRequest;
+import com.djt.jukeanator_engine.domain.licenseserver.dto.LicenseAdminDtos.SetQuarterRequest;
 import com.djt.jukeanator_engine.domain.licenseserver.dto.ProvisionOutcome;
 import com.djt.jukeanator_engine.domain.licenseserver.model.ClientKind;
 import com.djt.jukeanator_engine.domain.licenseserver.model.LicenseCustomerEntity;
@@ -275,9 +276,17 @@ public class LicenseServerServiceImpl implements LicenseServerService {
 
   // ================================================================ administration
 
+  /**
+   * The license administration page only manages commercial-subscription customers (tiers
+   * {@link LicenseTier#CR}/{@link LicenseTier#CD}, database letters R/A); other tiers are managed
+   * elsewhere.
+   */
   @Override
   public List<CustomerDto> searchCustomers(String q) {
-    return repository.searchCustomers(q, SEARCH_LIMIT).stream().map(this::toDto).toList();
+    return repository.searchCustomers(q, SEARCH_LIMIT).stream()
+        .filter(c -> LicenseTier.fromLetter(c.getLicenseType()).map(LicenseTier::isSubscription)
+            .orElse(false))
+        .map(this::toDto).toList();
   }
 
   @Override
@@ -355,6 +364,21 @@ public class LicenseServerServiceImpl implements LicenseServerService {
     LicenseCustomerEntity c = loadCustomer(customerId);
     c.setRevoked(revoked);
     return toDto(repository.saveCustomer(c));
+  }
+
+  @Override
+  public synchronized CustomerDto setCustomerMachinesQuarter(int customerId,
+      SetQuarterRequest request) {
+    LicenseCustomerEntity c = loadCustomer(customerId);
+    String q = request.lastPaidQuarter() == null ? "" : request.lastPaidQuarter().trim();
+    if (!q.isEmpty()) {
+      requireAcceptableQuarter(SubscriptionQuarter.parse(q));
+    }
+    for (LicenseMachineEntity m : repository.findMachinesByCustomer(customerId)) {
+      m.setLastPaidQuarter(q);
+      repository.saveMachine(m);
+    }
+    return toDto(c);
   }
 
   @Override
