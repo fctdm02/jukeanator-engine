@@ -6,6 +6,8 @@ import java.time.Clock;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.ZoneId;
+import java.time.ZonedDateTime;
+import java.util.Comparator;
 import java.util.List;
 import java.util.Locale;
 import java.util.Optional;
@@ -56,6 +58,9 @@ public class LicenseServerServiceImpl implements LicenseServerService {
   private static final Logger log = LoggerFactory.getLogger(LicenseServerServiceImpl.class);
 
   private static final int SEARCH_LIMIT = 500;
+
+  /** Machines not active for longer than this are left off the administration page. */
+  private static final int MACHINE_DISPLAY_YEARS = 2;
 
   private final LicenseServerRepository repository;
   private final ZoneId zone;
@@ -450,13 +455,32 @@ public class LicenseServerServiceImpl implements LicenseServerService {
         .orElseThrow(() -> new ResourceNotFoundException("Machine " + id + " not found"));
   }
 
+  /**
+   * The customer DTO lists only the machines active within {@link #MACHINE_DISPLAY_YEARS} years
+   * (by last heartbeat, or by last license issue for a machine provisioned but not yet heard
+   * from), most recently active first. Hidden machines remain in the database and are still
+   * covered by customer-wide operations such as {@link #setCustomerMachinesQuarter}.
+   */
   private CustomerDto toDto(LicenseCustomerEntity c) {
+    Instant cutoff = ZonedDateTime.now(clock.withZone(zone))
+        .minusYears(MACHINE_DISPLAY_YEARS).toInstant();
     List<MachineDto> machines = c.getPersistentIdentity() == null ? List.of()
         : repository.findMachinesByCustomer(c.getPersistentIdentity()).stream()
+            .filter(m -> {
+              Instant active = lastActivity(m);
+              return active != null && active.isAfter(cutoff);
+            })
+            .sorted(Comparator.comparing(LicenseServerServiceImpl::lastActivity,
+                Comparator.nullsLast(Comparator.reverseOrder())))
             .map(this::toDto).toList();
     return new CustomerDto(c.getPersistentIdentity(), c.getCustomerName(), c.getEmail(),
         c.getPhoneNumber(), c.getAddress(), c.getNotes(), c.getLicenseType(),
         c.getAvailableLicenses(), c.isRevoked(), c.isAutoCreated(), c.getDateAdded(), machines);
+  }
+
+  /** Last heartbeat, or the last license issue for a machine that has not heartbeated yet. */
+  private static Instant lastActivity(LicenseMachineEntity m) {
+    return m.getLastHeartbeatAt() != null ? m.getLastHeartbeatAt() : m.getLastLicenseIssuedAt();
   }
 
   private MachineDto toDto(LicenseMachineEntity m) {

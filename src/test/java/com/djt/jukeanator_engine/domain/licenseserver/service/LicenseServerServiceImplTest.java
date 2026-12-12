@@ -8,8 +8,10 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.time.Clock;
+import java.time.Instant;
 import java.time.ZoneId;
 import java.time.ZonedDateTime;
+import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
@@ -25,6 +27,7 @@ import com.djt.jukeanator_engine.domain.license.legacy.LicenseTier;
 import com.djt.jukeanator_engine.domain.licenseserver.dto.LegacyClientRequest;
 import com.djt.jukeanator_engine.domain.licenseserver.dto.LicenseAdminDtos.CustomerRequest;
 import com.djt.jukeanator_engine.domain.licenseserver.dto.LicenseAdminDtos.ExtendRequest;
+import com.djt.jukeanator_engine.domain.licenseserver.dto.LicenseAdminDtos.MachineDto;
 import com.djt.jukeanator_engine.domain.licenseserver.dto.ProvisionOutcome;
 import com.djt.jukeanator_engine.domain.licenseserver.model.LicenseCustomerEntity;
 import com.djt.jukeanator_engine.domain.licenseserver.model.LicenseMachineEntity;
@@ -197,7 +200,34 @@ class LicenseServerServiceImplTest {
     assertNull(c.getPhoneNumber());
   }
 
+  @Test
+  void getCustomer_listsOnlyRecentlyActiveMachines_mostRecentFirst() {
+    customer("A", 0);
+    int customerId = repository.customers.get(0).getPersistentIdentity();
+    Instant now = CLOCK.instant();
+    machine(customerId, "OLD", now.minus(3 * 365, ChronoUnit.DAYS), null);
+    machine(customerId, "NEVER", null, null);
+    machine(customerId, "RECENT", now.minus(10, ChronoUnit.DAYS), null);
+    machine(customerId, "NEWEST", now.minus(1, ChronoUnit.HOURS), null);
+    machine(customerId, "PROVISIONED", null, now.minus(5, ChronoUnit.DAYS));
+
+    List<String> serials = service.getCustomer(customerId).machines().stream()
+        .map(MachineDto::serialNumber).toList();
+
+    assertEquals(List.of("NEWEST", "PROVISIONED", "RECENT"), serials);
+  }
+
   // ---------------------------------------------------------------- helpers
+
+  private void machine(int customerId, String serial, Instant lastHeartbeat,
+      Instant lastLicenseIssued) {
+    LicenseMachineEntity m = new LicenseMachineEntity();
+    m.setCustomerId(customerId);
+    m.setSerialNumber(serial);
+    m.setLastHeartbeatAt(lastHeartbeat);
+    m.setLastLicenseIssuedAt(lastLicenseIssued);
+    repository.saveMachine(m);
+  }
 
   private LegacyClientRequest request(String serial, String wireType) {
     return new LegacyClientRequest(serial, LicenseTier.normalizeWireLicenseType(wireType), EMAIL,

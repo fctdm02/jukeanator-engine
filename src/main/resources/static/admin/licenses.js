@@ -7,6 +7,7 @@
   const API = '/api/admin/licenses';
   const $ = (id) => document.getElementById(id);
   let editingCustomerId = null;
+  const expandedCustomers = new Set();
 
   function token() {
     try { return localStorage.getItem('jwt'); } catch (e) { return null; }
@@ -105,14 +106,25 @@
   }
 
   function renderCustomer(c) {
+    // The server lists only computers active in the last two years, most recent first. They stay
+    // collapsed behind the "+" toggle until expanded; expansion survives the re-render that
+    // follows every action.
+    const expanded = expandedCustomers.has(c.id);
+    const toggle = el('button', { type: 'button', class: 'toggle',
+      'aria-expanded': String(expanded),
+      title: expanded ? 'Hide computers' : 'Show computers' }, expanded ? '−' : '+');
+
     const head = el('div', { class: 'customer-head' },
-      el('div', {},
-        el('strong', {}, c.customerName),
-        c.revoked ? el('span', { class: 'badge revoked' }, 'revoked') : null,
-        c.autoCreated ? el('span', { class: 'badge auto' }, 'auto-created') : null,
-        el('div', { class: 'meta' },
-          c.email + '  |  type ' + c.licenseType + '  |  ' + c.availableLicenses
-          + ' license(s) available  |  added ' + fmt(c.dateAdded))),
+      el('div', { class: 'customer-title' },
+        toggle,
+        el('div', {},
+          el('strong', {}, c.customerName),
+          c.revoked ? el('span', { class: 'badge revoked' }, 'revoked') : null,
+          c.autoCreated ? el('span', { class: 'badge auto' }, 'auto-created') : null,
+          el('div', { class: 'meta' },
+            c.email + '  |  type ' + c.licenseType + '  |  ' + c.availableLicenses
+            + ' license(s) available  |  ' + c.machines.length
+            + ' active computer(s)  |  added ' + fmt(c.dateAdded)))),
       el('div', { class: 'customer-actions' },
         el('button', { type: 'button', onclick: () => openCustomerDialog(c) }, 'Edit'),
         el('button', { type: 'button', onclick: () => addLicenses(c) }, 'Add licenses'),
@@ -125,7 +137,8 @@
 
     let machines;
     if (!c.machines.length) {
-      machines = el('p', { class: 'hint' }, 'No registered computers.');
+      machines = el('p', { class: 'hint' },
+        'No computers active in the last two years.');
     } else {
       const header = el('tr', {}, ...['Serial number', 'Paid through', 'Location', 'Client',
         'Last heartbeat', 'Heartbeats', 'License issued', ''].map((h) => el('th', {}, h)));
@@ -149,7 +162,17 @@
       machines = el('div', { class: 'table-wrap' }, el('table', {}, el('thead', {}, header),
         el('tbody', {}, ...rows)));
     }
-    return el('div', { class: 'customer' }, head, notes, machines);
+    const body = el('div', { class: 'customer-machines' }, machines);
+    body.hidden = !expanded;
+    toggle.addEventListener('click', () => {
+      const show = body.hidden;
+      body.hidden = !show;
+      if (show) expandedCustomers.add(c.id); else expandedCustomers.delete(c.id);
+      toggle.textContent = show ? '−' : '+';
+      toggle.setAttribute('aria-expanded', String(show));
+      toggle.title = show ? 'Hide computers' : 'Show computers';
+    });
+    return el('div', { class: 'customer' }, head, notes, body);
   }
 
   // ------------------------------------------------------------------ actions
@@ -181,7 +204,8 @@
   }
 
   function setCustomerQuarter(c) {
-    if (!c.machines.length) { alert('This customer has no registered computers.'); return; }
+    // c.machines lists only recently active computers; the server applies the quarter to every
+    // registered computer of the customer, including ones hidden here.
     const q = prompt('Paid-through quarter for every computer of ' + c.email
       + ' (e.g. 4Q2027; blank for perpetual):', '');
     if (q === null) return;

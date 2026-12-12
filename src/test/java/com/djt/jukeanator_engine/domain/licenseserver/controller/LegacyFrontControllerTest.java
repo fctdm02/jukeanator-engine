@@ -214,6 +214,12 @@ class LegacyFrontControllerTest {
     }
 
     @Override
+    public LicenseAdminDtos.CustomerDto setCustomerMachinesQuarter(int id,
+        LicenseAdminDtos.SetQuarterRequest r) {
+      return null;
+    }
+
+    @Override
     public LicenseAdminDtos.MachineDto updateMachine(int id, LicenseAdminDtos.MachineRequest r) {
       return null;
     }

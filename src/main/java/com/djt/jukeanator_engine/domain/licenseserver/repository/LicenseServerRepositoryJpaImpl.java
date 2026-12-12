@@ -68,7 +68,10 @@ public final class LicenseServerRepositoryJpaImpl implements LicenseServerReposi
             + " where lower(c.customerName) like :p or lower(c.email) like :p"
             + " or c.persistentIdentity in (select m.customerId from LicenseMachineEntity m"
             + "   where lower(m.serialNumber) like :p or lower(m.locationName) like :p)"
-            + " order by c.customerName", LicenseCustomerEntity.class)
+            // Newest first. Imported rows were given persistent_identity = base + legacy
+            // CUSTOMER_ID (docs/license/legacy-import.sql), and later customers take higher ids,
+            // so id order is the legacy CUSTOMER insertion order continued.
+            + " order by c.persistentIdentity desc", LicenseCustomerEntity.class)
         .setParameter("p", pattern)
         .setMaxResults(limit)
         .getResultList());
@@ -97,7 +100,7 @@ public final class LicenseServerRepositoryJpaImpl implements LicenseServerReposi
   public List<LicenseMachineEntity> findMachinesByCustomer(int customerId) {
     return inTransaction(() -> entityManager
         .createQuery("select m from LicenseMachineEntity m where m.customerId = :c"
-            + " order by m.serialNumber", LicenseMachineEntity.class)
+            + " order by m.lastHeartbeatAt desc, m.serialNumber", LicenseMachineEntity.class)
         .setParameter("c", customerId)
         .getResultList());
   }

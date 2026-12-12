@@ -84,6 +84,14 @@ button.danger { color: var(--danger); }
 
 .customer-head { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 8px; }
 .customer-head .meta { color: var(--muted); }
+.customer-title { display: flex; align-items: flex-start; gap: 10px; }
+.toggle {
+  flex: none;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  font: 600 16px/1 ui-monospace, Consolas, monospace;
+}
 .customer-actions { display: flex; flex-wrap: wrap; gap: 6px; }
 
 .badge {
