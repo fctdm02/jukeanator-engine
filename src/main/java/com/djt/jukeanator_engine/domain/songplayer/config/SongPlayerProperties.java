@@ -4,6 +4,9 @@ import java.util.ArrayList;
 import java.util.List;
 import org.springframework.boot.context.properties.ConfigurationProperties;
 import org.springframework.validation.annotation.Validated;
+import com.djt.jukeanator_engine.domain.common.utils.OperatingSystemDetector;
+import com.djt.jukeanator_engine.domain.common.utils.OperatingSystemDetector.OSType;
+import jakarta.annotation.PostConstruct;
 
 @Validated
 @ConfigurationProperties(prefix = "song-player")
@@ -29,6 +32,21 @@ public class SongPlayerProperties {
 
   // VLC-ONLY VOLUME NORMALIZATION (libVLC's normvol audio filter)
   private boolean volumeNormalizationEnabled = false;
+
+  /**
+   * Winamp is Windows-only. A {@code player-type: winamp} inherited from the bundled default or a
+   * config copied from a Windows install is corrected to {@code vlc} here, once, right after
+   * binding -- so every reader (the Settings screen, the player factory, startup logging) sees the
+   * player type that will actually be used, instead of a stale "winamp" that would silently never
+   * apply.
+   */
+  @PostConstruct
+  void normalizePlayerTypeForOperatingSystem() {
+    if ("winamp".equals(playerType)
+        && OperatingSystemDetector.getOperatingSystem() != OSType.WINDOWS) {
+      playerType = "vlc";
+    }
+  }
 
   public String getPlayerType() {
     return playerType;

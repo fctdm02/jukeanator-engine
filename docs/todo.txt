@@ -12,7 +12,16 @@ Still open:
 
 - Create write up for Apple Store review (and Google Play Store review)
 
-- Mobile/web view, switching from one blue button to the other, doesn't work for is back button.  
+- Update JukeANator Facebook page
+
+- Web UI: if not enough credits, when user clicks on red warning (entire row), display a pop-up as to how many credits then need to queue the song. 
+  Then give a link that takes them to the Add Funds page
+
+- Update screenshots page for generic location logo, as well as for widescreen and portrait modes
+
+- Have genre grid and home legacy grid be configurable for rows and columns
+ 
+- DONE Mobile/web view, switching from one blue button to the other, doesn't work for is back button.  
 Artist view  and albums/songs
 
 - Add setting for mobile app to be able to specify server to communicate with.

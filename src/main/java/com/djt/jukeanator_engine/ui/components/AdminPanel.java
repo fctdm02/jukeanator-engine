@@ -17,12 +17,15 @@ import java.awt.GridLayout;
 import java.awt.HeadlessException;
 import java.awt.Insets;
 import java.awt.RenderingHints;
+import java.awt.image.BufferedImage;
 import java.awt.event.WindowAdapter;
 import java.awt.event.WindowEvent;
 import java.io.File;
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.concurrent.atomic.AtomicReference;
 import javax.imageio.ImageIO;
 import javax.swing.BorderFactory;
@@ -32,6 +35,7 @@ import javax.swing.DefaultListCellRenderer;
 import javax.swing.DefaultListModel;
 import javax.swing.JButton;
 import javax.swing.JCheckBox;
+import javax.swing.JComboBox;
 import javax.swing.JComponent;
 import javax.swing.JDialog;
 import javax.swing.JFileChooser;
@@ -52,10 +56,12 @@ import com.djt.jukeanator_engine.domain.license.legacy.SubscriptionQuarter;
 import com.djt.jukeanator_engine.domain.license.model.LicenseStatus;
 import com.djt.jukeanator_engine.domain.license.service.LicenseService;
 import com.djt.jukeanator_engine.domain.songlibrary.dto.AlbumDto;
+import com.djt.jukeanator_engine.domain.songlibrary.dto.GenreDto;
 import com.djt.jukeanator_engine.domain.songlibrary.dto.ScanRequest;
 import com.djt.jukeanator_engine.domain.songlibrary.exception.SongScanCancelledException;
 import com.djt.jukeanator_engine.domain.songlibrary.service.ScanProgressMonitor;
 import com.djt.jukeanator_engine.domain.songlibrary.service.SongLibraryService;
+import com.djt.jukeanator_engine.domain.songlibrary.service.utils.CoverArtDownloader;
 import com.djt.jukeanator_engine.domain.songplayer.service.SongPlayerService;
 import com.djt.jukeanator_engine.domain.songqueue.dto.AddAlbumToQueueRequest;
 import com.djt.jukeanator_engine.domain.songqueue.dto.ChangeSongQueueRequest;
@@ -461,6 +467,7 @@ public class AdminPanel extends JPanel {
     strip.add(lockQueueButton);
     strip.add(unlockQueueButton);
     strip.add(Box.createVerticalGlue());
+    strip.add(sideButton(UiComponentNames.ADMIN_EDIT_GENRES_BUTTON, "Edit\nGenres", ColorTheme.get().accentViolet, e -> doEditGenres()));
     strip.add(sideButton(UiComponentNames.ADMIN_EDIT_ALBUM_BUTTON, "Edit\nAlbum", ColorTheme.get().accentViolet, e -> doEditAlbum()));
     strip.add(sideButton(UiComponentNames.ADMIN_RESET_STATS_BUTTON, "Reset\nStats", ColorTheme.get().accentViolet, e -> doResetStats()));
     strip.add(sideButton(UiComponentNames.ADMIN_RESCAN_LIBRARY_BUTTON, "Rescan\nLibrary", ColorTheme.get().accentViolet, e -> doRescan()));
@@ -2181,6 +2188,519 @@ public class AdminPanel extends JPanel {
 
     private void showWarning(String message) {
       showStatus(message, ColorTheme.get().accentOrange);
+    }
+
+    private void showSuccess(String message) {
+      showStatus(message, ColorTheme.get().accentGreen);
+    }
+
+    private void showStatus(String message, Color color) {
+
+      String escaped = message.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;");
+      statusLabel.setForeground(color);
+      statusLabel.setText("<html><body style='width: 420px;'>" + escaped + "</body></html>");
+      content.revalidate();
+      content.repaint();
+    }
+  }
+
+  // ─────────────────────────────────────────────────────────────────────────
+  // GENRES (SongLibraryService)
+  // ─────────────────────────────────────────────────────────────────────────
+  private void doEditGenres() {
+
+    SwingSecurityUtil.runAsync(() -> {
+      try {
+        List<GenreDto> genres = songLibraryService.getGenres(songLibraryService.getOwnLocationId());
+        SwingUtilities.invokeLater(() -> new EditGenresForm(genres).show());
+      } catch (Exception ex) {
+        ex.printStackTrace();
+        SwingUtilities.invokeLater(() -> showOverlayMessage("Error",
+            "Could not load genres: "
+                + (ex.getMessage() != null ? ex.getMessage() : ex.toString()),
+            ColorTheme.get().accentRed));
+      }
+    });
+  }
+
+  /**
+   * Lets the operator replace a genre's artwork with their own image, picked from the file system
+   * or downloaded from a URL. Saves to {@code <dataDir>/images/<genre name>.png} -- the override
+   * location {@link ImageLoader#loadImageFromDataDir} and the web UI's genre image endpoint
+   * already check before falling back to the bundled default, so dropping a correctly-named file
+   * there is all that is needed; nothing else has to be told about it.
+   *
+   * <p>
+   * The genre is chosen from a combo box populated from {@link SongLibraryService#getGenres}
+   * rather than typed in, so the saved file name is always one of the library's real genre names,
+   * never arbitrary user text.
+   *
+   * <p>
+   * Choosing a file or downloading from a URL writes the override immediately (there is no
+   * separate Save step) -- Close keeps whatever was written. Cancel instead reverts <em>only the
+   * currently selected genre</em> to how it was before this dialog session touched it, then
+   * closes; any other genre edited earlier in the same session keeps its change (see
+   * {@link EditGenresForm#cancelAndRevert() cancelAndRevert}).
+   *
+   * <p>
+   * Shown via {@link #showOverlayForm} rather than a separate {@code JDialog} window -- see
+   * {@link #overlayCard}.
+   */
+  private class EditGenresForm {
+
+    private static final int PREVIEW_SIZE = 160;
+    private static final int MAX_DOWNLOAD_DIMENSION = 1600;
+
+    private final JComboBox<GenreDto> genreCombo;
+    private final JLabel preview = new JLabel();
+    private final JLabel previewCaption = new JLabel(" ");
+    private final JTextField urlField = new JTextField(22);
+    private final JLabel statusLabel = new JLabel(" ");
+    private final JPanel content = new JPanel(new BorderLayout(0, 16));
+
+    /**
+     * Per genre, the override file's bytes exactly as they were before this dialog session first
+     * changed that genre's image, or {@code null} if no override existed yet -- captured lazily,
+     * the first time (if ever) that genre's image is about to be overwritten (see
+     * {@link #captureBaselineIfAbsent}). A genre absent from this map has not been touched this
+     * session, so {@link #cancelAndRevert} has nothing to undo for it.
+     */
+    private final Map<String, byte[]> baselineBytes = new HashMap<>();
+
+    EditGenresForm(List<GenreDto> genres) {
+
+      genreCombo = new JComboBox<>(genres.toArray(new GenreDto[0]));
+      genreCombo.setName(UiComponentNames.ADMIN_EDIT_GENRES_GENRE_COMBO);
+      genreCombo.setFont(new Font(Font.SANS_SERIF, Font.PLAIN, LayoutTheme.get().fontSizeAdminAlbum));
+      genreCombo.setBackground(ColorTheme.get().bgFieldDark);
+      genreCombo.setForeground(ColorTheme.get().textPrimary);
+      genreCombo.setMaximumRowCount(12);
+      genreCombo.setRenderer(new DefaultListCellRenderer() {
+        private static final long serialVersionUID = 1L;
+
+        @Override
+        public Component getListCellRendererComponent(JList<?> list, Object value, int index,
+            boolean isSelected, boolean cellHasFocus) {
+          GenreDto genre = (GenreDto) value;
+          return super.getListCellRendererComponent(list,
+              genre != null ? genre.genreName() : "", index, isSelected, cellHasFocus);
+        }
+      });
+      genreCombo.addActionListener(e -> refreshPreview());
+
+      styleField(urlField);
+      urlField.setName(UiComponentNames.ADMIN_EDIT_GENRES_URL_FIELD);
+
+      content.setOpaque(false);
+
+      JLabel title = new JLabel("Edit Genres");
+      title.setForeground(ColorTheme.get().accentGold);
+      title.setFont(new Font(Font.SANS_SERIF, Font.BOLD, LayoutTheme.get().fontSizeAdminSection));
+      content.add(title, BorderLayout.NORTH);
+
+      JPanel body = new JPanel(new BorderLayout(20, 0));
+      body.setOpaque(false);
+      body.add(buildFieldsPanel(), BorderLayout.CENTER);
+      body.add(buildPreviewPanel(), BorderLayout.EAST);
+      content.add(body, BorderLayout.CENTER);
+      content.add(buildButtonRow(), BorderLayout.SOUTH);
+
+      content.registerKeyboardAction(e -> hideOverlay(),
+          javax.swing.KeyStroke.getKeyStroke(java.awt.event.KeyEvent.VK_ESCAPE, 0),
+          JComponent.WHEN_IN_FOCUSED_WINDOW);
+
+      refreshPreview();
+    }
+
+    void show() {
+      showOverlayForm(ColorTheme.get().accentGold, content);
+      SwingUtilities.invokeLater(genreCombo::requestFocusInWindow);
+    }
+
+    private JPanel buildFieldsPanel() {
+
+      JPanel fields = new JPanel(new GridBagLayout());
+      fields.setOpaque(false);
+
+      GridBagConstraints c = new GridBagConstraints();
+      c.insets = new Insets(6, 6, 6, 6);
+      c.anchor = GridBagConstraints.WEST;
+
+      int row = 0;
+      addComponentRow(fields, c, row++, "Genre:", genreCombo);
+
+      JButton chooseBtn = overlayButton("Choose File...");
+      chooseBtn.setName(UiComponentNames.ADMIN_EDIT_GENRES_CHOOSE_BUTTON);
+      chooseBtn.addActionListener(e -> chooseGenreImageFile());
+      addComponentRow(fields, c, row++, "", chooseBtn);
+
+      JButton downloadBtn = overlayButton("Download from URL");
+      downloadBtn.setName(UiComponentNames.ADMIN_EDIT_GENRES_DOWNLOAD_BUTTON);
+      downloadBtn.addActionListener(e -> downloadGenreImageFromUrl());
+      JPanel urlRow = new JPanel(new java.awt.FlowLayout(java.awt.FlowLayout.LEFT, 6, 0));
+      urlRow.setOpaque(false);
+      urlRow.add(urlField);
+      urlRow.add(downloadBtn);
+      addComponentRow(fields, c, row++, "URL:", urlRow);
+
+      c.gridx = 0;
+      c.gridy = row;
+      c.gridwidth = 2;
+      c.insets = new Insets(2, 6, 0, 6);
+      statusLabel.setFont(new Font(Font.SANS_SERIF, Font.PLAIN, LayoutTheme.get().fontSizeAdminAlbum));
+      fields.add(statusLabel, c);
+
+      return fields;
+    }
+
+    /**
+     * The image panel shown to the right of the fields: the genre's current effective image --
+     * its override if one exists under {@code <dataDir>/images}, otherwise the bundled default --
+     * so the operator always sees what the Genres screen actually shows today, and sees it change
+     * the moment they pick a new file or a download finishes.
+     */
+    private JPanel buildPreviewPanel() {
+
+      preview.setForeground(ColorTheme.get().textSecondary);
+      preview.setFont(new Font(Font.SANS_SERIF, Font.PLAIN, LayoutTheme.get().fontSizeAdminAlbum));
+      preview.setHorizontalAlignment(javax.swing.SwingConstants.CENTER);
+      preview.setVerticalAlignment(javax.swing.SwingConstants.CENTER);
+      preview.setPreferredSize(new Dimension(PREVIEW_SIZE, PREVIEW_SIZE));
+      preview.setBorder(BorderFactory.createLineBorder(ColorTheme.get().colorAdminSeparator, 1));
+
+      previewCaption.setForeground(ColorTheme.get().textSecondary);
+      previewCaption.setFont(new Font(Font.SANS_SERIF, Font.PLAIN, LayoutTheme.get().fontSizeAdminArtist));
+      previewCaption.setHorizontalAlignment(javax.swing.SwingConstants.CENTER);
+
+      JPanel panel = new JPanel(new BorderLayout(0, 6));
+      panel.setOpaque(false);
+      panel.add(preview, BorderLayout.CENTER);
+      panel.add(previewCaption, BorderLayout.SOUTH);
+      return panel;
+    }
+
+    private void addComponentRow(JPanel fields, GridBagConstraints c, int row, String labelText,
+        JComponent component) {
+
+      JLabel label = new JLabel(labelText);
+      label.setForeground(ColorTheme.get().textSecondary);
+      label.setFont(new Font(Font.SANS_SERIF, Font.BOLD, LayoutTheme.get().fontSizeAdminArtist));
+
+      c.gridx = 0;
+      c.gridy = row;
+      c.gridwidth = 1;
+      c.insets = new Insets(6, 6, 6, 6);
+      fields.add(label, c);
+
+      c.gridx = 1;
+      fields.add(component, c);
+    }
+
+    private void styleField(JTextField field) {
+
+      field.setForeground(ColorTheme.get().textPrimary);
+      field.setBackground(ColorTheme.get().bgFieldDark);
+      field.setCaretColor(ColorTheme.get().accentBlue);
+      field.setBorder(BorderFactory.createCompoundBorder(
+          BorderFactory.createLineBorder(ColorTheme.get().colorAdminSeparator, 1),
+          new EmptyBorder(4, 6, 4, 6)));
+    }
+
+    private JPanel buildButtonRow() {
+
+      JButton closeBtn = overlayButton("Close");
+      closeBtn.setName(UiComponentNames.ADMIN_EDIT_GENRES_CLOSE_BUTTON);
+      closeBtn.addActionListener(e -> hideOverlay());
+
+      JButton cancelBtn = overlayButton("Cancel");
+      cancelBtn.setName(UiComponentNames.ADMIN_FORM_CANCEL_BUTTON);
+      cancelBtn.addActionListener(e -> cancelAndRevert());
+
+      JPanel row = new JPanel(new java.awt.FlowLayout(java.awt.FlowLayout.CENTER, 12, 0));
+      row.setOpaque(false);
+      row.add(closeBtn);
+      row.add(cancelBtn);
+      return row;
+    }
+
+    /**
+     * Reverts the currently selected genre's image to what it was before this dialog session
+     * changed it -- deleting the override if this session created one, or restoring its previous
+     * bytes if this session replaced one -- then closes the dialog. Only the current genre is
+     * reverted; any other genre edited earlier in this session keeps its change.
+     */
+    private void cancelAndRevert() {
+
+      GenreDto genre = selectedGenre();
+      if (genre != null) {
+        revertGenre(genre.genreName());
+      }
+      hideOverlay();
+    }
+
+    private void revertGenre(String genreName) {
+
+      if (!baselineBytes.containsKey(genreName)) {
+        return;
+      }
+
+      byte[] original = baselineBytes.get(genreName);
+      java.nio.file.Path target = imagesDir().resolve(genreName + ".png");
+      try {
+        if (original == null) {
+          java.nio.file.Files.deleteIfExists(target);
+        } else {
+          java.nio.file.Files.write(target, original);
+        }
+      } catch (Exception ex) {
+        // Best-effort revert -- the dialog is closing either way.
+      }
+    }
+
+    /**
+     * Snapshots {@code genreName}'s override file exactly as it is right now, the first time (if
+     * ever) this session is about to change it, so {@link #cancelAndRevert} has something to
+     * restore. A later edit of the same genre within this session does not re-snapshot -- Cancel
+     * always reverts to how it was before this dialog session touched it, not to the
+     * most-recently-saved version.
+     */
+    private void captureBaselineIfAbsent(String genreName) {
+
+      if (baselineBytes.containsKey(genreName)) {
+        return;
+      }
+      java.nio.file.Path target = imagesDir().resolve(genreName + ".png");
+      byte[] bytes = null;
+      try {
+        if (java.nio.file.Files.isRegularFile(target)) {
+          bytes = java.nio.file.Files.readAllBytes(target);
+        }
+      } catch (Exception ex) {
+        bytes = null;
+      }
+      baselineBytes.put(genreName, bytes);
+    }
+
+    private GenreDto selectedGenre() {
+      return (GenreDto) genreCombo.getSelectedItem();
+    }
+
+    // ── File system ───────────────────────────────────────────────────────
+
+    private java.nio.file.Path dataDirPath() {
+      return java.nio.file.Path.of(dataDir == null || dataDir.isBlank() ? "." : dataDir);
+    }
+
+    private java.nio.file.Path imagesDir() {
+      return dataDirPath().resolve("images");
+    }
+
+    /**
+     * Shows an image chooser in place of the form (embedded in the overlay, like
+     * {@link LocationForm#chooseLogo}), then returns to the form either way.
+     */
+    private void chooseGenreImageFile() {
+
+      GenreDto genre = selectedGenre();
+      if (genre == null) {
+        return;
+      }
+
+      JFileChooser chooser = new JFileChooser(System.getProperty("user.home"));
+      chooser.setDialogType(JFileChooser.OPEN_DIALOG);
+      chooser.setDialogTitle("Choose Image for " + genre.genreName());
+      chooser.setApproveButtonText("Use as Genre Image");
+      chooser.setAcceptAllFileFilterUsed(false);
+      chooser.setFileFilter(new FileNameExtensionFilter("Images (*.jpg, *.jpeg, *.png, *.gif)",
+          "jpg", "jpeg", "png", "gif"));
+      chooser.setPreferredSize(new Dimension(Math.max(640, getWidth() * 3 / 5),
+          Math.max(420, getHeight() * 3 / 5)));
+
+      chooser.addActionListener(e -> {
+        if (JFileChooser.APPROVE_SELECTION.equals(e.getActionCommand())) {
+          File selected = chooser.getSelectedFile();
+          show();
+          if (selected != null) {
+            importGenreImage(selected, genre.genreName());
+          }
+        } else if (JFileChooser.CANCEL_SELECTION.equals(e.getActionCommand())) {
+          show();
+        }
+      });
+
+      JLabel titleLabel = new JLabel("Choose Image for " + genre.genreName());
+      titleLabel.setForeground(ColorTheme.get().accentGold);
+      titleLabel.setFont(new Font(Font.SANS_SERIF, Font.BOLD, LayoutTheme.get().fontSizeAdminSection));
+      titleLabel.setHorizontalAlignment(javax.swing.SwingConstants.CENTER);
+
+      JPanel chooserContent = new JPanel(new BorderLayout(0, 12));
+      chooserContent.setOpaque(false);
+      chooserContent.add(titleLabel, BorderLayout.NORTH);
+      chooserContent.add(chooser, BorderLayout.CENTER);
+
+      // Escape returns to the Edit Genres form rather than closing everything.
+      chooserContent.registerKeyboardAction(e -> show(),
+          javax.swing.KeyStroke.getKeyStroke(java.awt.event.KeyEvent.VK_ESCAPE, 0),
+          JComponent.WHEN_IN_FOCUSED_WINDOW);
+
+      showOverlayForm(ColorTheme.get().accentGold, chooserContent);
+    }
+
+    /**
+     * Decodes {@code source} and re-encodes it as {@code <dataDir>/images/<genreName>.png},
+     * regardless of the source's own format -- the override lookup requires a literal
+     * {@code .png} file, the same reasoning {@link CoverArtDownloader} documents for always
+     * re-encoding downloaded album art to JPEG.
+     */
+    private void importGenreImage(File source, String genreName) {
+
+      BufferedImage image;
+      try {
+        image = ImageIO.read(source);
+      } catch (java.io.IOException ioe) {
+        image = null;
+      }
+      if (image == null) {
+        showError("Not a readable image: " + source);
+        return;
+      }
+      saveGenreImage(image, genreName);
+    }
+
+    /**
+     * Fetches {@code url} on a background thread, decodes it, and re-encodes it as
+     * {@code <dataDir>/images/<genreName>.png} -- same approach as {@link CoverArtDownloader},
+     * adapted to always write PNG (the override lookup requires a literal {@code .png} file) and
+     * to cap an unreasonably large source at {@link #MAX_DOWNLOAD_DIMENSION} rather than
+     * {@code CoverArtDownloader}'s 500px album-art cap.
+     */
+    private void downloadGenreImageFromUrl() {
+
+      GenreDto genre = selectedGenre();
+      String url = urlField.getText().trim();
+      if (genre == null) {
+        return;
+      }
+      if (url.isEmpty()) {
+        showError("Enter an image URL first.");
+        return;
+      }
+      String genreName = genre.genreName();
+
+      showStatus("Downloading...", ColorTheme.get().textSecondary);
+      SwingSecurityUtil.runAsync(() -> {
+        BufferedImage image;
+        try {
+          byte[] bytes = org.springframework.web.client.RestClient.create()
+              .get().uri(url).retrieve().body(byte[].class);
+          image = bytes != null ? ImageIO.read(new java.io.ByteArrayInputStream(bytes)) : null;
+        } catch (Exception ex) {
+          SwingUtilities.invokeLater(() -> showError(
+              "Could not fetch image from " + url + ": "
+                  + (ex.getMessage() != null ? ex.getMessage() : ex.toString())));
+          return;
+        }
+        if (image == null) {
+          SwingUtilities.invokeLater(() -> showError("Not a readable image: " + url));
+          return;
+        }
+        BufferedImage finalImage = image;
+        SwingUtilities.invokeLater(() -> saveGenreImage(finalImage, genreName));
+      });
+    }
+
+    /** Scales {@code image} down to {@link #MAX_DOWNLOAD_DIMENSION} if needed, then writes it. */
+    private void saveGenreImage(BufferedImage image, String genreName) {
+
+      captureBaselineIfAbsent(genreName);
+
+      BufferedImage toSave = image;
+      int longSide = Math.max(image.getWidth(), image.getHeight());
+      if (longSide > MAX_DOWNLOAD_DIMENSION) {
+        double scale = MAX_DOWNLOAD_DIMENSION / (double) longSide;
+        int width = Math.max(1, (int) Math.round(image.getWidth() * scale));
+        int height = Math.max(1, (int) Math.round(image.getHeight() * scale));
+        toSave = CoverArtDownloader.resizeHighQuality(image, width, height);
+      }
+
+      java.nio.file.Path target = imagesDir().resolve(genreName + ".png");
+      try {
+        java.nio.file.Files.createDirectories(imagesDir());
+        ImageIO.write(toSave, "png", target.toFile());
+      } catch (Exception ex) {
+        showError("Could not save the image to " + target + ": "
+            + (ex.getMessage() != null ? ex.getMessage() : ex.toString()));
+        return;
+      }
+
+      refreshPreview();
+      showSuccess(genreName + " image saved. It will appear on the Genres screen after a "
+          + "restart.");
+    }
+
+    /**
+     * Shows the selected genre's current <em>effective</em> image: its override under
+     * {@code <dataDir>/images}, if one exists and is readable, read straight from disk with
+     * {@link ImageIO} rather than through {@link #imageLoader}'s cache, for the same reason
+     * {@link LocationForm#refreshLogoPreview} does -- the cache is keyed by URL and width/height
+     * with no modification-time check, so it would keep showing the old image after a same-named
+     * override is replaced. Falls back to the bundled default (via {@link #imageLoader}, which is
+     * safe to cache since a bundled classpath resource never changes at runtime) when there is no
+     * override, so the operator always sees what the Genres screen actually shows today -- the
+     * override taking precedence over the bundled default, exactly as
+     * {@code SongLibraryServiceImpl#getGenreImagePng} and {@link ImageLoader#loadImage} resolve it.
+     */
+    private void refreshPreview() {
+
+      preview.setIcon(null);
+      GenreDto genre = selectedGenre();
+      if (genre == null) {
+        preview.setText("");
+        previewCaption.setText(" ");
+        return;
+      }
+
+      File overrideFile = imagesDir().resolve(genre.genreName() + ".png").toFile();
+      if (overrideFile.isFile()) {
+        try {
+          BufferedImage image = ImageIO.read(overrideFile);
+          if (image != null) {
+            preview.setText("");
+            preview.setIcon(scaledIcon(image, PREVIEW_SIZE));
+            previewCaption.setText("Current image (your override)");
+            return;
+          }
+        } catch (Exception ex) {
+          // Not readable -- fall through and try the bundled default below.
+        }
+      }
+
+      javax.swing.ImageIcon bundled =
+          imageLoader.loadClasspathImage(genre.genreName() + ".png", PREVIEW_SIZE, PREVIEW_SIZE);
+      if (bundled != null) {
+        preview.setText("");
+        preview.setIcon(bundled);
+        previewCaption.setText("Current image (default)");
+        return;
+      }
+
+      preview.setText("(no image)");
+      previewCaption.setText("No image for this genre yet");
+    }
+
+    private javax.swing.ImageIcon scaledIcon(BufferedImage image, int maxSize) {
+
+      double scale = Math.min((double) maxSize / image.getWidth(), (double) maxSize / image.getHeight());
+      int width = Math.max(1, (int) Math.round(image.getWidth() * scale));
+      int height = Math.max(1, (int) Math.round(image.getHeight() * scale));
+      return new javax.swing.ImageIcon(
+          image.getScaledInstance(width, height, java.awt.Image.SCALE_SMOOTH));
+    }
+
+    // ── Status line ───────────────────────────────────────────────────────
+
+    private void showError(String message) {
+      showStatus(message, ColorTheme.get().accentRed);
     }
 
     private void showSuccess(String message) {

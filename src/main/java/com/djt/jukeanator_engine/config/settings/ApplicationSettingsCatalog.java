@@ -18,6 +18,8 @@ import java.util.function.Predicate;
 import com.djt.jukeanator_engine.config.settings.SettingDefinition.ApplyMode;
 import com.djt.jukeanator_engine.config.settings.SettingDefinition.Control;
 import com.djt.jukeanator_engine.config.settings.SettingDefinition.Tab;
+import com.djt.jukeanator_engine.domain.common.utils.OperatingSystemDetector;
+import com.djt.jukeanator_engine.domain.common.utils.OperatingSystemDetector.OSType;
 
 /**
  * Every setting the JFC/Swing Settings screen edits, in {@code application.yml} order.
@@ -26,6 +28,17 @@ public final class ApplicationSettingsCatalog {
 
   /** Player types {@code SongPlayerServiceImpl#createPlayer} understands. */
   public static final List<String> PLAYER_TYPES = List.of("winamp", "vlc", "video-vlc");
+
+  /**
+   * Player types selectable on the Settings screen. Winamp is Windows-only -- on Linux,
+   * {@code SongPlayerServiceImpl#createPlayer} always uses VLC regardless of the configured
+   * {@code player-type}, so it is left off the list rather than offered as a choice that would
+   * silently not apply.
+   */
+  private static final List<String> SELECTABLE_PLAYER_TYPES =
+      OperatingSystemDetector.getOperatingSystem() == OSType.LINUX
+          ? PLAYER_TYPES.stream().filter(type -> !"winamp".equals(type)).toList()
+          : PLAYER_TYPES;
 
   /**
    * Common audio formats offered as check boxes (VLC plays all of them; Winamp most). Any other
@@ -165,8 +178,10 @@ public final class ApplicationSettingsCatalog {
         vlcActive.and(isTrue("song-player.equalizer-enabled"));
     Predicate<Function<String, Object>> lineIn = isTrue("song-player.enable-line-in-on-silence");
     list.add(new SettingDefinition("song-player.player-type", SONG_PLAYER, "Player type",
-        "winamp (Windows only), vlc, or video-vlc", Control.CHOICE, null, null, null,
-        PLAYER_TYPES, RESTART, null, null));
+        OperatingSystemDetector.getOperatingSystem() == OSType.LINUX
+            ? "vlc or video-vlc (winamp is Windows-only; VLC is required on Linux)"
+            : "winamp (Windows only), vlc, or video-vlc",
+        Control.CHOICE, null, null, null, SELECTABLE_PLAYER_TYPES, RESTART, null, null));
     list.add(def(SONG_PLAYER, "song-player.winamp-exe-path", "Winamp program path",
         "Full path of winamp.exe", Control.TEXT, RESTART, winamp));
     list.add(integer(SONG_PLAYER, "song-player.winamp-ipc-timeout-ms", "Winamp hang timeout (ms)",

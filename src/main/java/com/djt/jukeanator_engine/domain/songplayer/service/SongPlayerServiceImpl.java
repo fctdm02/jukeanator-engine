@@ -13,6 +13,8 @@ import java.util.concurrent.Executors;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
+import javax.swing.JOptionPane;
+import javax.swing.SwingUtilities;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.context.ApplicationEventPublisher;
@@ -161,7 +163,7 @@ public class SongPlayerServiceImpl implements SongPlayerService {
     this.lineInService = lineInService;
     this.eventPublisher = eventPublisher;
 
-    this.player = createPlayer(songPlayerProperties, externalConfigFile);
+    this.player = createPlayer(songPlayerProperties, externalConfigFile, deferPlaybackUntilUiReady);
     // Read back after createPlayer(), which may have switched it to "winamp".
     this.playerType = songPlayerProperties.getPlayerType();
 
@@ -223,8 +225,14 @@ public class SongPlayerServiceImpl implements SongPlayerService {
    * (e.g. VLC is not installed) but winamp.exe can be found, falls back to
    * {@link WinampMediaPlayer} and persists {@code player-type: winamp} and the located
    * {@code winamp-exe-path} to the external config so subsequent startups use Winamp directly.
+   *
+   * <p>
+   * Winamp is Windows-only, so on Linux {@code player-type: winamp} is ignored in favor of VLC (see
+   * {@code osType == OSType.WINDOWS} below); if VLC itself then fails to load, that is a fatal
+   * error -- see {@link #reportFatalVlcMissingAndExit}.
    */
-  private Player createPlayer(SongPlayerProperties songPlayerProperties, Path externalConfigFile) {
+  private Player createPlayer(SongPlayerProperties songPlayerProperties, Path externalConfigFile,
+      boolean uiEnabled) {
 
     String configuredPlayerType = songPlayerProperties.getPlayerType();
     OSType osType = OperatingSystemDetector.getOperatingSystem();
@@ -244,6 +252,10 @@ public class SongPlayerServiceImpl implements SongPlayerService {
       return new VlcMediaPlayer(this.playerVolume);
 
     } catch (RuntimeException | LinkageError vlcError) {
+
+      if (osType == OSType.LINUX) {
+        reportFatalVlcMissingAndExit(vlcError, uiEnabled);
+      }
 
       if (osType != OSType.WINDOWS) {
         throw vlcError;
@@ -267,6 +279,30 @@ public class SongPlayerServiceImpl implements SongPlayerService {
 
       return winampPlayer;
     }
+  }
+
+  /**
+   * VLC is the only player Linux supports (Winamp is Windows-only), so a Linux host that cannot
+   * load VLC cannot play anything -- rather than limp along or crash with a raw stack trace, this
+   * tells the operator what to do and exits. Shown as a dialog when the Swing UI is enabled
+   * ({@code app.ui-enabled}); otherwise it is just logged, since there is no UI thread to show it
+   * on.
+   */
+  private void reportFatalVlcMissingAndExit(Throwable vlcError, boolean uiEnabled) {
+
+    String message = "VLC must be installed for JukeANator to play music on Linux.\n"
+        + "Install VLC (e.g. \"sudo apt install vlc\") and restart JukeANator.";
+    log.error(message, vlcError);
+
+    if (uiEnabled) {
+      try {
+        SwingUtilities.invokeAndWait(() -> JOptionPane.showMessageDialog(null, message,
+            "VLC Not Found", JOptionPane.ERROR_MESSAGE));
+      } catch (Exception dialogError) {
+        log.error("Unable to show the VLC-missing dialog", dialogError);
+      }
+    }
+    System.exit(1);
   }
 
   @Override

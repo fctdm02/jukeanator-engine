@@ -172,6 +172,7 @@ public final class UiComponentNames {
   public static final String ADMIN_SETTINGS_BUTTON = "AdminPanel.settingsButton";
   public static final String ADMIN_LOCATION_BUTTON = "AdminPanel.locationButton";
   public static final String ADMIN_LICENSE_BUTTON = "AdminPanel.licenseButton";
+  public static final String ADMIN_EDIT_GENRES_BUTTON = "AdminPanel.editGenresButton";
   public static final String ADMIN_MINIMIZE_BUTTON = "AdminPanel.minimizeButton";
   public static final String ADMIN_EXIT_BUTTON = "AdminPanel.exitButton";
 
@@ -209,6 +210,12 @@ public final class UiComponentNames {
   public static final String ADMIN_ACTIVITY_CONTENT = "AdminPanel.activity.content";
   public static final String ADMIN_ACTIVITY_TABLE = "AdminPanel.activity.table";
   public static final String ADMIN_ACTIVITY_DISMISS = "AdminPanel.activity.dismiss";
+  public static final String ADMIN_EDIT_GENRES_GENRE_COMBO = "AdminPanel.editGenres.genreCombo";
+  public static final String ADMIN_EDIT_GENRES_URL_FIELD = "AdminPanel.editGenres.urlField";
+  public static final String ADMIN_EDIT_GENRES_CHOOSE_BUTTON = "AdminPanel.editGenres.chooseButton";
+  public static final String ADMIN_EDIT_GENRES_DOWNLOAD_BUTTON =
+      "AdminPanel.editGenres.downloadButton";
+  public static final String ADMIN_EDIT_GENRES_CLOSE_BUTTON = "AdminPanel.editGenres.closeButton";
 
   // ── EditAlbumCard ───────────────────────────────────────────────────────────
   public static final String EDIT_ALBUM_HEADER_LABEL = "EditAlbumCard.headerLabel";
