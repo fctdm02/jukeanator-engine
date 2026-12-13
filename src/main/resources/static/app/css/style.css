@@ -19,6 +19,11 @@ html, body {
   justify-content: center;
   align-items: center;
   min-height: 100vh;
+  /* In mobile Chrome, 100vh is the viewport with the URL bar hidden, so while the bar is showing the
+     body is taller than the screen. #app-shell (clamped to 100dvh) is then centred in that taller
+     body and pushed down by half the URL bar's height, cutting off the bottom tabs. 100dvh tracks
+     the visible screen, so #app-shell's bottom edge lands on the screen's bottom edge. */
+  min-height: 100dvh;
 }
 
 #app-shell {
