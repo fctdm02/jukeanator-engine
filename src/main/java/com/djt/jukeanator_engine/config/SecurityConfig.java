@@ -152,7 +152,7 @@ public class SecurityConfig {
             // ── Public: whether queue operations at a location require the device position ─
             .requestMatchers(HttpMethod.GET, "/api/locations/*/geo-fence").permitAll()
 
-            // ── Master-mode only: public location picker, admin-only provisioning ─
+            // ── Public location picker (always empty outside master), admin-only provisioning ─
             .requestMatchers(HttpMethod.GET, "/api/locations").permitAll()
             // A slave learning its master-assigned id right after connecting; the controller
             // itself checks the location-api-key header (401 if it matches no location).

@@ -902,11 +902,13 @@
 
   // ── Sub-screen shell ────────────────────────────────────────────────────
   // footerHtml (optional) is pinned just above the bottom tabs, e.g. a Cancel/Save bar.
-  function subScreenShell(title, bodyHtml, footerHtml = '') {
+  // titleArtHtml (optional) is an image shown between the back arrow and the title, e.g. genre art.
+  function subScreenShell(title, bodyHtml, footerHtml = '', titleArtHtml = '') {
     return `
       <div class="sub-screen">
         <header class="sub-header">
           <button class="back-btn" id="backBtn">&#8592;</button>
+          ${titleArtHtml}
           <h1 class="sub-title">${title}</h1>
         </header>
         <div class="sub-content">${bodyHtml}</div>
@@ -1219,7 +1221,7 @@
     return `<div class="rp-thumb-card">
       <div class="rp-thumb-img rp-thumb-img--genre"><img class="genre-art" src="${genreArtUrl(g)}" alt=""
             onerror="if(jukeRetryImg(this))return;this.outerHTML='<div class=\\'rp-thumb-placeholder\\'>&#127926;</div>'"></div>
-      <div class="rp-thumb-song">${escHtml(g.genreName || '')}</div>
+      <div class="rp-thumb-song rp-thumb-genre-name">${escHtml(g.genreName || '')}</div>
     </div>`;
   }
 
@@ -1474,12 +1476,18 @@
     const genreId = params.genreId;
     let sort = sorts.some(s => s.key === params.sort) ? params.sort : sorts[0].key;
 
+    // Genre Details shows the genre's art beside its name; dropped silently if it fails to load.
+    const titleArtHtml = genreId != null
+      ? `<img class="sub-title-art genre-art" src="${genreArtUrl({ genreId })}" alt=""
+              onerror="if(jukeRetryImg(this))return;this.remove()">`
+      : '';
+
     contentPanel.innerHTML = subScreenShell(escHtml(title), `
       <div class="sort-by-label">Sort By:</div>
       <div class="artist-tabs-bar">
         ${sorts.map(s => `<button class="artist-tab${s.key === sort ? ' active' : ''}" data-sort="${s.key}">${s.label}</button>`).join('')}
       </div>
-      <div class="artist-tab-panels"><div class="album-browse-grid"></div></div>`);
+      <div class="artist-tab-panels"><div class="album-browse-grid"></div></div>`, '', titleArtHtml);
     wireBackBtn();
 
     const list = contentPanel.querySelector('.album-browse-grid');
@@ -4891,8 +4899,8 @@
    * Reloads the master's location picker list after signing in or out: a private location is
    * listed only for the accounts allowed to use it (location.private-locations on master). If the
    * current location is no longer listed, falls back to defaultLocation() (possibly none). Does
-   * not render; the caller renders next. No-op on standalone/slave, where /api/locations does not
-   * exist.
+   * not render; the caller renders next. No-op on standalone/slave, where /api/locations is
+   * always empty.
    */
   async function refreshLocations() {
     let locations;
@@ -4901,6 +4909,7 @@
     } catch {
       return;
     }
+    if (!locations.length && !state.locations.length) return; // standalone/slave: nothing to pick
     state.locations = locations;
     const current = state.currentLocation;
     const stillListed = current && locations.some(l => l.locationId === current.locationId);
@@ -5835,7 +5844,7 @@
       state.currentLocation = null;
     }
     try {
-      // Master-only picker list; 404s on standalone/slave — no list to pick from there.
+      // Master's picker list; empty on standalone/slave — no list to pick from there.
       state.locations = await api('/api/locations') || [];
     } catch {
       state.locations = [];

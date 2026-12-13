@@ -970,6 +970,12 @@ img.result-thumb.genre-art {
   text-overflow: ellipsis;
 }
 
+/* Genre names are often short ("Pop", "80s"), which looks lopsided left-aligned under the round
+   genre art, so they are centred under the tile. */
+.rp-thumb-genre-name {
+  text-align: center;
+}
+
 .rp-thumb-artist {
   font-size: 0.72rem;
   color: var(--muted);
@@ -1014,6 +1020,14 @@ img.result-thumb.genre-art {
   font-size: 1.3rem;
   font-weight: 700;
   margin: 0;
+}
+
+/* Optional image between the back arrow and the title (Genre Details shows the genre's art). */
+.sub-title-art {
+  width: 40px;
+  height: 40px;
+  object-fit: contain;
+  flex-shrink: 0;
 }
 
 .sub-content {
