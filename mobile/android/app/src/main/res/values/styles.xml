@@ -13,6 +13,10 @@
         <item name="windowActionBar">false</item>
         <item name="windowNoTitle">true</item>
         <item name="android:background">@null</item>
+        <!-- Capacitor's SystemBars plugin paints the area behind the status bar and the nav bar
+             with this color (the web view is padded clear of both; see index.html). The DayNight
+             default is white in light mode. -->
+        <item name="android:windowBackground">@android:color/black</item>
     </style>
 
 

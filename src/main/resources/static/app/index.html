@@ -5,6 +5,16 @@
 <!-- viewport-fit=cover lets iOS report env(safe-area-inset-*) so the app shell can pad itself below
      the status bar / notch (the iOS app's web view extends behind it); the inset is 0 elsewhere. -->
 <meta name="viewport" content="width=393, initial-scale=1.0, viewport-fit=cover">
+<!-- Android app only: without viewport-fit=cover, Capacitor's SystemBars plugin pads the web view
+     itself so it sits between the status bar and the nav bar (painted black by the app theme),
+     instead of drawing the page edge-to-edge behind them. Capacitor injects its bridge script
+     right after <head>, so window.Capacitor already exists here, and SystemBars reads this meta
+     only once the page is first shown. Does nothing in a browser or the iOS app. -->
+<script>
+  if (window.Capacitor && window.Capacitor.getPlatform && window.Capacitor.getPlatform() === 'android') {
+    document.querySelector('meta[name=viewport]').content = 'width=393, initial-scale=1.0';
+  }
+</script>
 <title>JukeANator</title>
 <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png">
 <link rel="icon" type="image/png" sizes="32x32" href="/favicon-32x32.png">

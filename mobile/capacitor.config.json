@@ -1,5 +1,10 @@
 {
   "appId": "com.jukeanator.app",
   "appName": "JukeANator",
-  "webDir": "www"
+  "webDir": "www",
+  "plugins": {
+    "SystemBars": {
+      "style": "DARK"
+    }
+  }
 }
