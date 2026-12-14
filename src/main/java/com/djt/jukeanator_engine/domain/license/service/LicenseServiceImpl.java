@@ -105,6 +105,7 @@ public class LicenseServiceImpl implements LicenseService {
   private String messageCode;
   private String message;
   private boolean warning;
+  private boolean gracePeriod;
   private boolean revoked;
   private Instant lastServerCheckAt;
   private String latestEngineVersion;
@@ -260,7 +261,8 @@ public class LicenseServiceImpl implements LicenseService {
     }
 
     SubscriptionQuarter quarter = paid.get();
-    int hours = quarter.hoursUntilExpiry(now());
+    // Hours run to the end of the grace period, so the hour counter does not end it early.
+    int hours = quarter.hoursUntilGraceEnd(now(), graceDays());
     writeExtendCode(new ExtendCode(quarter.toString(), hours, machineId,
         nullToEmpty(properties.getCustomerEmail())));
     evaluateExtendCode(false);
@@ -284,8 +286,12 @@ public class LicenseServiceImpl implements LicenseService {
     }
     String prefix = LegacyResponses.urlEncode(machineId);
     SubscriptionQuarter current = SubscriptionQuarter.of(LocalDate.now(clock.withZone(zone())));
-    for (int k = 0; k <= 4; k++) {
+    // The previous quarter still counts while its grace period lasts (e.g. 4Q2026 until Jan 7).
+    for (int k = -1; k <= 4; k++) {
       SubscriptionQuarter q = current.plus(k);
+      if (k < 0 && q.isPastGrace(now(), graceDays())) {
+        continue;
+      }
       if (plain.equals(prefix + q)) {
         return Optional.of(q);
       }
@@ -349,14 +355,23 @@ public class LicenseServiceImpl implements LicenseService {
       return;
     }
     ZonedDateTime now = now();
+    int grace = graceDays();
     String expiry = DATE.format(quarter.lastDay());
 
-    if (code.hoursRemaining() <= 0 || quarter.isExpired(now)) {
+    if (code.hoursRemaining() <= 0 || quarter.isPastGrace(now, grace)) {
       subscriptionExpired = true;
       setMessage(offline ? "007" : (code.hoursRemaining() <= 0 ? "444" : "999"),
           "Your license subscription expired on " + expiry + ". Please renew it to restore"
               + " commercial operation (bill acceptor and card reader). " + SUPPORT, false);
-    } else if (code.hoursRemaining() <= WARNING_HOURS || quarter.isInWarningWindow(now)) {
+    } else if (quarter.isExpired(now)) {
+      // Grace period: commercial operation continues, but the operator is warned urgently.
+      gracePeriod = true;
+      String stops = DATE.format(quarter.graceEnd(zone(), grace).toLocalDate());
+      setMessage("777", "Your license subscription expired on " + expiry + ". Commercial"
+          + " operation (bill acceptor and card reader) stops on " + stops
+          + " unless it is renewed. " + SUPPORT, true);
+    } else if (code.hoursRemaining() <= WARNING_HOURS + grace * 24
+        || quarter.isInWarningWindow(now)) {
       setMessage(offline ? "006" : (quarter.isInWarningWindow(now) ? "888" : "555"),
           "Your license subscription expires on " + expiry + ". Please renew it to keep"
               + " commercial operation. " + SUPPORT, true);
@@ -472,8 +487,8 @@ public class LicenseServiceImpl implements LicenseService {
     if (tier.isSubscription()) {
       SubscriptionQuarter quarter =
           SubscriptionQuarter.of(LocalDate.now(clock.withZone(zone()))).plus(4);
-      writeExtendCode(new ExtendCode(quarter.toString(), quarter.hoursUntilExpiry(now()), sid,
-          email));
+      writeExtendCode(new ExtendCode(quarter.toString(),
+          quarter.hoursUntilGraceEnd(now(), graceDays()), sid, email));
     }
     refreshLocal();
     if (licensedTier.isSubscription()) {
@@ -701,7 +716,8 @@ public class LicenseServiceImpl implements LicenseService {
         licenseDir == null ? null : licenseDir.toString(), effective.isCommercial(),
         extendCode == null ? null : extendCode.expirationQuarter(),
         extendCode == null ? null : extendCode.hoursRemaining(), expiresAt, messageCode, message,
-        warning, registrationNeeded, lastServerCheckAt, latestEngineVersion, engineDownloadUrl);
+        warning, gracePeriod, registrationNeeded, lastServerCheckAt, latestEngineVersion,
+        engineDownloadUrl);
 
     LicenseStatus previous = status;
     status = next;
@@ -741,6 +757,7 @@ public class LicenseServiceImpl implements LicenseService {
     messageCode = null;
     message = null;
     warning = false;
+    gracePeriod = false;
   }
 
   private void setMessage(String code, String text, boolean isWarning) {
@@ -831,6 +848,10 @@ public class LicenseServiceImpl implements LicenseService {
   private ZoneId zone() {
     String z = trimToNull(properties.getTimeZone());
     return z == null ? ZoneId.systemDefault() : ZoneId.of(z);
+  }
+
+  private int graceDays() {
+    return Math.max(0, properties.getGraceDays());
   }
 
   private ZonedDateTime now() {

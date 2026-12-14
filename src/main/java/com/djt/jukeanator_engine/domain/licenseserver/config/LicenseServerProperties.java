@@ -49,6 +49,22 @@ public class LicenseServerProperties {
    */
   private String siteBaseUrl = "https://www.jukeanator.com";
 
+  /**
+   * Days of grace after a subscription quarter expires. During grace, legacy clients are told the
+   * next quarter is paid (they have no grace logic of their own and cannot be updated), so they
+   * keep commercial operation until the grace ends; nothing is stored. Engine clients get the
+   * true quarter and apply the same grace themselves ({@code license.grace-days}).
+   */
+  private int graceDays = 7;
+
+  public int getGraceDays() {
+    return graceDays;
+  }
+
+  public void setGraceDays(int graceDays) {
+    this.graceDays = graceDays;
+  }
+
   public String getSiteBaseUrl() {
     return siteBaseUrl;
   }

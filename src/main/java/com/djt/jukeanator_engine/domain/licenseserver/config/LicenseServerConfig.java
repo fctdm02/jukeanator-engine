@@ -46,7 +46,7 @@ public class LicenseServerConfig implements WebMvcConfigurer {
   @Bean
   public LicenseServerService licenseServerService(LicenseServerRepository repository) {
     return new LicenseServerServiceImpl(repository, ZoneId.of(properties.getTimeZone()),
-        Clock.systemUTC());
+        Clock.systemUTC(), properties.getGraceDays());
   }
 
   /**

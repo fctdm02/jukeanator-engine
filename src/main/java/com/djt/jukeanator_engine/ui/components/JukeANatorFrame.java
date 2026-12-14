@@ -38,6 +38,7 @@ import javax.swing.UIManager;
 import javax.swing.border.EmptyBorder;
 import com.djt.jukeanator_engine.config.settings.ApplicationSettingsManager;
 import com.djt.jukeanator_engine.config.settings.SettingsSaveResult;
+import com.djt.jukeanator_engine.domain.license.model.LicenseStatus;
 import com.djt.jukeanator_engine.domain.license.service.LicenseService;
 import com.djt.jukeanator_engine.ui.security.SwingSecurityUtil;
 import com.djt.jukeanator_engine.domain.songlibrary.dto.AlbumDto;
@@ -142,6 +143,7 @@ public class JukeANatorFrame extends JFrame {
   private volatile boolean useGenreMode = true;
   private JPanel creditsPanel;
   private boolean playLimitShown;
+  private javax.swing.JDialog subscriptionReminderDialog;
 
   // ── OVERLAY CARD SYSTEM (replaces former JDialog popups) ───────────────────
   public static final String CARD_TABS = "TABS";
@@ -2378,6 +2380,47 @@ public class JukeANatorFrame extends JFrame {
     autoClose.stop();
     log.info("Exiting: Free/Trial play limit of {} reached", maxPlaysPerRun);
     System.exit(0);
+  }
+
+  /**
+   * Shows a subscription reminder (see {@link SubscriptionReminder}) that does not block the
+   * jukebox and closes by itself after {@link SubscriptionReminder#AUTO_DISMISS}. Returns false,
+   * so the reminder retries, while a licensing screen is up. Writes nothing.
+   */
+  public boolean showSubscriptionReminder(LicenseStatus status) {
+    if (registrationCardShowing()) {
+      return false;
+    }
+    if (subscriptionReminderDialog != null && subscriptionReminderDialog.isShowing()) {
+      return true;
+    }
+    hideScreenSaver();
+    boolean expired = !status.warning();
+    String title = status.gracePeriod() ? "Subscription Expired - Action Required"
+        : expired ? "Subscription Expired" : "Subscription Notice";
+    int type = status.gracePeriod() || expired ? javax.swing.JOptionPane.ERROR_MESSAGE
+        : javax.swing.JOptionPane.WARNING_MESSAGE;
+    String text = status.message().replace("&", "&amp;").replace("<", "&lt;")
+        .replace(">", "&gt;");
+    javax.swing.JOptionPane pane = new javax.swing.JOptionPane(
+        "<html><body style='width: 420px'>" + text + "</body></html>", type);
+    javax.swing.JDialog dialog = pane.createDialog(this, title);
+    dialog.setModal(false);
+    javax.swing.Timer autoClose = new javax.swing.Timer(
+        (int) SubscriptionReminder.AUTO_DISMISS.toMillis(), e -> dialog.dispose());
+    autoClose.setRepeats(false);
+    pane.addPropertyChangeListener(javax.swing.JOptionPane.VALUE_PROPERTY, e -> dialog.dispose());
+    dialog.addWindowListener(new java.awt.event.WindowAdapter() {
+      @Override
+      public void windowClosed(java.awt.event.WindowEvent e) {
+        autoClose.stop();
+      }
+    });
+    subscriptionReminderDialog = dialog;
+    autoClose.start();
+    dialog.setVisible(true);
+    log.info("Subscription reminder shown ({}): {}", status.messageCode(), status.message());
+    return true;
   }
 
   /**

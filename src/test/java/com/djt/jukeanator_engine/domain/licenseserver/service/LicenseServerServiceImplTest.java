@@ -217,7 +217,55 @@ class LicenseServerServiceImplTest {
     assertEquals(List.of("NEWEST", "PROVISIONED", "RECENT"), serials);
   }
 
+  @Test
+  void checkSubscription_legacyClientInGrace_isToldTheNextQuarter() {
+    paidMachine("S1", "4Q2026");
+
+    assertEquals("4Q2026", quarterRepliedAt(request("S1", "0"), 2026, 12, 30));
+    assertEquals("1Q2027", quarterRepliedAt(request("S1", "0"), 2026, 12, 31));
+    assertEquals("1Q2027", quarterRepliedAt(request("S1", "0"), 2027, 1, 6));
+    assertEquals("4Q2026", quarterRepliedAt(request("S1", "0"), 2027, 1, 7));
+    // The grace reply is never stored.
+    assertEquals("4Q2026",
+        repository.findMachineBySerial("S1").orElseThrow().getLastPaidQuarter());
+  }
+
+  @Test
+  void checkSubscription_engineClientInGrace_getsTheTrueQuarter() {
+    paidMachine("S1", "4Q2026");
+    LegacyClientRequest engine = new LegacyClientRequest("S1", "A", EMAIL, null, "", "",
+        "1.0.7", "standalone");
+
+    assertEquals("4Q2026", quarterRepliedAt(engine, 2026, 12, 31));
+    assertEquals("4Q2026", quarterRepliedAt(engine, 2027, 1, 3));
+  }
+
+  @Test
+  void checkSubscription_legacyClient_noGraceDays_getsTheTrueQuarter() {
+    paidMachine("S1", "4Q2026");
+    Clock clock = Clock.fixed(ZonedDateTime.of(2026, 12, 31, 12, 0, 0, 0, ZONE).toInstant(), ZONE);
+    String reply = new LicenseServerServiceImpl(repository, ZONE, clock, 0)
+        .checkSubscription(request("S1", "0"));
+
+    assertEquals(LegacyResponses.urlEncode("S1" + "4Q2026"), LegacyCrypto.decryptHex(reply));
+  }
+
   // ---------------------------------------------------------------- helpers
+
+  private void paidMachine(String serial, String quarter) {
+    customer("A", 1);
+    machine(repository.customers.get(0).getPersistentIdentity(), serial, null, null);
+    repository.findMachineBySerial(serial).orElseThrow().setLastPaidQuarter(quarter);
+  }
+
+  /** The quarter in a subscription reply from a server whose clock reads noon on that day. */
+  private String quarterRepliedAt(LegacyClientRequest request, int year, int month, int day) {
+    Clock clock = Clock.fixed(ZonedDateTime.of(year, month, day, 12, 0, 0, 0, ZONE).toInstant(),
+        ZONE);
+    String plain = LegacyCrypto.decryptHex(
+        new LicenseServerServiceImpl(repository, ZONE, clock).checkSubscription(request));
+    return plain.substring(LegacyResponses.urlEncode(request.serialNumber()).length());
+  }
 
   private void machine(int customerId, String serial, Instant lastHeartbeat,
       Instant lastLicenseIssued) {

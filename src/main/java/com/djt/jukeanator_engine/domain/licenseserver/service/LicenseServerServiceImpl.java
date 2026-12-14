@@ -63,13 +63,23 @@ public class LicenseServerServiceImpl implements LicenseServerService {
   private static final int MACHINE_DISPLAY_YEARS = 2;
 
   private final LicenseServerRepository repository;
+  /** Default days of grace after a quarter expires ({@code license-server.grace-days}). */
+  public static final int DEFAULT_GRACE_DAYS = 7;
+
   private final ZoneId zone;
   private final Clock clock;
+  private final int graceDays;
 
   public LicenseServerServiceImpl(LicenseServerRepository repository, ZoneId zone, Clock clock) {
+    this(repository, zone, clock, DEFAULT_GRACE_DAYS);
+  }
+
+  public LicenseServerServiceImpl(LicenseServerRepository repository, ZoneId zone, Clock clock,
+      int graceDays) {
     this.repository = requireNonNull(repository, "repository cannot be null");
     this.zone = requireNonNull(zone, "zone cannot be null");
     this.clock = requireNonNull(clock, "clock cannot be null");
+    this.graceDays = Math.max(0, graceDays);
   }
 
   // ================================================================ legacy commands
@@ -156,8 +166,35 @@ public class LicenseServerServiceImpl implements LicenseServerService {
       log.info("Subscription check for revoked serial [{}]", serial);
       return LegacyResponses.REVOKED;
     }
-    String plain = LegacyResponses.urlEncode(serial + machine.get().getLastPaidQuarter());
+    String quarter = machine.get().getLastPaidQuarter();
+    if (!request.isEngineClient()) {
+      quarter = legacyGraceQuarter(serial, quarter);
+    }
+    String plain = LegacyResponses.urlEncode(serial + quarter);
     return LegacyCrypto.encryptHexStrict(plain);
+  }
+
+  /**
+   * Grace for legacy clients, which expire a quarter at the start of its last day and cannot be
+   * updated: while the paid quarter is expired but still within {@link #graceDays} of its expiry,
+   * report the following quarter as paid so the client keeps commercial operation. The stored
+   * quarter is not changed, and once the grace ends the true quarter is reported again (the client
+   * then expires with code 003). Engine clients get the true quarter and apply the grace
+   * themselves, so they can warn the operator.
+   */
+  private String legacyGraceQuarter(String serial, String paidQuarter) {
+    if (graceDays <= 0 || !SubscriptionQuarter.isValid(paidQuarter)) {
+      return paidQuarter;
+    }
+    SubscriptionQuarter paid = SubscriptionQuarter.parse(paidQuarter);
+    ZonedDateTime now = ZonedDateTime.now(clock.withZone(zone));
+    if (!paid.isInGracePeriod(now, graceDays)) {
+      return paidQuarter;
+    }
+    String reported = paid.plus(1).toString();
+    log.info("Subscription check for serial [{}]: {} expired, in grace until {}; reporting {}",
+        serial, paid, paid.graceEnd(zone, graceDays).toLocalDate(), reported);
+    return reported;
   }
 
   @Override

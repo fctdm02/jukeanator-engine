@@ -26,6 +26,7 @@ import com.djt.jukeanator_engine.domain.songplayer.service.SongPlayerService;
 import com.djt.jukeanator_engine.domain.songqueue.service.SongQueueService;
 import com.djt.jukeanator_engine.domain.useractivity.service.UserActivityService;
 import com.djt.jukeanator_engine.ui.components.JukeANatorFrame;
+import com.djt.jukeanator_engine.ui.components.SubscriptionReminder;
 import com.djt.jukeanator_engine.ui.config.JukeANatorUserInterfaceProperties;
 import com.djt.jukeanator_engine.ui.event.JukeANatorEventListener;
 import com.djt.jukeanator_engine.ui.security.SwingSecurityUtil;
@@ -48,6 +49,7 @@ public class JukeANatorUserInterfaceApplication {
   private final EmailProperties emailProperties;
 
   private JukeANatorFrame frame;
+  private SubscriptionReminder subscriptionReminder;
 
   // Absent on instances without licensing (master never runs the UI); payment inputs then stay on.
   private LicenseService licenseService;
@@ -163,6 +165,17 @@ public class JukeANatorUserInterfaceApplication {
       frame.showSettingsCardAfterLicensePrompts();
     }
     showRegistrationIfNeeded();
+    startSubscriptionReminder();
+  }
+
+  /** Recurring popups for an expiring, grace-period or expired subscription. */
+  private void startSubscriptionReminder() {
+    if (licenseService == null || subscriptionReminder != null) {
+      return;
+    }
+    subscriptionReminder = new SubscriptionReminder(licenseService::getStatus,
+        frame::showSubscriptionReminder, java.time.Clock.systemUTC());
+    subscriptionReminder.start();
   }
 
   /**

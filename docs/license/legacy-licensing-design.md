@@ -167,6 +167,37 @@ matches whichever source the legacy install used. The registry GUID is read with
 - "Expired" and "commercial disabled" mean the instance runs as Professional until a valid extend
   code is in place (see "Effective tier" above).
 
+#### Grace period (new, both clients)
+
+- A subscription gets `grace-days` (default 7) after its quarter expires. For 4Q2026 the quarter
+  expires Dec 31 00:00 and the grace ends Jan 7 00:00. During grace commercial operation
+  continues; after it the subscription lapses.
+- **777:** quarter expired, still in grace -> warning, commercial stays enabled
+  (`LicenseStatus.gracePeriod`). 444/999 and the server's 003 now apply only after the grace.
+- Engine client (`license.grace-days`): the server reply for the previous quarter is still
+  accepted during its grace, and `hoursRemaining` is written to the grace end, not the quarter
+  expiry.
+- Legacy client (`license-server.grace-days`): it has no grace logic and cannot be updated, so
+  during grace the server answers its `ascap` check with the next quarter (paid quarter + 1). The
+  stored quarter is not changed; after the grace the true quarter is reported and the client
+  expires with 003 at its next check (daily at 6 AM, or at startup). Engine clients always get
+  the true quarter.
+- Demotion, grace and renewal never write the external application.yml. The effective tier and
+  free play are computed in memory, so once a renewal reply arrives the jukebox runs in
+  commercial subscription mode exactly as before.
+
+#### Renewal reminders (engine UI)
+
+- `SubscriptionReminder` shows a non-modal popup that closes by itself after 2 minutes, whenever
+  a subscription has a license message:
+  - every hour during the grace period (critical);
+  - every 2 hours in the last week before expiry (888 / 006);
+  - every 4 hours otherwise (the 14-day 555 warning, and after expiry).
+- A changed message (for example the grace period starting) is shown at once. The startup
+  registration screen counts as the first reminder. While a licensing screen is up the popup
+  waits.
+- The legacy client still shows its notice only at startup.
+
 - Code: `ExtendCode`, `LegacyCtlFiles.readExtendCode` / `writeExtendCode`,
   `SubscriptionQuarter`, `LicenseServiceImpl.evaluateExtendCode`.
 

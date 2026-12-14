@@ -51,6 +51,7 @@ class LicenseServiceImplTest {
   private FakeClient client;
   private List<LicenseStatusChangedEvent> events;
   private Map<String, String> persisted;
+  private MachineIdentityProvider identity;
   private LicenseServiceImpl service;
 
   @BeforeEach
@@ -62,7 +63,7 @@ class LicenseServiceImplTest {
     client = new FakeClient(properties);
     events = new ArrayList<>();
     persisted = new HashMap<>();
-    MachineIdentityProvider identity = new MachineIdentityProvider() {
+    identity = new MachineIdentityProvider() {
       @Override
       public List<String> candidateIds() {
         return List.of("{SOME-GUID}", SID);
@@ -368,6 +369,97 @@ class LicenseServiceImplTest {
     client.customerNameReply = "Should Not Be Used";
     assertEquals(null, service.refreshCustomerName());
     assertFalse(persisted.containsKey("customer-name"));
+  }
+
+  // ---------------------------------------------------------------- grace period (paid 4Q2026)
+
+  private static final SubscriptionQuarter Q4_2026 = new SubscriptionQuarter(4, 2026);
+
+  @Test
+  void grace_warningsBeforeTheQuarterEnds() throws IOException {
+    writeKey(LicenseTier.CD);
+
+    LicenseStatus dec20 = checkAt(2026, 12, 20, Q4_2026);
+    assertEquals("555", dec20.messageCode());
+    assertTrue(dec20.warning());
+    assertTrue(dec20.commercialEnabled());
+    assertFalse(dec20.gracePeriod());
+
+    LicenseStatus dec26 = checkAt(2026, 12, 26, Q4_2026);
+    assertEquals("888", dec26.messageCode());
+    assertTrue(dec26.commercialEnabled());
+  }
+
+  @Test
+  void grace_commercialContinuesForSevenDaysAfterTheQuarterEnds() throws IOException {
+    writeKey(LicenseTier.CD);
+
+    for (LicenseStatus status : List.of(checkAt(2026, 12, 31, Q4_2026),
+        checkAt(2027, 1, 3, Q4_2026), checkAt(2027, 1, 6, Q4_2026))) {
+      assertEquals("777", status.messageCode());
+      assertTrue(status.gracePeriod());
+      assertTrue(status.warning());
+      assertTrue(status.commercialEnabled());
+      assertEquals(LicenseTier.CD, status.effectiveTier());
+      assertTrue(status.message().contains("January 7, 2027"), status.message());
+    }
+  }
+
+  @Test
+  void grace_hoursRunToTheEndOfTheGracePeriod() throws IOException {
+    writeKey(LicenseTier.CD);
+    checkAt(2026, 12, 31, Q4_2026);
+    // Dec 31 12:00 to Jan 7 00:00.
+    assertEquals(6 * 24 + 12, LegacyCtlFiles.readExtendCode(dir.resolve("ExtendCode.CTL"))
+        .hoursRemaining());
+  }
+
+  @Test
+  void grace_lapsesAfterSevenDays() throws IOException {
+    writeKey(LicenseTier.CD);
+    LicenseStatus status = checkAt(2027, 1, 7, Q4_2026);
+    assertEquals("003", status.messageCode());
+    assertFalse(status.gracePeriod());
+    assertFalse(status.commercialEnabled());
+    assertEquals(LicenseTier.NC, status.effectiveTier());
+  }
+
+  @Test
+  void grace_zeroDays_expiresWhenTheQuarterEnds() throws IOException {
+    writeKey(LicenseTier.CD);
+    properties.setGraceDays(0);
+    assertFalse(checkAt(2026, 12, 31, Q4_2026).commercialEnabled());
+  }
+
+  @Test
+  void graceExpiryAndRenewal_neverWriteTheConfig() throws IOException {
+    writeKey(LicenseTier.CD);
+    // Already in sync with the server's customer name, as on a configured jukebox.
+    properties.setCustomerName(client.customerNameReply);
+    persisted.clear();
+
+    assertTrue(checkAt(2026, 12, 31, Q4_2026).gracePeriod());
+    assertFalse(checkAt(2027, 1, 7, Q4_2026).commercialEnabled());
+    LicenseStatus renewed = checkAt(2027, 1, 8, new SubscriptionQuarter(4, 2027));
+
+    assertTrue(renewed.commercialEnabled());
+    assertEquals(LicenseTier.CD, renewed.effectiveTier());
+    assertFalse(renewed.gracePeriod());
+    assertEquals(null, renewed.message());
+    assertTrue(persisted.isEmpty(), "config written: " + persisted);
+  }
+
+  /** A fresh service whose clock reads noon on that day, after a server reply of {@code paid}. */
+  private LicenseStatus checkAt(int year, int month, int day, SubscriptionQuarter paid) {
+    Clock clock = Clock.fixed(ZonedDateTime.of(year, month, day, 12, 0, 0, 0, ZONE).toInstant(),
+        ZONE);
+    LicenseServiceImpl at = new LicenseServiceImpl(properties, identity, client,
+        e -> events.add((LicenseStatusChangedEvent) e), dir, null, clock,
+        (file, values) -> persisted.putAll(values));
+    at.refreshLocal();
+    client.subscriptionReply = LegacyCrypto.encryptHexStrict(
+        LegacyResponses.urlEncode(SID + paid));
+    return at.validateSubscription();
   }
 
   // ---------------------------------------------------------------- helpers

@@ -62,4 +62,25 @@ class SubscriptionQuarterTest {
     assertEquals(24, q.hoursUntilExpiry(ZonedDateTime.of(2026, 12, 30, 0, 0, 0, 0, ZONE)));
     assertEquals(0, q.hoursUntilExpiry(ZonedDateTime.of(2027, 1, 5, 0, 0, 0, 0, ZONE)));
   }
+
+  @Test
+  void gracePeriod_runsSevenDaysFromTheQuarterExpiry() {
+    SubscriptionQuarter q = SubscriptionQuarter.parse("4Q2026");
+    assertEquals(ZonedDateTime.of(2027, 1, 7, 0, 0, 0, 0, ZONE), q.graceEnd(ZONE, 7));
+
+    ZonedDateTime beforeExpiry = ZonedDateTime.of(2026, 12, 30, 23, 0, 0, 0, ZONE);
+    ZonedDateTime atExpiry = ZonedDateTime.of(2026, 12, 31, 0, 0, 0, 0, ZONE);
+    ZonedDateTime lastGraceHour = ZonedDateTime.of(2027, 1, 6, 23, 0, 0, 0, ZONE);
+    ZonedDateTime graceOver = ZonedDateTime.of(2027, 1, 7, 0, 0, 0, 0, ZONE);
+
+    assertFalse(q.isInGracePeriod(beforeExpiry, 7));
+    assertTrue(q.isInGracePeriod(atExpiry, 7));
+    assertTrue(q.isInGracePeriod(lastGraceHour, 7));
+    assertFalse(q.isInGracePeriod(graceOver, 7));
+    assertTrue(q.isPastGrace(graceOver, 7));
+    assertFalse(q.isPastGrace(lastGraceHour, 7));
+    assertEquals(7 * 24, q.hoursUntilGraceEnd(atExpiry, 7));
+    assertEquals(0, q.hoursUntilGraceEnd(graceOver, 7));
+    assertFalse(q.isInGracePeriod(atExpiry, 0));
+  }
 }

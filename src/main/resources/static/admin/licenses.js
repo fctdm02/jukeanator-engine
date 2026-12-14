@@ -96,13 +96,59 @@
     }
   }
 
+  const TYPE_DESCRIPTIONS = {
+    A: 'subscription',
+    R: 'subscription (remote)',
+    C: 'commercial (perpetual)',
+    P: 'professional',
+    L: 'lite',
+  };
+
+  function typeDescription(letter) {
+    return TYPE_DESCRIPTIONS[letter] || ('type ' + letter);
+  }
+
+  // The machine with the newest heartbeat, or null when none of the listed machines has one.
+  function latestMachine(c) {
+    let latest = null;
+    for (const m of c.machines) {
+      if (m.lastHeartbeatAt && (!latest
+          || Date.parse(m.lastHeartbeatAt) > Date.parse(latest.lastHeartbeatAt))) {
+        latest = m;
+      }
+    }
+    return latest;
+  }
+
+  // Most recent heartbeat first; customers without any heartbeat last; ties by name.
+  function compareCustomers(a, b) {
+    const ma = latestMachine(a);
+    const mb = latestMachine(b);
+    const ta = ma ? Date.parse(ma.lastHeartbeatAt) : -Infinity;
+    const tb = mb ? Date.parse(mb.lastHeartbeatAt) : -Infinity;
+    if (ta !== tb) return tb > ta ? 1 : -1;
+    return (a.customerName || '').localeCompare(b.customerName || '');
+  }
+
   function render(customers) {
     const results = $('results');
     if (!customers.length) {
       results.replaceChildren(el('p', { class: 'hint' }, 'No customers found.'));
       return;
     }
-    results.replaceChildren(...customers.map(renderCustomer));
+    results.replaceChildren(...[...customers].sort(compareCustomers).map(renderCustomer));
+  }
+
+  function summary(c) {
+    const m = latestMachine(c);
+    const heartbeat = m
+      ? ['last heartbeat ' + fmt(m.lastHeartbeatAt),
+        'paid through ' + (m.lastPaidQuarter || '(perpetual)'),
+        Number(m.heartbeatCount || 0).toLocaleString() + ' heartbeats']
+      : ['no heartbeat in the last two years'];
+    return [...heartbeat, c.email, typeDescription(c.licenseType),
+      c.availableLicenses + ' license(s) available',
+      c.machines.length + ' active computer(s)'].join('  |  ');
   }
 
   function renderCustomer(c) {
@@ -121,10 +167,7 @@
           el('strong', {}, c.customerName),
           c.revoked ? el('span', { class: 'badge revoked' }, 'revoked') : null,
           c.autoCreated ? el('span', { class: 'badge auto' }, 'auto-created') : null,
-          el('div', { class: 'meta' },
-            c.email + '  |  type ' + c.licenseType + '  |  ' + c.availableLicenses
-            + ' license(s) available  |  ' + c.machines.length
-            + ' active computer(s)  |  added ' + fmt(c.dateAdded)))),
+          el('div', { class: 'meta' }, summary(c)))),
       el('div', { class: 'customer-actions' },
         el('button', { type: 'button', onclick: () => openCustomerDialog(c) }, 'Edit'),
         el('button', { type: 'button', onclick: () => addLicenses(c) }, 'Add licenses'),

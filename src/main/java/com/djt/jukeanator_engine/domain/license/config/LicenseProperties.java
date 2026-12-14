@@ -61,6 +61,12 @@ public class LicenseProperties {
   /** Local hour (0-23) of the daily subscription re-check. */
   private int revalidationHour = 6;
 
+  /**
+   * Days of grace after the paid-through quarter expires. During grace commercial operation
+   * continues and the operator is reminded every hour; after it, the subscription lapses.
+   */
+  private int graceDays = 7;
+
   /*
    * Testing aids: run with the features of a lower tier than the installed license. They only
    * lower the effective tier, never raise it, and the licensed tier (perpetual or subscription) is
@@ -179,6 +185,14 @@ public class LicenseProperties {
 
   public void setRevalidationHour(int revalidationHour) {
     this.revalidationHour = revalidationHour;
+  }
+
+  public int getGraceDays() {
+    return graceDays;
+  }
+
+  public void setGraceDays(int graceDays) {
+    this.graceDays = graceDays;
   }
 
   public boolean isDemoteToTrial() {

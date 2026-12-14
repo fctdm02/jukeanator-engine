@@ -105,6 +105,30 @@ public final class SubscriptionQuarter implements Comparable<SubscriptionQuarter
     return !now.isBefore(expiry(now.getZone()));
   }
 
+  /**
+   * End of the grace period that follows this quarter's expiry: {@code graceDays} days after
+   * {@link #expiry}. With 7 days, 4Q2026 expires Dec 31 00:00 and its grace ends Jan 7 00:00.
+   */
+  public ZonedDateTime graceEnd(ZoneId zone, int graceDays) {
+    return expiry(zone).plusDays(Math.max(0, graceDays));
+  }
+
+  /** True from this quarter's expiry until its grace period ends. */
+  public boolean isInGracePeriod(ZonedDateTime now, int graceDays) {
+    return isExpired(now) && now.isBefore(graceEnd(now.getZone(), graceDays));
+  }
+
+  /** True once the grace period after this quarter has ended. */
+  public boolean isPastGrace(ZonedDateTime now, int graceDays) {
+    return !now.isBefore(graceEnd(now.getZone(), graceDays));
+  }
+
+  /** Whole hours from {@code now} until the grace period ends, never negative. */
+  public int hoursUntilGraceEnd(ZonedDateTime now, int graceDays) {
+    long hours = Duration.between(now, graceEnd(now.getZone(), graceDays)).toHours();
+    return (int) Math.max(0, Math.min(Integer.MAX_VALUE, hours));
+  }
+
   /** Legacy warning window: within 7 days of expiry. */
   public boolean isInWarningWindow(ZonedDateTime now) {
     return !now.isBefore(expiry(now.getZone()).minusDays(7));
