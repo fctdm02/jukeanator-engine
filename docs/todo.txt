@@ -12,9 +12,9 @@ Still open:
 
 - Create write up for Apple Store review (and Google Play Store review)
 
-- Update JukeANator Facebook page
+- DONE - Update JukeANator Facebook page
 
-- Web UI: if not enough credits, when user clicks on red warning (entire row), display a pop-up as to how many credits then need to queue the song. 
+- DONE - Web UI: if not enough credits, when user clicks on red warning (entire row), display a pop-up as to how many credits then need to queue the song. 
   Then give a link that takes them to the Add Funds page
 
 - Update screenshots page for generic location logo, as well as for widescreen and portrait modes
