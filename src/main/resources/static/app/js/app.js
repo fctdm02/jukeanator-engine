@@ -1653,9 +1653,18 @@
       ${art}
       <div class="result-info">
         <div class="result-title">${escHtml(s.songName || '')}</div>
-        <div class="result-sub">${escHtml(s.artistName || '')}</div>
+        <div class="result-sub">${escHtml(artistWithGenreText(s))}</div>
       </div>
     </div>`;
+  }
+
+  // Second line of the Albums/Songs Hot Here lists, matching the JFC/Swing UI's results columns:
+  // the artist, followed in genre mode by the (song's) album genre in parentheses, e.g.
+  // "Compilations (Hip Hop)" or "Queen (Classic Rock)". Albums outside any genre folder
+  // (song-library.use-genre=false) carry no genreId, so only the artist is shown.
+  function artistWithGenreText(item) {
+    const genreName = item.genreId != null ? (item.genreName || '').trim() : '';
+    return (item.artistName || '') + (genreName ? ` (${genreName})` : '');
   }
 
   function artistListRowHtml(a) {
@@ -1681,7 +1690,7 @@
       ${art}
       <div class="result-info">
         <div class="result-title">${escHtml(a.albumName || '')}</div>
-        <div class="result-sub">${escHtml(a.artistName || '')}</div>
+        <div class="result-sub">${escHtml(artistWithGenreText(a))}</div>
       </div>
     </div>`;
   }
@@ -3584,7 +3593,11 @@
 
   function artistAlbumRow(al) {
     const thumb = coverArtHtml(al.albumId, '&#128191;');
-    const yearPublisher = albumYearPublisherHtml(al);
+    // In genre mode, the album's genre leads the secondary line, ahead of its year/label. Albums
+    // outside any genre folder (song-library.use-genre=false) carry no genreId, so none is shown.
+    const genreName = al.genreId != null ? (al.genreName || '').trim() : '';
+    const subLine = [genreName ? escHtml(genreName) : '', albumYearPublisherHtml(al)]
+      .filter(Boolean).join(' &middot; ');
     // Set only for another artist's album (e.g. a compilation) this artist is credited on --
     // its detail screen then lists just this artist's tracks.
     const matchedSongIds = (al.matchedSongIds || []).join(',');
@@ -3592,7 +3605,7 @@
       ${thumb}
       <div class="result-info">
         <div class="result-title">${escHtml(al.albumName || '')}</div>
-        <div class="result-sub">${yearPublisher}</div>
+        <div class="result-sub">${subLine}</div>
       </div>
     </div>`;
   }

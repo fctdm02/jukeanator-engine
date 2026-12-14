@@ -67,8 +67,9 @@ public final class ResultsColumnPanel {
    * @param popularityT3 minimum plays for 3 popularity bars (SONGS rows only)
    * @param totalCount true, unpaginated total item count to display in the header as "(N)", or a
    *        negative value to omit it (e.g. when the caller has no unpaginated total available)
-   * @param useGenre song-library.use-genre (ARTISTS rows only): when true, an artist's second line
-   *        lists the genres it appears in; when false, its album and song counts
+   * @param useGenre song-library.use-genre: when true, an ARTISTS row's second line lists the
+   *        genres the artist appears in (otherwise its album and song counts), and ALBUMS and
+   *        SONGS rows' second line adds the album's genre in parentheses after the artist
    */
   public static <T> JPanel build(String header, List<T> items, int offset, int previewCount,
       ImageLoader imageLoader, Consumer<Integer> onOffsetChanged, Consumer<T> onItemClick,
@@ -419,18 +420,33 @@ public final class ResultsColumnPanel {
     }
 
     if ("ALBUMS".equals(category) && item instanceof AlbumDto a) {
-      line1.setText(AlbumGridPanel.albumDisplayName(a.albumName(), a.genreName()));
-      line2.setText(a.artistName());
+      // In genre mode the album's genre follows the artist in parentheses on the second line
+      // (e.g. "Journey (Classic Rock)"), matching the Web UI's Albums Hot Here list, rather than
+      // following the album name on the first line.
+      line1.setText(a.albumName() != null ? a.albumName() : "");
+      line2.setText(artistWithGenre(a.artistName(), a.genreName(), useGenre));
       return a.coverArtPath();
     }
 
     if ("SONGS".equals(category) && item instanceof SongDto s) {
+      // Same as ALBUMS rows: the genre of the song's album follows the artist in genre mode.
       line1.setText(s.songName());
-      line2.setText(s.artistName());
+      line2.setText(artistWithGenre(s.artistName(), s.genreName(), useGenre));
       return s.coverArtPath();
     }
 
     return null;
+  }
+
+  /**
+   * The artist name, followed by the genre in parentheses when {@code useGenre} is true and the
+   * genre has a name, e.g. "Journey (Classic Rock)".
+   */
+  private static String artistWithGenre(String artistName, String genreName, boolean useGenre) {
+    String artist = artistName != null ? artistName : "";
+    return useGenre && genreName != null && !genreName.isBlank()
+        ? artist + " (" + genreName.trim() + ")"
+        : artist;
   }
 
   /**
