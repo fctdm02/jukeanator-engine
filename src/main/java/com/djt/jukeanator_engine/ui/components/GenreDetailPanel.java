@@ -330,13 +330,15 @@ public class GenreDetailPanel extends JPanel {
     } catch (Exception ignored) {
     }
 
+    boolean useGenre = songLibraryService.isUseGenre();
+
     JPanel artistsColumn = ResultsColumnPanel.build("ARTISTS", artistBuffer.items(), artistsOffset,
         previewCount, imageLoader, newOffset -> {
           trackPageNavigation("ARTISTS", artistsOffset, newOffset);
           artistsOffset = newOffset;
           rebuildColumns();
         }, item -> handleRowClick("ARTISTS", item), ResultsColumnPanel.ColumnPosition.FIRST,
-        popularityT1, popularityT2, popularityT3, -1);
+        popularityT1, popularityT2, popularityT3, -1, useGenre);
 
     JPanel albumsColumn = ResultsColumnPanel.build("ALBUMS", albumBuffer.items(), albumsOffset,
         previewCount, imageLoader, newOffset -> {
@@ -344,7 +346,7 @@ public class GenreDetailPanel extends JPanel {
           albumsOffset = newOffset;
           rebuildColumns();
         }, item -> handleRowClick("ALBUMS", item), ResultsColumnPanel.ColumnPosition.MIDDLE,
-        popularityT1, popularityT2, popularityT3, -1);
+        popularityT1, popularityT2, popularityT3, -1, useGenre);
 
     JPanel songsColumn = ResultsColumnPanel.build("SONGS", songBuffer.items(), songsOffset,
         previewCount, imageLoader, newOffset -> {
@@ -352,7 +354,7 @@ public class GenreDetailPanel extends JPanel {
           songsOffset = newOffset;
           rebuildColumns();
         }, item -> handleRowClick("SONGS", item), ResultsColumnPanel.ColumnPosition.LAST,
-        popularityT1, popularityT2, popularityT3, -1);
+        popularityT1, popularityT2, popularityT3, -1, useGenre);
 
     ResultsColumnPanel.layoutThreeColumns(columnsPanel, artistsColumn, albumsColumn, songsColumn);
 

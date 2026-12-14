@@ -439,13 +439,15 @@ public class HotHerePanel extends JPanel implements TabNavigator {
     List<AlbumDto> albums = albumBuffer.items();
     List<SongDto> songs = songBuffer.items();
 
+    boolean useGenre = songLibraryService.isUseGenre();
+
     JPanel artistsColumn = ResultsColumnPanel.build("ARTISTS", artists, artistsOffset, previewCount,
         imageLoader, newOffset -> {
           trackPageNavigation("ARTISTS", artistsOffset, newOffset);
           artistsOffset = newOffset;
           rebuildColumnsPanel();
         }, (item) -> handleRowClick("ARTISTS", item), ResultsColumnPanel.ColumnPosition.FIRST,
-        popularityT1, popularityT2, popularityT3, -1);
+        popularityT1, popularityT2, popularityT3, -1, useGenre);
 
     JPanel albumsColumn = ResultsColumnPanel.build("ALBUMS", albums, albumsOffset, previewCount,
         imageLoader, newOffset -> {
@@ -453,7 +455,7 @@ public class HotHerePanel extends JPanel implements TabNavigator {
           albumsOffset = newOffset;
           rebuildColumnsPanel();
         }, (item) -> handleRowClick("ALBUMS", item), ResultsColumnPanel.ColumnPosition.MIDDLE,
-        popularityT1, popularityT2, popularityT3, -1);
+        popularityT1, popularityT2, popularityT3, -1, useGenre);
 
     JPanel songsColumn = ResultsColumnPanel.build("SONGS", songs, songsOffset, previewCount,
         imageLoader, newOffset -> {
@@ -461,7 +463,7 @@ public class HotHerePanel extends JPanel implements TabNavigator {
           songsOffset = newOffset;
           rebuildColumnsPanel();
         }, (item) -> handleRowClick("SONGS", item), ResultsColumnPanel.ColumnPosition.LAST,
-        popularityT1, popularityT2, popularityT3, -1);
+        popularityT1, popularityT2, popularityT3, -1, useGenre);
 
     ResultsColumnPanel.layoutThreeColumns(columnsPanel, artistsColumn, albumsColumn, songsColumn);
 

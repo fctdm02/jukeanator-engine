@@ -12,6 +12,7 @@ import java.awt.LinearGradientPaint;
 import java.awt.RenderingHints;
 import java.awt.geom.Point2D;
 import java.util.List;
+import java.util.TreeSet;
 import java.util.function.Consumer;
 import javax.swing.BorderFactory;
 import javax.swing.Box;
@@ -66,11 +67,13 @@ public final class ResultsColumnPanel {
    * @param popularityT3 minimum plays for 3 popularity bars (SONGS rows only)
    * @param totalCount true, unpaginated total item count to display in the header as "(N)", or a
    *        negative value to omit it (e.g. when the caller has no unpaginated total available)
+   * @param useGenre song-library.use-genre (ARTISTS rows only): when true, an artist's second line
+   *        lists the genres it appears in; when false, its album and song counts
    */
   public static <T> JPanel build(String header, List<T> items, int offset, int previewCount,
       ImageLoader imageLoader, Consumer<Integer> onOffsetChanged, Consumer<T> onItemClick,
       ColumnPosition position, int popularityT1, int popularityT2, int popularityT3,
-      int totalCount) {
+      int totalCount, boolean useGenre) {
 
     // Snapshot the LayoutTheme once per build call so we read a consistent set
     // of values even if the singleton were to change between calls.
@@ -141,7 +144,7 @@ public final class ResultsColumnPanel {
       int idx = offset + slot;
       JPanel row = (idx < total)
           ? buildItemRow(idx + 1, items.get(idx), header, imageLoader, onItemClick, lt,
-              popularityT1, popularityT2, popularityT3)
+              popularityT1, popularityT2, popularityT3, useGenre)
           : buildEmptyRow(lt);
       rowsPanel.add(row);
       if (slot < previewCount - 1) {
@@ -247,7 +250,7 @@ public final class ResultsColumnPanel {
 
   private static <T> JPanel buildItemRow(int rowNum, T item, String category,
       ImageLoader imageLoader, Consumer<T> onItemClick, LayoutTheme lt, int popularityT1,
-      int popularityT2, int popularityT3) {
+      int popularityT2, int popularityT3, boolean useGenre) {
 
     JPanel row = new JPanel(new BorderLayout(10, 0));
     row.setName(UiComponentNames.RESULTS_ROW);
@@ -288,7 +291,7 @@ public final class ResultsColumnPanel {
     line1.setForeground(ColorTheme.get().textPrimary);
     line2.setForeground(ColorTheme.get().textResultsSecondary);
 
-    String coverPath = extractFields(item, category, line1, line2);
+    String coverPath = extractFields(item, category, line1, line2, useGenre);
 
     // JLabel's minimum size defaults to its full, untruncated-text preferred size. Left
     // uncapped, the longest artist/album/song name in the visible page would force
@@ -397,15 +400,20 @@ public final class ResultsColumnPanel {
     label.setPreferredSize(d);
   }
 
-  private static <T> String extractFields(T item, String category, JLabel line1, JLabel line2) {
+  private static <T> String extractFields(T item, String category, JLabel line1, JLabel line2,
+      boolean useGenre) {
     if ("ARTISTS".equals(category) && item instanceof ArtistDto a) {
       line1.setText(a.artistName());
 
-      int songCount = a.songCount();
-      int albumCount = a.albumCount();
-
-      line2.setText(songCount + " " + (songCount == 1 ? "song" : "songs") + ", " + albumCount + " "
-          + (albumCount == 1 ? "album" : "albums"));
+      String genres = useGenre ? artistGenresText(a) : "";
+      if (!genres.isEmpty()) {
+        line2.setText(genres);
+      } else {
+        int albumCount = a.albumCount();
+        int songCount = a.songCount();
+        line2.setText(albumCount + " " + (albumCount == 1 ? "album" : "albums") + ", " + songCount
+            + " " + (songCount == 1 ? "song" : "songs"));
+      }
 
       return a.coverArtPath();
     }
@@ -423,6 +431,25 @@ public final class ResultsColumnPanel {
     }
 
     return null;
+  }
+
+  /**
+   * Comma-separated, alphabetically sorted genres of the artist's albums -- including albums the
+   * artist is only credited on, such as a Pop compilation for a Classic Rock artist -- or an empty
+   * string when none of its albums has a genre name.
+   */
+  private static String artistGenresText(ArtistDto artist) {
+    if (artist.albums() == null) {
+      return "";
+    }
+    TreeSet<String> genres = new TreeSet<>(String.CASE_INSENSITIVE_ORDER);
+    for (AlbumDto album : artist.albums()) {
+      String genreName = album.genreName();
+      if (genreName != null && !genreName.isBlank()) {
+        genres.add(genreName.trim());
+      }
+    }
+    return String.join(", ", genres);
   }
 
   private static JPanel buildEmptyRow(LayoutTheme lt) {

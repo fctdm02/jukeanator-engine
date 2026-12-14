@@ -557,13 +557,15 @@ public class SearchPanel extends JPanel implements TabNavigator {
         .setBorder(new EmptyBorder(LayoutTheme.get().searchResultsTopPad, unifiedPaddingCalculation,
             LayoutTheme.get().searchResultsTopPad, unifiedPaddingCalculation));
 
+    boolean useGenre = songLibraryService.isUseGenre();
+
     JPanel artistsColumn = ResultsColumnPanel.build("ARTISTS", artists, artistsOffset,
         previewCount, imageLoader, newOffset -> {
           trackPageNavigation("ARTISTS", artistsOffset, newOffset);
           artistsOffset = newOffset;
           rebuildResultsCard();
         }, item -> handleRowClick("ARTISTS", item), ResultsColumnPanel.ColumnPosition.FIRST,
-        popularityT1, popularityT2, popularityT3, totalArtists);
+        popularityT1, popularityT2, popularityT3, totalArtists, useGenre);
 
     JPanel albumsColumn = ResultsColumnPanel.build("ALBUMS", albums, albumsOffset,
         previewCount, imageLoader, newOffset -> {
@@ -571,7 +573,7 @@ public class SearchPanel extends JPanel implements TabNavigator {
           albumsOffset = newOffset;
           rebuildResultsCard();
         }, item -> handleRowClick("ALBUMS", item), ResultsColumnPanel.ColumnPosition.MIDDLE,
-        popularityT1, popularityT2, popularityT3, totalAlbums);
+        popularityT1, popularityT2, popularityT3, totalAlbums, useGenre);
 
     JPanel songsColumn = ResultsColumnPanel.build("SONGS", songs, songsOffset, previewCount,
         imageLoader, newOffset -> {
@@ -579,7 +581,7 @@ public class SearchPanel extends JPanel implements TabNavigator {
           songsOffset = newOffset;
           rebuildResultsCard();
         }, item -> handleRowClick("SONGS", item), ResultsColumnPanel.ColumnPosition.LAST,
-        popularityT1, popularityT2, popularityT3, totalSongs);
+        popularityT1, popularityT2, popularityT3, totalSongs, useGenre);
 
     ResultsColumnPanel.layoutThreeColumns(columnsLayoutContainer, artistsColumn, albumsColumn,
         songsColumn);
