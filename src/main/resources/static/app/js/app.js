@@ -1252,6 +1252,28 @@
     </div>`;
   }
 
+  // Second line of every artist row/tile, matching the JFC/Swing UI's results columns: in genre
+  // mode, the comma-separated genres of the artist's albums (including albums it is only credited
+  // on, e.g. a Pop compilation for a Classic Rock artist), sorted alphabetically; otherwise "N
+  // albums, N songs". Albums outside any genre folder (song-library.use-genre=false) carry no
+  // genreId, so a library without genres always falls back to the counts.
+  function artistSubText(a) {
+    const genres = new Map();
+    for (const album of (a.albums || [])) {
+      const name = (album.genreName || '').trim();
+      if (album.genreId != null && name) genres.set(name.toLowerCase(), name);
+    }
+    if (genres.size) {
+      return [...genres.values()]
+        .sort((x, y) => x.localeCompare(y, undefined, { sensitivity: 'base' }))
+        .join(', ');
+    }
+    const albumCount = a.albumCount ?? (a.albums || []).length;
+    const songCount = a.songCount ?? 0;
+    return `${albumCount} ${albumCount === 1 ? 'album' : 'albums'}, `
+      + `${songCount} ${songCount === 1 ? 'song' : 'songs'}`;
+  }
+
   function artistThumbHtml(a) {
     const art = (a.albums && a.albums.length && a.albums[0].albumId != null)
       ? `<img src="${API_BASE}/api/locations/${state.locationId}/song-library/albums/${a.albums[0].albumId}/coverArt" alt=""
@@ -1260,7 +1282,7 @@
     return `<div class="rp-thumb-card">
       <div class="rp-thumb-img">${art}</div>
       <div class="rp-thumb-song">${escHtml(a.artistName || '')}</div>
-      <div class="rp-thumb-artist">${escHtml(a.genreName || '')}</div>
+      <div class="rp-thumb-artist">${escHtml(artistSubText(a))}</div>
     </div>`;
   }
 
@@ -1645,7 +1667,7 @@
       ${art}
       <div class="result-info">
         <div class="result-title">${escHtml(a.artistName || '')}</div>
-        <div class="result-sub">${escHtml(a.genreName || '')}</div>
+        <div class="result-sub">${escHtml(artistSubText(a))}</div>
       </div>
     </div>`;
   }
@@ -3333,7 +3355,7 @@
       ${thumb}
       <div class="result-info">
         <div class="result-title">${escHtml(a.artistName || '')}</div>
-        <div class="result-sub">Artist</div>
+        <div class="result-sub">${escHtml(artistSubText(a))}</div>
       </div>
     </div>`;
   }
