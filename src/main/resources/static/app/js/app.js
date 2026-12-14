@@ -3563,11 +3563,15 @@
 
   function artistSongRow(s, i) {
     const thumb = coverArtHtml(s.albumId, '&#127925;');
+    // In genre mode, the album name is followed by the song's genre in parentheses, matching
+    // the Songs Hot Here list's artist-plus-genre format. See artistWithGenreText.
+    const genreName = s.genreId != null ? (s.genreName || '').trim() : '';
+    const albumGenre = (s.albumName || '') + (genreName ? ` (${genreName})` : '');
     return `<div class="result-row" data-index="${i}">
       ${thumb}
       <div class="result-info">
         <div class="result-title">${escHtml(s.songName || '')}</div>
-        <div class="result-sub">${escHtml(s.albumName || '')}</div>
+        <div class="result-sub">${escHtml(albumGenre)}</div>
       </div>
       ${popularityBarsHtml(s.numPlays)}
     </div>`;
