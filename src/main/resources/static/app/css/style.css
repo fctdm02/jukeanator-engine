@@ -962,24 +962,21 @@ img.result-thumb.genre-art {
   font-size: 2rem;
 }
 
+/* Tile labels are centred under the art on every home row (song, artist, album, playlist, genre). */
 .rp-thumb-song {
   font-size: 0.78rem;
   font-weight: 600;
   color: var(--text);
+  text-align: center;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
 }
 
-/* Genre names are often short ("Pop", "80s"), which looks lopsided left-aligned under the round
-   genre art, so they are centred under the tile. */
-.rp-thumb-genre-name {
-  text-align: center;
-}
-
 .rp-thumb-artist {
   font-size: 0.72rem;
   color: var(--muted);
+  text-align: center;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;

@@ -1221,7 +1221,7 @@
     return `<div class="rp-thumb-card">
       <div class="rp-thumb-img rp-thumb-img--genre"><img class="genre-art" src="${genreArtUrl(g)}" alt=""
             onerror="if(jukeRetryImg(this))return;this.outerHTML='<div class=\\'rp-thumb-placeholder\\'>&#127926;</div>'"></div>
-      <div class="rp-thumb-song rp-thumb-genre-name">${escHtml(g.genreName || '')}</div>
+      <div class="rp-thumb-song">${escHtml(g.genreName || '')}</div>
     </div>`;
   }
 
