@@ -3860,7 +3860,7 @@
 
   // ── Song Queue screen ────────────────────────────────────────────────────
 
-  const QUEUE_TOP_N = 3;
+  const QUEUE_TOP_N = 6;
 
   // Set while the Song Queue screen is showing; the /topic/queue and /topic/now-playing
   // handlers call it so the screen follows song transitions and other users' queue changes.
@@ -3871,9 +3871,14 @@
    *        the patron comes back from a credits-shortfall detour (see handleAction).
    */
   async function renderSongQueue(params = {}) {
-    contentPanel.innerHTML = subScreenShell('Song Queue', '<div class="stub-placeholder">Loading&hellip;</div>');
+    // The move/remove buttons and the order note live in the sticky .sub-footer, just above the
+    // Music / Add Funds tabs, so they stay on screen however far the queue list scrolls.
+    contentPanel.innerHTML = subScreenShell('Song Queue',
+      '<div class="stub-placeholder">Loading&hellip;</div>',
+      '<div class="queue-footer-panel"></div>');
     wireBackBtn();
     const subContent = contentPanel.querySelector('.sub-content');
+    const footerPanel = contentPanel.querySelector('.queue-footer-panel');
 
     let nowPlaying = null;
     let topQueue = [];
@@ -3898,8 +3903,15 @@
       initialSelectedKey = null;
       nowPlaying = np;
       topQueue = (queue || []).slice(0, QUEUE_TOP_N);
-      // Keep the same song selected as it moves, or clear the selection once it leaves the top N.
+      // Keep the same song selected as it moves. Like the kiosk's QueuePanel, never leave a
+      // non-empty queue unselected, so the move/remove buttons show their cost straight away:
+      // when the selected song is gone (removed, played, or out of the top N), select the row now
+      // at its old position (clamped to the last row), and otherwise select the first song.
+      const prevIndex = selectedIndex;
       selectedIndex = selectedKey ? topQueue.findIndex(e => songKey(e) === selectedKey) : -1;
+      if (selectedIndex < 0 && topQueue.length) {
+        selectedIndex = prevIndex >= 0 ? Math.min(prevIndex, topQueue.length - 1) : 0;
+      }
       render();
     }
 
@@ -3958,7 +3970,8 @@
         <div class="queue-song-list" id="queueSongList">
           ${topQueue.length ? topQueue.map(queueRowHtml).join('')
             : '<div class="stub-placeholder">The queue is currently empty.</div>'}
-        </div>
+        </div>`;
+      footerPanel.innerHTML = `
         <div class="queue-action-buttons">
           ${actionButtonHtml('up', 'Move Song Up')}
           ${actionButtonHtml('down', 'Move Song Down')}
@@ -3980,7 +3993,7 @@
         });
       });
 
-      subContent.querySelectorAll('.queue-action-btn').forEach(btn => {
+      footerPanel.querySelectorAll('.queue-action-btn').forEach(btn => {
         btn.addEventListener('click', () => handleAction(btn.dataset.action));
       });
 
@@ -3988,9 +4001,9 @@
     }
 
     function updateActionButtons() {
-      const upBtn = subContent.querySelector('.queue-action-btn[data-action="up"]');
-      const downBtn = subContent.querySelector('.queue-action-btn[data-action="down"]');
-      const removeBtn = subContent.querySelector('.queue-action-btn[data-action="remove"]');
+      const upBtn = footerPanel.querySelector('.queue-action-btn[data-action="up"]');
+      const downBtn = footerPanel.querySelector('.queue-action-btn[data-action="down"]');
+      const removeBtn = footerPanel.querySelector('.queue-action-btn[data-action="remove"]');
       if (!upBtn || !downBtn || !removeBtn) return;
 
       const entry = selectedIndex >= 0 ? topQueue[selectedIndex] : null;
