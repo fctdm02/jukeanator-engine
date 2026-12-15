@@ -32,6 +32,7 @@ import com.djt.jukeanator_engine.domain.email.config.EmailProperties;
 import com.djt.jukeanator_engine.domain.location.service.LocationService;
 import com.djt.jukeanator_engine.domain.financialledger.service.FinancialLedgerService;
 import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.beans.factory.annotation.Qualifier;
 import com.djt.jukeanator_engine.domain.license.service.LicenseFeaturesLookup;
 import com.djt.jukeanator_engine.domain.license.service.LicenseService;
 import com.djt.jukeanator_engine.domain.location.service.SlaveCommandGateway;
@@ -58,6 +59,8 @@ import com.djt.jukeanator_engine.domain.songplayer.config.SongPlayerProperties;
 import com.djt.jukeanator_engine.domain.songplayer.service.SongPlayerService;
 import com.djt.jukeanator_engine.domain.songplayer.service.SongPlayerServiceImpl;
 import com.djt.jukeanator_engine.domain.songplayer.service.SongPlayerServiceMasterImpl;
+import com.djt.jukeanator_engine.domain.songplayer.service.SongStreamService;
+import com.djt.jukeanator_engine.domain.songplayer.service.SongStreamServiceImpl;
 import com.djt.jukeanator_engine.domain.songqueue.config.SongQueueProperties;
 import com.djt.jukeanator_engine.domain.songqueue.repository.SongQueueRepository;
 import com.djt.jukeanator_engine.domain.songqueue.repository.SongQueueRepositoryFileSystemImpl;
@@ -350,6 +353,15 @@ public class AppConfig {
   @ConditionalOnProperty(name = "app.mode", havingValue = "master")
   public SongPlayerService songPlayerServiceMasterImpl(SlaveCommandGateway slaveCommandGateway) {
     return new SongPlayerServiceMasterImpl(slaveCommandGateway);
+  }
+
+  // Every mode: master answers GET /api/server-info too, but never offers Stream to Device.
+  @Bean
+  public SongStreamService songStreamService(
+      @Qualifier("songPlayerService") SongPlayerService songPlayerService,
+      AppProperties appProperties, ObjectProvider<LicenseService> licenseService, JwtUtil jwtUtil) {
+
+    return new SongStreamServiceImpl(songPlayerService, appProperties, licenseService, jwtUtil);
   }
 
   @Bean

@@ -51,13 +51,68 @@ public class JwtUtil {
     return (String) parseClaims(token).get("role");
   }
 
+  /**
+   * True for a sign-in token. A stream token (see {@link #generateStreamToken}) is not one, so it
+   * can never be used as a bearer token or to open the websocket.
+   */
   public boolean isTokenValid(String token) {
     try {
-      parseClaims(token);
-      return true;
+      return parseClaims(token).get(PURPOSE_CLAIM) == null;
     } catch (JwtException | IllegalArgumentException e) {
       return false;
     }
+  }
+
+  private static final String PURPOSE_CLAIM = "purpose";
+  private static final String STREAM_PURPOSE = "stream";
+  private static final String LOCATION_CLAIM = "locationId";
+
+  /** How long a stream token lasts; the Web UI asks for a new one before then. */
+  public static final long STREAM_TOKEN_EXPIRATION_MS = 6L * 60 * 60 * 1000;
+
+  /**
+   * A token for Stream to Device: an {@code <audio>} element cannot send an Authorization header,
+   * so the audio URL carries this instead. It allows only streaming at {@code locationId} and
+   * cannot be used to sign in (see {@link #isTokenValid}).
+   */
+  public String generateStreamToken(String emailAddress, Integer locationId) {
+    return Jwts.builder().subject(emailAddress).claim(PURPOSE_CLAIM, STREAM_PURPOSE)
+        .claim(LOCATION_CLAIM, locationId).issuedAt(new Date())
+        .expiration(new Date(System.currentTimeMillis() + STREAM_TOKEN_EXPIRATION_MS))
+        .signWith(secretKey).compact();
+  }
+
+  /**
+   * @return the email address of a valid, unexpired stream token for {@code locationId}, or null
+   */
+  public String extractStreamTokenEmail(String token, Integer locationId) {
+    if (token == null || token.isBlank() || locationId == null) {
+      return null;
+    }
+    try {
+      Claims claims = parseClaims(token);
+      if (!STREAM_PURPOSE.equals(claims.get(PURPOSE_CLAIM))) {
+        return null;
+      }
+      Object tokenLocation = claims.get(LOCATION_CLAIM);
+      if (!(tokenLocation instanceof Number n) || n.intValue() != locationId) {
+        return null;
+      }
+      return claims.getSubject();
+    } catch (JwtException | IllegalArgumentException e) {
+      return null;
+    }
+  }
+
+  /**
+   * @return when a stream token expires, or null when it is not a valid, unexpired stream token
+   *         for {@code locationId}
+   */
+  public Date extractStreamTokenExpiration(String token, Integer locationId) {
+    if (extractStreamTokenEmail(token, locationId) == null) {
+      return null;
+    }
+    return parseClaims(token).getExpiration();
   }
 
   private Claims parseClaims(String token) {

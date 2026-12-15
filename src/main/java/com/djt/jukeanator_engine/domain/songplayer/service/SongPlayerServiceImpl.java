@@ -331,6 +331,16 @@ public class SongPlayerServiceImpl implements SongPlayerService {
   }
 
   @Override
+  public String getNowPlayingSongPath(Integer locationId) {
+
+    SongQueueEntryDto current = this.nowPlayingSong;
+    if (current == null || player.getStatus() == SongPlayerStatus.STOPPED) {
+      return null;
+    }
+    return current.songPath();
+  }
+
+  @Override
   public SongPlaybackStatusDto getPlaybackStatus(Integer locationId) {
 
     Long elapsedSeconds = 0L;

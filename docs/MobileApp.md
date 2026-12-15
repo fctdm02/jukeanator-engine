@@ -87,6 +87,8 @@ npm.cmd run sync
 
 Near the end, `npm.cmd run sync` prints "Found N Capacitor plugins for android" and "Found N Capacitor plugins for ios", each followed by a list. Both lists must show the same plugins (as of 2026-12-08, three: `@capacitor-community/speech-recognition`, `@capacitor/app` and `@capacitor/preferences`). If the output says a plugin "does not have a Package.swift", stop: that plugin would be left out of the iPhone app without any other error.
 
+These lists show only plugins installed from npm. The app also has one plugin of its own, `StreamPlayer` (Stream to Device's native player, added 2026-12-15), which is not listed and needs no npm package: its code is in `mobile/android/app/src/main/java/com/jukeanator/app/streamplayer` and `mobile/ios/App/App/StreamPlayerPlugin.swift`, and it is registered in `MainActivity.java` and `JukeANatorBridgeViewController.swift`. The sync does not change these files.
+
 #### 5. Commit and push
 
 Commit everything that changed and push to `main`. This includes `version.js` from step 1, the version numbers from step 2, and the files the sync changed in `mobile/android` and `mobile/ios`. Codemagic builds the iPhone app from what is pushed to `main`. Replace the message with what this release contains:

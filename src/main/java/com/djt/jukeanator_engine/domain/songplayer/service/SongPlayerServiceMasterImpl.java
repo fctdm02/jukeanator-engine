@@ -38,6 +38,12 @@ public class SongPlayerServiceMasterImpl implements SongPlayerService {
     return slaveCommandGateway.sendCommand(locationId, "getNowPlayingSong", null, SongDto.class);
   }
 
+  /** Master has no local player, and Stream to Device is never offered by master. */
+  @Override
+  public String getNowPlayingSongPath(Integer locationId) {
+    return null;
+  }
+
   @Override
   public SongPlaybackStatusDto getPlaybackStatus(Integer locationId) {
     return slaveCommandGateway.sendCommand(locationId, "getPlaybackStatus", null,

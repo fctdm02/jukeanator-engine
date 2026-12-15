@@ -28,6 +28,7 @@ import com.djt.jukeanator_engine.domain.user.exception.IncorrectPasswordExceptio
 import com.djt.jukeanator_engine.domain.user.exception.InsufficientCreditsException;
 import com.djt.jukeanator_engine.domain.user.exception.InvalidCredentialsException;
 import com.djt.jukeanator_engine.domain.user.exception.PaymentException;
+import com.djt.jukeanator_engine.domain.songplayer.exception.StreamToDeviceDeniedException;
 import com.djt.jukeanator_engine.domain.user.exception.QueueAccessDeniedException;
 import com.fasterxml.jackson.databind.ObjectMapper;
 
@@ -95,6 +96,12 @@ public class GlobalExceptionHandler {
     public void handlePayment(PaymentException ex, HttpServletRequest request, HttpServletResponse response) throws IOException {
         logExpected(HttpStatus.PAYMENT_REQUIRED, ex, request);
         write(HttpStatus.PAYMENT_REQUIRED, ex, response);
+    }
+
+    @ExceptionHandler(StreamToDeviceDeniedException.class)
+    public void handleStreamToDeviceDenied(StreamToDeviceDeniedException ex, HttpServletRequest request, HttpServletResponse response) throws IOException {
+        logExpected(HttpStatus.FORBIDDEN, ex, request);
+        write(HttpStatus.FORBIDDEN, ex, response);
     }
 
     @ExceptionHandler(QueueAccessDeniedException.class)

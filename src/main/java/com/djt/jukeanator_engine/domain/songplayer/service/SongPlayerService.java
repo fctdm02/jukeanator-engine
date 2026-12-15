@@ -35,6 +35,16 @@ public interface SongPlayerService {
   SongPlaybackStatusDto getPlaybackStatus(Integer locationId);
 
   /**
+   * The file of the song now playing on this instance's own player, for Stream to Device (see
+   * {@link SongStreamService}). Public so the audio endpoint, which authenticates with a stream
+   * token instead of a JWT, can call it; it is not exposed over REST by itself.
+   *
+   * @return the song's path, or null when nothing is playing or there is no local player (master)
+   */
+  @PublicServiceMethod
+  String getNowPlayingSongPath(Integer locationId);
+
+  /**
    *
    */
   void playNextTrack(Integer locationId);

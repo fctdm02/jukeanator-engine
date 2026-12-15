@@ -145,6 +145,18 @@ public class SecurityConfig {
                 "/api/locations/*/song-player/playbackStatus")
             .permitAll()
 
+            // ── Stream to Device: the stream token in the query string is the credential
+            // (an <audio> element cannot send a JWT); SongStreamService checks it. Getting a
+            // token (POST .../streamToken) and sending the stream log (POST .../streamLog) fall
+            // under the catch-all: signed-in users only.
+            // The phone app's native player polls streamStatus with the same token.
+            .requestMatchers(HttpMethod.GET, "/api/locations/*/song-player/nowPlayingAudio",
+                "/api/locations/*/song-player/streamStatus")
+            .permitAll()
+
+            // ── Public: license type and Stream to Device availability (Settings screen) ──
+            .requestMatchers(HttpMethod.GET, "/api/server-info").permitAll()
+
             .requestMatchers(HttpMethod.GET, "/api/locations/*/song-queue/queuedSongs",
                 "/api/locations/*/song-queue/highestPriority")
             .permitAll()
@@ -230,14 +242,17 @@ public class SecurityConfig {
   /**
    * Cross-origin access to the REST API for the native mobile app. The Capacitor wrapper loads a
    * bundled copy of the Web/Mobile UI from the device itself -- origin capacitor://localhost on
-   * iOS, https://localhost on Android -- so its calls to /api/** are cross-origin. Auth is a
-   * bearer JWT in the Authorization header (never a cookie), so credentials are not allowed.
-   * The /ws SockJS endpoint does its own CORS handling (see WebSocketConfig) and is not
-   * registered here. Override the origin list with app.cors.allowed-origins.
+   * iOS, https://localhost on Android -- so its calls to /api/** are cross-origin. The Web UI on
+   * jukeanator.com is allowed too, for a user whose Settings &gt; Private Server URL points it at
+   * their own jukebox (e.g. a Professional license at home). Auth is a bearer JWT in the
+   * Authorization header (never a cookie), so credentials are not allowed. The /ws SockJS endpoint
+   * does its own CORS handling (see WebSocketConfig) and is not registered here. Override the
+   * origin list with app.cors.allowed-origins.
    */
   @Bean
   public CorsConfigurationSource corsConfigurationSource(
-      @Value("${app.cors.allowed-origins:capacitor://localhost,https://localhost}") List<String> allowedOrigins) {
+      @Value("${app.cors.allowed-origins:capacitor://localhost,https://localhost,"
+          + "https://www.jukeanator.com,https://jukeanator.com}") List<String> allowedOrigins) {
     CorsConfiguration config = new CorsConfiguration();
     config.setAllowedOrigins(allowedOrigins);
     config.setAllowedMethods(List.of("GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"));

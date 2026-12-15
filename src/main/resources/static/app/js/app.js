@@ -4,8 +4,14 @@
   // "/api/..."). When the UI is bundled into a native mobile wrapper (Capacitor), js/config.js
   // sets apiBaseUrl to the master's absolute URL, and every REST call, the websocket, and every
   // server-hosted image (cover art, location logos, /images/...) is prefixed with it.
-  const API_BASE = ((window.JUKEANATOR_CONFIG && window.JUKEANATOR_CONFIG.apiBaseUrl) || '')
+  //
+  // Settings > Private Server URL overrides it on this device (localStorage 'serverUrl'), e.g. a
+  // Professional customer's own jukebox at home. Changing it reloads the app, so API_BASE never
+  // changes while the page is running.
+  const SERVER_URL_KEY = 'serverUrl';
+  const DEFAULT_SERVER_URL = ((window.JUKEANATOR_CONFIG && window.JUKEANATOR_CONFIG.apiBaseUrl) || '')
     .replace(/\/+$/, '');
+  const API_BASE = (localStorage.getItem(SERVER_URL_KEY) || DEFAULT_SERVER_URL).replace(/\/+$/, '');
 
   // True inside the native iOS/Android app: Capacitor's native bridge defines window.Capacitor.
   const IN_NATIVE_APP = !!(window.Capacitor && window.Capacitor.isNativePlatform
@@ -54,6 +60,8 @@
     geoFence: null,         // {enforced, radiusMeters, allowSimulatedPosition, latitude, ...}
                             // from GET /api/locations/{id}/geo-fence; refreshed at boot and on
                             // selectLocation() — see loadGeoFenceStatus()
+    serverInfo: null,       // {appMode, licenseType, streamToDevice, sameMachine, ...} from
+                            // GET /api/server-info, loaded at boot for a private server only
   };
 
   // Fallback used only until the real config loads (matches JukeANatorUserInterfaceProperties'
@@ -247,15 +255,108 @@
     }
   }
 
-  /** Restores the device settings from native Preferences at startup (native app only). */
+  /**
+   * Settings > Private Server URL. The saved override, or '' for the default server (the master in
+   * the native app; the server this page came from in a browser).
+   */
+  function savedServerUrl() {
+    return localStorage.getItem(SERVER_URL_KEY) || '';
+  }
+
+  /** The URL shown for a server value: '' (same-origin) is shown as this page's own origin. */
+  function displayedServerUrl(url) {
+    return url || DEFAULT_SERVER_URL || window.location.origin;
+  }
+
+  /** True when `url` (normalized, or '') means the default server. */
+  function isDefaultServerUrl(url) {
+    return !url || url === DEFAULT_SERVER_URL
+      || (!DEFAULT_SERVER_URL && url === window.location.origin);
+  }
+
+  /**
+   * Checks a typed server URL. Returns { url } with only the scheme, host and port kept (https://
+   * assumed when no scheme is given), or { error } with a message for the user.
+   */
+  function normalizeServerUrl(input) {
+    let text = (input || '').trim();
+    if (!text) return { error: 'Enter the server address, e.g. https://jukebox.example.com' };
+    if (!/^[a-z][a-z0-9+.-]*:\/\//i.test(text)) text = 'https://' + text;
+    let parsed;
+    try {
+      parsed = new URL(text);
+    } catch {
+      return { error: 'That is not a valid web address.' };
+    }
+    if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') {
+      return { error: 'The address must start with https:// or http://.' };
+    }
+    if (!parsed.hostname) return { error: 'That is not a valid web address.' };
+    return { url: parsed.origin };
+  }
+
+  // Settings > Stream to Device (Professional private servers only; see the Stream to Device
+  // section near the websocket code).
+  const STREAM_TO_DEVICE_KEY = 'streamToDevice';
+
+  function streamToDeviceEnabled() {
+    return localStorage.getItem(STREAM_TO_DEVICE_KEY) === 'true';
+  }
+
+  function setStreamToDevice(on) {
+    localStorage.setItem(STREAM_TO_DEVICE_KEY, on ? 'true' : 'false');
+    if (nativePreferencesAvailable()) {
+      window.Capacitor.nativePromise(PREFERENCES_PLUGIN, 'set',
+        { key: STREAM_TO_DEVICE_KEY, value: on ? 'true' : 'false' })
+        .catch(() => { /* localStorage still has it */ });
+    }
+  }
+
+  /** Saves the Private Server URL (null or the default clears it). The caller reloads the app. */
+  function setServerUrl(url) {
+    const value = url && !isDefaultServerUrl(url) ? url : null;
+    if (value) localStorage.setItem(SERVER_URL_KEY, value);
+    else localStorage.removeItem(SERVER_URL_KEY);
+    if (nativePreferencesAvailable()) {
+      const call = value
+        ? window.Capacitor.nativePromise(PREFERENCES_PLUGIN, 'set', { key: SERVER_URL_KEY, value })
+        : window.Capacitor.nativePromise(PREFERENCES_PLUGIN, 'remove', { key: SERVER_URL_KEY });
+      call.catch(() => { /* localStorage still has it */ });
+    }
+  }
+
+  /**
+   * Restores the device settings from native Preferences at startup (native app only). Returns
+   * true when the restored Private Server URL differs from the one this page started with, in
+   * which case the caller reloads so API_BASE picks it up.
+   */
   async function restoreSettingsFromNative() {
-    if (!nativePreferencesAvailable()) return;
+    if (!nativePreferencesAvailable()) return false;
     try {
       const result = await window.Capacitor.nativePromise(PREFERENCES_PLUGIN, 'get',
         { key: CONFIRM_PURCHASE_KEY });
       if (result && result.value != null) localStorage.setItem(CONFIRM_PURCHASE_KEY, result.value);
       else if (localStorage.getItem(CONFIRM_PURCHASE_KEY) != null) setConfirmPurchase(confirmPurchaseEnabled());
     } catch { /* keep localStorage's value */ }
+    try {
+      const result = await window.Capacitor.nativePromise(PREFERENCES_PLUGIN, 'get',
+        { key: STREAM_TO_DEVICE_KEY });
+      if (result && result.value != null) localStorage.setItem(STREAM_TO_DEVICE_KEY, result.value);
+      else if (localStorage.getItem(STREAM_TO_DEVICE_KEY) != null) setStreamToDevice(streamToDeviceEnabled());
+    } catch { /* keep localStorage's value */ }
+    try {
+      const result = await window.Capacitor.nativePromise(PREFERENCES_PLUGIN, 'get',
+        { key: SERVER_URL_KEY });
+      if (result && result.value) {
+        if (result.value !== savedServerUrl()) {
+          localStorage.setItem(SERVER_URL_KEY, result.value);
+          return true;
+        }
+      } else if (savedServerUrl()) {
+        setServerUrl(savedServerUrl()); // first launch since this setting existed: seed it
+      }
+    } catch { /* keep localStorage's value */ }
+    return false;
   }
 
   /**
@@ -338,6 +439,7 @@
     // So /user/queue/... now reaches this user. Not before the startup connect (a refresh at
     // startup), which would otherwise open a second connection.
     if (stompClient) reconnectWebSocket();
+    updateStreamToDevice(); // Stream to Device needs a sign-in
   }
 
   function clearAuth() {
@@ -354,6 +456,7 @@
     // Stop receiving the previous user's updates. Not before the startup connect, which would
     // otherwise open a second connection (the same rule as in setAuth).
     if (wasSignedIn && stompClient) reconnectWebSocket();
+    updateStreamToDevice(); // signed out: stops streaming
   }
 
   /** Explicit sign-out: also revokes this device's refresh token on the server. */
@@ -363,6 +466,7 @@
     if (refreshToken) {
       fetch(`${API_BASE}/api/users/logout`, {
         method: 'POST',
+        keepalive: true, // still sent when the app reloads right away (see switchServer)
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ refreshToken }),
       }).catch(() => { /* it expires on its own */ });
@@ -774,6 +878,10 @@
       dialogs[dialogs.length - 1].dispatchEvent(new MouseEvent('click', { bubbles: true }));
       return true;
     }
+    if (document.getElementById('accountMenu')) {
+      closeAccountMenu();
+      return true;
+    }
     if (document.getElementById('playlistEditMenu')) {
       // The playlist Edit menu closes on any click outside it.
       document.body.dispatchEvent(new MouseEvent('click', { bubbles: true }));
@@ -974,8 +1082,74 @@
     });
   }
 
+  // ── Account menu (the account icon on the home screen) ──────────────────
+  // Login or My Account, plus Settings, which belong to this app on this device and are
+  // reachable whether or not anyone is signed in; Log Out too when signed in.
+
+  function closeAccountMenu() {
+    document.getElementById('accountMenu')?.remove();
+    document.getElementById('accountBtn')?.setAttribute('aria-expanded', 'false');
+    document.removeEventListener('click', onAccountMenuOutsideClick, true);
+    document.removeEventListener('keydown', onAccountMenuKeydown, true);
+  }
+
+  function onAccountMenuKeydown(e) {
+    if (e.key === 'Escape') closeAccountMenu();
+  }
+
+  function onAccountMenuOutsideClick(e) {
+    const menu = document.getElementById('accountMenu');
+    const btn = document.getElementById('accountBtn');
+    if (!menu || (!menu.contains(e.target) && !(btn && btn.contains(e.target)))) closeAccountMenu();
+  }
+
+  function wireAccountMenu() {
+    const btn = document.getElementById('accountBtn');
+    btn.addEventListener('click', () => {
+      if (document.getElementById('accountMenu')) { closeAccountMenu(); return; }
+      const items = state.token
+        ? [{ id: 'account', label: 'My Account' }, { id: 'settings', label: 'Settings' },
+           { id: 'logout', label: 'Log Out' }]
+        : [{ id: 'login', label: 'Login' }, { id: 'settings', label: 'Settings' }];
+      const menu = document.createElement('div');
+      menu.id = 'accountMenu';
+      menu.className = 'playlist-edit-menu account-menu';
+      menu.setAttribute('role', 'menu');
+      menu.innerHTML = items.map(item =>
+        `<button class="playlist-edit-menu-item" role="menuitem" data-action="${item.id}">${item.label}</button>`).join('');
+      document.getElementById('accountMenuAnchor').appendChild(menu);
+      btn.setAttribute('aria-expanded', 'true');
+      document.addEventListener('click', onAccountMenuOutsideClick, true);
+      document.addEventListener('keydown', onAccountMenuKeydown, true);
+
+      menu.querySelectorAll('.playlist-edit-menu-item').forEach(item => {
+        item.addEventListener('click', async () => {
+          closeAccountMenu();
+          switch (item.dataset.action) {
+            case 'account':
+              navigateSub('my-account');
+              break;
+            case 'login':
+              state.pendingScreen = { screen: 'my-account' };
+              renderLogin();
+              break;
+            case 'settings':
+              navigateSub('settings');
+              break;
+            case 'logout':
+              signOut();
+              await refreshLocations();
+              renderMain('music');
+              break;
+          }
+        });
+      });
+    });
+  }
+
   // ── Main frame ──────────────────────────────────────────────────────────
   async function renderMain(tab = 'music') {
+    closeAccountMenu();
     activeContentPanelScrollHandler = null;
     cancelActiveVoiceSearch();
     if (tab !== 'addfunds') pendingCreditsReturn = null;
@@ -994,9 +1168,11 @@
               </button>
               <span class="credits-value" id="creditsValue">${creditsWidgetText(0)}</span>
             </div>
-            <button class="account-logo-btn" id="accountBtn">
-              <img src="${API_BASE}/images/AccountLogo.png" alt="Account">
-            </button>
+            <div class="account-menu-anchor" id="accountMenuAnchor">
+              <button class="account-logo-btn" id="accountBtn" aria-haspopup="menu" aria-expanded="false">
+                <img src="images/AccountLogo.png" alt="Account">
+              </button>
+            </div>
           </div>
           <div class="now-playing-bar" id="nowPlayingWidget"></div>
         </header>
@@ -1034,14 +1210,7 @@
       if (locationPickable()) showLocationPickerSheet();
     });
 
-    document.getElementById('accountBtn').addEventListener('click', () => {
-      if (state.token) {
-        navigateSub('my-account');
-      } else {
-        state.pendingScreen = { screen: 'my-account' };
-        renderLogin();
-      }
-    });
+    wireAccountMenu();
 
     document.getElementById('searchInput').addEventListener('focus', (e) => {
       if (state.locationId == null && state.locations.length) {
@@ -1781,6 +1950,13 @@
         + 'Credits are bought for one location and can be used only there.</div>';
       return;
     }
+    // Card payments need a secure connection to the server: a private server without HTTPS gets
+    // none. (Not applied to the default server, so a local http://localhost dev server still works.)
+    if (savedServerUrl() && API_BASE.startsWith('http:')) {
+      container.innerHTML = '<div class="stub-placeholder">Add Funds is not available, because this '
+        + 'server does not use HTTPS. To change servers, tap the account icon and choose Settings.</div>';
+      return;
+    }
     container.innerHTML = '<div class="stub-placeholder">Loading packages…</div>';
     try {
       const packages = await api(`/api/users/credit-packages${locationQuery()}`);
@@ -1924,11 +2100,6 @@
           <span class="menu-row-label" id="helpLabel">Help${escHtml(helpVersionText(null))}</span>
           <span class="menu-row-arrow">&#8250;</span>
         </button>
-        <button class="menu-row" id="settingsBtn">
-          <span class="menu-row-icon">&#9881;</span>
-          <span class="menu-row-label">Settings</span>
-          <span class="menu-row-arrow">&#8250;</span>
-        </button>
         <button class="menu-row" id="termsBtn">
           <span class="menu-row-icon">&#128196;</span>
           <span class="menu-row-label">Terms and Conditions</span>
@@ -1957,7 +2128,6 @@
       const label = document.getElementById('helpLabel');
       if (appInfo && label) label.textContent = 'Help' + helpVersionText(appInfo);
     });
-    document.getElementById('settingsBtn').addEventListener('click', () => navigateSub('settings'));
     document.getElementById('termsBtn').addEventListener('click', () => navigateSub('terms'));
     document.getElementById('privacyBtn').addEventListener('click', () => navigateSub('privacy'));
     document.getElementById('simulateLocationBtn')?.addEventListener('click', showSimulateLocationDialog);
@@ -2237,7 +2407,10 @@
   }
 
   // ── Sub-screen: Settings ────────────────────────────────────────────────
+  // These are settings of this app on this device, not of a user: reachable from the account icon
+  // menu whether or not anyone is signed in.
   function renderSettings() {
+    const currentServer = displayedServerUrl(savedServerUrl());
     contentPanel.innerHTML = subScreenShell('Settings', `
       <div class="menu-list settings-list">
         <label class="settings-row" for="confirmPurchaseToggle">
@@ -2248,11 +2421,329 @@
           </span>
         </label>
         <div class="settings-desc">Present a confirmation screen before funds are used to play music or to change the song queue.</div>
-      </div>`);
+      </div>
+
+      <div class="menu-list settings-list">
+        <label class="settings-row" for="serverUrlInput">
+          <span class="settings-row-label">Private Server URL</span>
+        </label>
+        <div class="settings-field">
+          <input class="settings-input" type="url" id="serverUrlInput" inputmode="url"
+            autocapitalize="off" autocomplete="off" autocorrect="off" spellcheck="false"
+            value="${escHtml(currentServer)}">
+          <div class="settings-status" id="serverUrlStatus" role="status" aria-live="polite"></div>
+          <div class="settings-warning" id="serverUrlWarning"></div>
+          <div class="settings-btn-row">
+            <button class="settings-btn" id="serverTestBtn">Test Connection</button>
+            <button class="settings-btn primary" id="serverSaveBtn" disabled>Save</button>
+            <button class="settings-btn" id="serverCancelBtn" disabled>Cancel</button>
+          </div>
+        </div>
+        <div class="settings-desc">The JukeANator server this app communicates with. Change it to
+          control your own jukebox, e.g. one with a Professional license.
+          Default: ${escHtml(displayedServerUrl(''))}</div>
+      </div>
+
+      <div id="streamToDeviceSlot">${streamToDeviceSettingHtml()}</div>
+
+      <button class="menu-list logout-row" id="restoreDefaultsBtn">Restore Defaults</button>`);
+
+    document.getElementById('streamToDeviceSlot').dataset.html = streamToDeviceSettingHtml();
+    wireStreamToDeviceSetting();
+    // Ask the server again: the answer loaded with the page may be out of date (e.g. the page
+    // loaded while the server was still starting, before its license check finished).
+    loadServerInfo().then(() => {
+      const slot = document.getElementById('streamToDeviceSlot');
+      if (!slot) return; // left Settings meanwhile
+      const html = streamToDeviceSettingHtml();
+      if (slot.dataset.html === html) return;
+      slot.dataset.html = html;
+      slot.innerHTML = html;
+      wireStreamToDeviceSetting();
+      updateStreamToDevice();
+    });
+
     document.getElementById('confirmPurchaseToggle').addEventListener('change', (e) => {
       setConfirmPurchase(e.target.checked);
     });
+
+    function wireStreamToDeviceSetting() {
+      document.getElementById('streamToDeviceToggle')?.addEventListener('change', async (e) => {
+        if (e.target.checked && !state.token) {
+          e.target.checked = false;
+          await showAppAlert({
+            title: 'Stream to Device',
+            message: 'Sign in to this server to use Stream to Device.',
+          });
+          return;
+        }
+        setStreamToDevice(e.target.checked);
+        streamLog(e.target.checked ? 'Stream to Device turned on' : 'Stream to Device turned off');
+        // The toggle is a tap, so the browser lets the stream start playing right away.
+        updateStreamToDevice();
+      });
+      refreshStreamLogView(); // adds the native player's log, in the phone app
+      document.getElementById('streamLogClearBtn')?.addEventListener('click', () => {
+        localStorage.removeItem(STREAM_LOG_KEY);
+        if (nativeStreamPlayerAvailable()) {
+          nativeStreamCall('clearLog').catch(() => { /* nothing to clear */ });
+        }
+        const view = document.getElementById('streamLogView');
+        if (view) view.textContent = '';
+        const logStatus = document.getElementById('streamLogStatus');
+        if (logStatus) logStatus.textContent = '';
+      });
+      document.getElementById('streamLogSendBtn')?.addEventListener('click', async (e) => {
+        const btn = e.currentTarget;
+        const logStatus = document.getElementById('streamLogStatus');
+        const show = (text, kind) => {
+          logStatus.textContent = text;
+          logStatus.className = 'settings-status' + (kind ? ' ' + kind : '');
+        };
+        if (!state.token) { show('Sign in to send the log.', 'error'); return; }
+        const entries = await allStreamLogEntries();
+        if (!entries.length) { show('The log is empty.', 'error'); return; }
+        btn.disabled = true;
+        show('Sending…');
+        try {
+          const res = await api(`/api/locations/${state.locationId}/song-player/streamLog`, {
+            method: 'POST',
+            body: JSON.stringify({ log: entries.join('\n') }),
+          });
+          show(`Sent (${res.fileName}).`, 'ok');
+        } catch (err) {
+          show(`Could not send the log${err && err.status ? ` (error ${err.status})` : ''}.`, 'error');
+        } finally {
+          btn.disabled = false;
+        }
+      });
+    }
+
+    const input = document.getElementById('serverUrlInput');
+    const status = document.getElementById('serverUrlStatus');
+    const warning = document.getElementById('serverUrlWarning');
+    const testBtn = document.getElementById('serverTestBtn');
+    const saveBtn = document.getElementById('serverSaveBtn');
+    const cancelBtn = document.getElementById('serverCancelBtn');
+    let busy = false;
+
+    function setStatus(text, kind = '') {
+      status.textContent = text;
+      status.className = 'settings-status' + (kind ? ' ' + kind : '');
+    }
+
+    function refreshForm() {
+      const edited = input.value.trim() !== currentServer;
+      saveBtn.disabled = busy || !edited;
+      cancelBtn.disabled = busy || !edited;
+      testBtn.disabled = busy;
+      const { url } = normalizeServerUrl(input.value);
+      warning.textContent = url ? serverUrlWarning(url) : '';
+    }
+
+    input.addEventListener('input', () => { setStatus(''); refreshForm(); });
+    input.addEventListener('keydown', (e) => { if (e.key === 'Enter' && !saveBtn.disabled) saveBtn.click(); });
+
+    async function withBusy(work) {
+      busy = true;
+      refreshForm();
+      try {
+        return await work();
+      } finally {
+        busy = false;
+        refreshForm();
+      }
+    }
+
+    testBtn.addEventListener('click', () => withBusy(async () => {
+      const { url, error } = normalizeServerUrl(input.value);
+      if (error) { setStatus(error, 'error'); return; }
+      setStatus('Testing connection…');
+      const result = await testServerConnection(url);
+      setStatus(result.message, result.ok ? 'ok' : 'error');
+    }));
+
+    cancelBtn.addEventListener('click', () => {
+      input.value = currentServer;
+      setStatus('');
+      refreshForm();
+    });
+
+    saveBtn.addEventListener('click', () => withBusy(async () => {
+      const { url, error } = normalizeServerUrl(input.value);
+      if (error) { setStatus(error, 'error'); return; }
+      input.value = url;
+      if (url === currentServer) { setStatus(''); return; }
+      setStatus('Testing connection…');
+      const result = await testServerConnection(url);
+      setStatus(result.message, result.ok ? 'ok' : 'error');
+      if (!result.ok && !await showAppConfirm({
+        title: 'Save Anyway?',
+        message: `${result.message} Save ${url} anyway?`,
+        confirmLabel: 'Save',
+      })) return;
+      if (!await confirmServerSwitch()) return;
+      switchServer(url);
+    }));
+
+    document.getElementById('restoreDefaultsBtn').addEventListener('click', async () => {
+      const serverChanges = !!savedServerUrl();
+      if (!await showAppConfirm({
+        title: 'Restore Defaults',
+        message: 'Confirm Purchase and Stream to Device will be turned off and the Private Server '
+          + `URL set back to ${displayedServerUrl('')}.`,
+        confirmLabel: 'Restore',
+      })) return;
+      if (serverChanges && !await confirmServerSwitch()) return;
+      setConfirmPurchase(false);
+      setStreamToDevice(false);
+      updateStreamToDevice();
+      if (serverChanges) switchServer(null);
+      else renderSettings();
+    });
+
+    refreshForm();
     wireBackBtn();
+  }
+
+  /** On the sign-in screens: which private server the account is on, or '' for the default. */
+  function privateServerNoteHtml() {
+    if (!savedServerUrl()) return '';
+    return `<div class="auth-server-note">Private server: ${escHtml(new URL(API_BASE).host)}</div>`;
+  }
+
+  /** The warning shown under the Private Server URL for `url`, or ''. */
+  function serverUrlWarning(url) {
+    if (!url.startsWith('http:') || isDefaultServerUrl(url)) return '';
+    if (serverUrlBlockedAsMixedContent(url)) {
+      return 'Your browser blocks connections to a server without HTTPS from this secure page. '
+        + `Open ${url}/app/ in your browser instead.`;
+    }
+    return 'Add Funds will not work with a server that does not use HTTPS.';
+  }
+
+  /**
+   * True when this page (served over HTTPS, in a browser) may not call `url` at all: browsers
+   * block http:// requests from https:// pages, except to this computer itself. The native app is
+   * built to allow them (see mobile/capacitor.config.json).
+   */
+  function serverUrlBlockedAsMixedContent(url) {
+    if (IN_NATIVE_APP || window.location.protocol !== 'https:' || !url.startsWith('http:')) return false;
+    const host = new URL(url).hostname;
+    return !(host === 'localhost' || host === '127.0.0.1' || host === '[::1]'
+      || host.endsWith('.localhost'));
+  }
+
+  /**
+   * Checks that `url` answers like a JukeANator server. Resolves to { ok, message }; message is
+   * written for the user.
+   */
+  async function testServerConnection(url) {
+    if (serverUrlBlockedAsMixedContent(url)) {
+      return { ok: false, message: 'Your browser blocks this connection because the server does not use HTTPS.' };
+    }
+    let res;
+    try {
+      res = await fetch(`${url}/api/users/own-location`, {
+        cache: 'no-store',
+        signal: AbortSignal.timeout ? AbortSignal.timeout(8000) : undefined,
+      });
+    } catch (err) {
+      if (err && err.name === 'TimeoutError') {
+        return { ok: false, message: 'Connection failed: the server did not answer in time.' };
+      }
+      return {
+        ok: false,
+        message: 'Connection failed: the server could not be reached, or it does not accept '
+          + 'connections from this app. Check the address and that the jukebox is running.',
+      };
+    }
+    if (!res.ok) {
+      return { ok: false, message: `Connection failed: the server answered with error ${res.status}.` };
+    }
+    let location = null;
+    try {
+      const text = await res.text();
+      location = text ? JSON.parse(text) : null;
+    } catch {
+      return { ok: false, message: 'Connection failed: that address is not a JukeANator server.' };
+    }
+    // The license type, from servers new enough to say (older ones answer 404).
+    let license = '';
+    try {
+      const infoRes = await fetch(`${url}/api/server-info`, { cache: 'no-store' });
+      const info = infoRes.ok ? await infoRes.json() : null;
+      if (info && info.licenseType) license = ` (${info.licenseType} license)`;
+    } catch { /* leave it out */ }
+    return {
+      ok: true,
+      message: location && location.name
+        ? `Connection successful: ${location.name}${license}.`
+        : `Connection successful${license}.`,
+    };
+  }
+
+  /**
+   * Settings > Stream to Device: only for a customer's own jukebox with a Professional license
+   * (never master, see loadServerInfo), and never on the jukebox computer itself (it is already
+   * playing the song). '' otherwise.
+   */
+  function streamToDeviceSettingHtml() {
+    const info = state.serverInfo;
+    if (!info || !info.streamToDevice) return '';
+    if (info.sameMachine) {
+      return `
+      <div class="menu-list settings-list">
+        <div class="settings-row"><span class="settings-row-label">Stream to Device</span></div>
+        <div class="settings-desc">Not available here: this is the jukebox computer itself, which
+          already plays the music.</div>
+      </div>`;
+    }
+    return `
+      <div class="menu-list settings-list">
+        <label class="settings-row" for="streamToDeviceToggle">
+          <span class="settings-row-label">Stream to Device</span>
+          <span class="toggle-switch">
+            <input type="checkbox" role="switch" id="streamToDeviceToggle" ${streamToDeviceEnabled() && state.token ? 'checked' : ''}>
+            <span class="toggle-track"><span class="toggle-thumb"></span></span>
+          </span>
+        </label>
+        <div class="settings-desc">Play the song your jukebox is playing on this ${IN_NATIVE_APP ? 'phone' : 'device'}
+          too, in step with the jukebox. Requires signing in.</div>
+        ${nativeStreamPlayerAvailable() ? '' : `<div class="settings-desc">${IN_NATIVE_APP
+          ? 'This version of the app may stop the music when it is in the background. Update the JukeANator app for background listening.'
+          : 'In a browser, music may stop when the page is in the background. Use the JukeANator app for background listening.'}</div>`}
+        <details class="stream-log">
+          <summary>Stream log</summary>
+          <pre id="streamLogView">${escHtml(streamLogEntries().slice().reverse().join('\n'))}</pre>
+          <div class="settings-btn-row">
+            <button class="settings-btn primary" id="streamLogSendBtn">Send Log to Server</button>
+            <button class="settings-btn" id="streamLogClearBtn">Clear Log</button>
+          </div>
+          <div class="settings-status" id="streamLogStatus" role="status" aria-live="polite"></div>
+        </details>
+      </div>`;
+  }
+
+  /** Confirms signing out when changing servers; true straight away when no one is signed in. */
+  function confirmServerSwitch() {
+    if (!state.token) return Promise.resolve(true);
+    return showAppConfirm({
+      title: 'Change Server',
+      message: 'Accounts belong to each server, so you will be signed out. '
+        + 'You can sign in again on the new server.',
+      confirmLabel: 'Continue',
+    });
+  }
+
+  /** Saves the Private Server URL (null for the default) and restarts the app against it. */
+  function switchServer(url) {
+    if (state.token) signOut();
+    localStorage.removeItem(SELECTED_LOCATION_KEY); // locations belong to the old server
+    setServerUrl(url);
+    // Start fresh on the home screen: the screens in this tab's history belong to the old server.
+    try { history.replaceState(null, ''); } catch { /* reload anyway */ }
+    window.location.reload();
   }
 
   // ── Sub-screen: Help ────────────────────────────────────────────────────
@@ -2319,7 +2810,7 @@
       the cost is marked with &#9888; and you can add funds.</p>
       <h6>Confirming purchases</h6>
       <p>To be asked before any credits are spent, turn on <b>Confirm Purchase</b> in
-      <b>My Account &gt; Settings</b>.</p>`],
+      <b>Settings</b> (tap the account icon at the top of the home screen).</p>`],
 
     ['help-song-queue', 'The Song Queue', `
       <p>The bar at the top of the home screen shows the song now playing. Tap <b>View Queue</b> to see the songs waiting
@@ -2346,8 +2837,23 @@
       <b>Played</b>. Tap a song at the selected location to open its menu.</p>`],
 
     ['help-settings', 'Settings', `
+      <p>Tap the account icon at the top of the home screen and choose <b>Settings</b>. Settings belong to this app on
+      this device, not to your account, so they are available whether or not you are signed in.</p>
       <p><b>Confirm Purchase</b>: when on, the app shows a confirmation screen before funds are used to play music or
-      to change the song queue. It is off unless you turn it on, and it applies to this device only.</p>`],
+      to change the song queue. It is off unless you turn it on.</p>
+      <p><b>Private Server URL</b>: the JukeANator server this app communicates with. Change it to control your own
+      jukebox, e.g. one with a Professional license. Tap <b>Test Connection</b> to check the address, then
+      <b>Save</b>. Accounts belong to each server, so changing servers signs you out. Add Funds is not available on a
+      server that does not use HTTPS.</p>
+      <p><b>Stream to Device</b>: shown when this app is connected to your own jukebox with a Professional license.
+      When on (and you are signed in), the song the jukebox is playing also plays on this device, in step with the
+      jukebox. It is not offered on the jukebox computer itself. In the JukeANator app the music keeps playing with
+      the screen off or while you use other apps, with play and pause on the lock screen; pausing there silences
+      only this phone. In a web browser the music may stop when the page is in the background. Another app playing
+      sound, or a phone call, pauses it. Some file types, such as WMA, cannot be played by every browser or
+      phone.</p>
+      <p><b>Restore Defaults</b> turns Confirm Purchase and Stream to Device off and sets the Private Server URL back
+      to the default.</p>`],
 
     ['help-account', 'Managing Your Account', `
       <p>Under <b>My Account &gt; Manage Account</b> you can change your name in <b>User Profile</b>, change your
@@ -2647,6 +3153,7 @@
       <div class="centered-view">
         <div class="auth-box">
           <div class="auth-logo"><img src="${API_BASE}/images/JukeANatorLogoOutlined.png" alt="JukeANator"></div>
+          ${privateServerNoteHtml()}
           <h1>Login</h1>
           <form id="loginForm">
             ${notice ? `<div class="notice-msg" id="loginNotice">${escHtml(notice)}</div>` : ''}
@@ -2796,6 +3303,7 @@
       <div class="centered-view">
         <div class="auth-box">
           <div class="auth-logo"><img src="${API_BASE}/images/JukeANatorLogoOutlined.png" alt="JukeANator"></div>
+          ${privateServerNoteHtml()}
           <h1>Create Account</h1>
           <form id="registerForm" autocomplete="off">
             <div class="error-msg" id="registerError" ${errorMessage ? '' : 'hidden'}>${escHtml(errorMessage || '')}</div>
@@ -5770,6 +6278,429 @@
     if (opts.onCreated) await opts.onCreated(name);
   }
 
+  // ── Stream to Device ────────────────────────────────────────────────────
+  // On a private server with a Professional license (and not on the jukebox computer itself),
+  // Settings > Stream to Device plays the jukebox's current song on this device too. A hidden
+  // <audio> element plays GET .../song-player/nowPlayingAudio, authorized by a stream token from
+  // POST .../song-player/streamToken (an <audio> element cannot send the JWT), and is kept in step
+  // with the jukebox: on every Now Playing message, every STREAM_SYNC_MS, and when the app returns
+  // to the foreground. The server enforces the same rules (SongStreamService).
+  const STREAM_SYNC_MS = 10000;
+  const STREAM_MAX_DRIFT_SECONDS = 2;
+  let streamAudio = null;
+  let streamToken = null;         // { token, expiresAt }
+  let streamSongKey = null;       // which song streamAudio holds
+  let streamSyncTimer = null;
+  let streamSyncInFlight = null;
+  let streamWaitingForGesture = false;
+
+  /** True when this device should be streaming right now. */
+  function streamToDeviceActive() {
+    const info = state.serverInfo;
+    return streamToDeviceEnabled() && !!info && info.streamToDevice
+      && !info.sameMachine && !!state.token && state.locationId != null;
+  }
+
+  /** Starts or stops streaming to match the setting, the sign-in and the server. */
+  function updateStreamToDevice() {
+    if (!streamToDeviceActive()) {
+      stopStreamToDevice();
+      return;
+    }
+    if (nativeStreamPlayerAvailable()) {
+      startNativeStreamPlayer();
+      return;
+    }
+    if (!streamSyncTimer) streamSyncTimer = setInterval(syncStreamToDevice, STREAM_SYNC_MS);
+    syncStreamToDevice();
+  }
+
+  // ── Native player (phone app) ──
+  // In the phone app, the StreamPlayer plugin (mobile/android .../streamplayer, mobile/ios
+  // StreamPlayerPlugin.swift) plays instead of the <audio> element: Android's media service and
+  // iOS background audio keep it going with the screen off or another app open, where a web page
+  // is slowed, frozen or refused new audio. Once started it follows the jukebox by itself (GET
+  // .../song-player/streamStatus with the stream token, which also renews the token), so this
+  // page only starts and stops it, hints it to resync, and reads its log. Browsers, and app builds
+  // without the plugin, use the <audio> element below.
+  const STREAM_PLAYER_PLUGIN = 'StreamPlayer';
+  let nativeStreamStartedFor = null; // serverUrl|locationId the native player was started with
+
+  function nativeStreamPlayerAvailable() {
+    return nativePluginAvailable(STREAM_PLAYER_PLUGIN);
+  }
+
+  function nativeStreamCall(method, options = {}) {
+    return window.Capacitor.nativePromise(STREAM_PLAYER_PLUGIN, method, options);
+  }
+
+  async function startNativeStreamPlayer() {
+    const serverUrl = API_BASE || window.location.origin;
+    const startKey = `${serverUrl}|${state.locationId}`;
+    if (nativeStreamStartedFor === startKey) {
+      nativeStreamCall('sync').catch(() => { /* a hint only */ });
+      return;
+    }
+    nativeStreamStartedFor = startKey;
+    try {
+      const token = await getStreamToken();
+      if (!streamToDeviceActive()) { nativeStreamStartedFor = null; return; }
+      await nativeStreamCall('start', {
+        serverUrl,
+        locationId: state.locationId,
+        token,
+        tokenExpiresAt: streamToken.expiresAt,
+        coverArtUrlTemplate:
+          `${serverUrl}/api/locations/${state.locationId}/song-library/albums/{albumId}/coverArt`,
+      });
+      streamLog('native player started');
+    } catch (err) {
+      nativeStreamStartedFor = null;
+      streamLog(`native player could not start: ${(err && (err.status || err.message)) || 'error'}`);
+      if (err && err.status === 403) {
+        // The server no longer offers it (e.g. the license changed): turn it off.
+        setStreamToDevice(false);
+      }
+    }
+  }
+
+  function stopNativeStreamPlayer() {
+    const wasStarted = nativeStreamStartedFor !== null;
+    nativeStreamStartedFor = null;
+    // Also when not started by this page load: the player may still be running from before the
+    // app was reopened.
+    nativeStreamCall('stop').catch(() => { /* not running */ });
+    if (wasStarted) streamLog('native player stopped');
+  }
+
+  /** The native player's log, each line marked [native] after its time. */
+  async function nativeStreamLogEntries() {
+    if (!nativeStreamPlayerAvailable()) return [];
+    try {
+      const result = await nativeStreamCall('getLog');
+      return ((result && result.entries) || []).map((e) => {
+        const m = /^(\d\d:\d\d:\d\d)\s*(.*)$/s.exec(String(e));
+        return m ? `${m[1]} [native] ${m[2]}` : `[native] ${e}`;
+      });
+    } catch {
+      return [];
+    }
+  }
+
+  /** This page's log and the native player's, in time order (Settings view, Send Log). */
+  async function allStreamLogEntries() {
+    const timeOf = (e) => (/^(\d\d:\d\d:\d\d)/.exec(e) || [])[1] || '';
+    const merged = [...streamLogEntries(), ...(await nativeStreamLogEntries())];
+    return merged
+      .map((e, i) => ({ e, i, t: timeOf(e) }))
+      .sort((a, b) => (a.t && b.t && a.t !== b.t ? (a.t < b.t ? -1 : 1) : a.i - b.i))
+      .map((x) => x.e);
+  }
+
+  async function refreshStreamLogView() {
+    const view = document.getElementById('streamLogView');
+    if (!view) return;
+    const entries = await allStreamLogEntries();
+    view.textContent = entries.slice().reverse().join('\n');
+  }
+
+  function stopStreamToDevice() {
+    if (nativeStreamPlayerAvailable()) stopNativeStreamPlayer();
+    if (streamAudio && streamAudio.getAttribute('src')) streamLog('stopped');
+    clearTimeout(streamRetryTimer);
+    clearInterval(streamSyncTimer);
+    streamSyncTimer = null;
+    streamToken = null;
+    streamSongKey = null;
+    if (streamAudio) {
+      pauseStreamAudio();
+      streamAudio.removeAttribute('src');
+      streamAudio.load();
+    }
+  }
+
+  async function getStreamToken() {
+    if (streamToken && streamToken.expiresAt > Date.now() + 60000) return streamToken.token;
+    const res = await api(`/api/locations/${state.locationId}/song-player/streamToken`,
+      { method: 'POST' });
+    streamToken = { token: res.token, expiresAt: Date.now() + res.expiresInSeconds * 1000 };
+    return streamToken.token;
+  }
+
+  // A short log of what the stream did, kept on this device and shown under Settings > Stream to
+  // Device, to find out why playback stops on a phone (whose console cannot be seen).
+  const STREAM_LOG_KEY = 'streamLog';
+  const STREAM_LOG_MAX = 150; // about 12 minutes of 5-second heartbeats
+
+  function streamLog(message) {
+    const time = new Date().toLocaleTimeString([], { hour12: false });
+    const hidden = document.visibilityState === 'hidden' ? ' [hidden]' : '';
+    let entries;
+    try { entries = JSON.parse(localStorage.getItem(STREAM_LOG_KEY) || '[]'); } catch { entries = []; }
+    entries.push(`${time}${hidden} ${message}`);
+    if (entries.length > STREAM_LOG_MAX) entries = entries.slice(-STREAM_LOG_MAX);
+    try { localStorage.setItem(STREAM_LOG_KEY, JSON.stringify(entries)); } catch { /* full */ }
+    if (nativeStreamPlayerAvailable()) {
+      refreshStreamLogView();
+      return;
+    }
+    const view = document.getElementById('streamLogView');
+    if (view) view.textContent = entries.slice().reverse().join('\n');
+  }
+
+  function streamLogEntries() {
+    try { return JSON.parse(localStorage.getItem(STREAM_LOG_KEY) || '[]'); } catch { return []; }
+  }
+
+  const MEDIA_ERROR_NAMES = { 1: 'aborted', 2: 'network', 3: 'decode', 4: 'not supported' };
+  let streamRetryTimer = null;
+  let streamOwnPause = false;          // the next 'pause' event is the app's own
+  let streamJukeboxStatus = null;      // PLAYING / PAUSED / STOPPED, from the last sync
+  let streamBrowserPauseRetries = 0;   // per song, see the 'pause' listener
+  let streamEndedKey = null;           // the song that just finished playing here
+  let streamWaitingForNextLogged = false;
+
+  /** Pauses on the app's own behalf (so the 'pause' listener does not retry). */
+  function pauseStreamAudio() {
+    if (!streamAudio || streamAudio.paused) return;
+    streamOwnPause = true;
+    streamAudio.pause();
+  }
+
+  function streamAudioElement() {
+    if (streamAudio) return streamAudio;
+    streamAudio = document.createElement('audio');
+    streamAudio.preload = 'auto';
+    streamAudio.setAttribute('playsinline', '');
+    streamAudio.hidden = true;
+    // In the document, not detached: some mobile browsers treat a detached element as
+    // disposable once the page is hidden.
+    document.body.appendChild(streamAudio);
+
+    streamAudio.addEventListener('play', () => streamLog('play'));
+    // A pause the app did not ask for: the browser's own. Chrome on Android pauses playback that
+    // starts in a hidden page before it knows the file has sound (it treats it like silent video),
+    // so try again shortly, a few times per song.
+    streamAudio.addEventListener('pause', () => {
+      if (streamOwnPause) {
+        streamOwnPause = false;
+        streamLog(`pause at ${Math.round(streamAudio.currentTime)}s`);
+        return;
+      }
+      if (streamAudio.ended) return;
+      streamLog(`paused by browser at ${Math.round(streamAudio.currentTime)}s`);
+      if (streamToDeviceActive() && streamJukeboxStatus === 'PLAYING'
+          && streamBrowserPauseRetries < 3) {
+        streamBrowserPauseRetries++;
+        setTimeout(() => {
+          if (streamToDeviceActive() && streamAudio.paused && !streamAudio.ended) {
+            streamLog(`retry play (${streamBrowserPauseRetries})`);
+            playStreamAudio();
+          }
+        }, 1000);
+      }
+    });
+    streamAudio.addEventListener('stalled', () => streamLog('stalled (no data arriving)'));
+    streamAudio.addEventListener('waiting', () => streamLog('waiting for data'));
+    streamAudio.addEventListener('suspend', () => streamLog(`download paused by browser: ${streamAudioState()}`));
+    streamAudio.addEventListener('emptied', () => streamLog('emptied'));
+    streamAudio.addEventListener('volumechange', () => streamLog(`volume: ${streamAudioState()}`));
+    // The song finished here: load the jukebox's next one right away, even in the background,
+    // where the periodic sync may be held back by the browser.
+    streamAudio.addEventListener('ended', () => {
+      streamLog('ended');
+      streamEndedKey = streamSongKey;
+      streamSongKey = null;
+      if (streamToDeviceActive()) syncStreamToDevice();
+    });
+    // A refused, missing or interrupted file: start the song again where it was, with a fresh
+    // token, shortly after.
+    streamAudio.addEventListener('error', () => {
+      if (!streamAudio.getAttribute('src')) return;
+      const code = streamAudio.error && streamAudio.error.code;
+      streamLog(`error: ${MEDIA_ERROR_NAMES[code] || code || 'unknown'}`);
+      streamToken = null;
+      streamSongKey = null;
+      clearTimeout(streamRetryTimer);
+      streamRetryTimer = setTimeout(() => {
+        if (streamToDeviceActive()) syncStreamToDevice();
+      }, 2000);
+    });
+    return streamAudio;
+  }
+
+  /** Song details for the phone's media controls (secure pages only, e.g. the native app). */
+  function setStreamMediaSession(song) {
+    if (!('mediaSession' in navigator) || typeof window.MediaMetadata !== 'function') return;
+    try {
+      navigator.mediaSession.metadata = new window.MediaMetadata({
+        title: song.songName || '',
+        artist: song.artistName || '',
+        album: song.albumName || '',
+        artwork: [{
+          src: `${API_BASE}/api/locations/${state.locationId}/song-library/albums/${song.albumId}/coverArt`,
+        }],
+      });
+    } catch { /* metadata is optional */ }
+  }
+
+  /** Plays, or waits for the first tap when the browser does not allow playing on its own yet. */
+  function playStreamAudio() {
+    const audio = streamAudioElement();
+    const attempt = audio.play();
+    if (!attempt || typeof attempt.catch !== 'function') return;
+    attempt.catch((err) => {
+      streamLog(`play refused: ${err && err.name}`);
+      if (err && err.name === 'NotAllowedError' && !streamWaitingForGesture) {
+        streamWaitingForGesture = true;
+        document.addEventListener('pointerdown', () => {
+          streamWaitingForGesture = false;
+          if (streamToDeviceActive()) syncStreamToDevice();
+        }, { once: true, capture: true });
+      }
+    });
+  }
+
+  function syncStreamToDevice() {
+    if (nativeStreamPlayerAvailable()) {
+      // The native player follows the jukebox by itself; this only makes it check sooner.
+      if (nativeStreamStartedFor) nativeStreamCall('sync').catch(() => { /* a hint only */ });
+      else updateStreamToDevice();
+      return Promise.resolve();
+    }
+    if (!streamSyncInFlight) {
+      streamSyncInFlight = doSyncStreamToDevice().finally(() => { streamSyncInFlight = null; });
+    }
+    return streamSyncInFlight;
+  }
+
+  async function doSyncStreamToDevice() {
+    if (!streamToDeviceActive()) { stopStreamToDevice(); return; }
+    let status, song, token;
+    try {
+      [status, song] = await Promise.all([
+        api('/api/song-player/playbackStatus'),
+        api('/api/song-player/nowPlayingSong'),
+      ]);
+      token = await getStreamToken();
+    } catch (err) {
+      streamLog(`sync failed: ${(err && (err.status || err.message)) || 'network'}`);
+      if (err && err.status === 403) {
+        // The server no longer offers it (e.g. the license changed): turn it off.
+        setStreamToDevice(false);
+        stopStreamToDevice();
+      }
+      return;
+    }
+    if (!streamToDeviceActive()) return;
+
+    const audio = streamAudioElement();
+    streamJukeboxStatus = status ? status.status : null;
+    const key = song ? `${song.albumId}_${song.songId}` : null;
+    // A song just ended here: until the jukebox's next song starts (it reports nothing playing,
+    // or still the old song, for a moment), check every 1.5 seconds rather than waiting for the
+    // periodic sync, which the browser holds back while the page is hidden.
+    if (streamEndedKey && (!status || status.status === 'STOPPED' || !song
+        || key === streamEndedKey)) {
+      if (!streamWaitingForNextLogged) {
+        streamWaitingForNextLogged = true;
+        streamLog(`waiting for the jukebox's next song (jukebox ${status ? status.status : 'unknown'})`);
+      }
+      clearTimeout(streamRetryTimer);
+      streamRetryTimer = setTimeout(() => {
+        if (streamToDeviceActive()) syncStreamToDevice();
+      }, 1500);
+      return;
+    }
+    if (!status || status.status === 'STOPPED' || !song) {
+      if (!audio.paused) streamLog(`jukebox ${status ? status.status : 'unknown'}: pausing`);
+      pauseStreamAudio();
+      return;
+    }
+    // Where the jukebox is now, allowing for the round trip.
+    const position = Math.max(0, Number(status.elapsedSeconds) || 0);
+    if (key !== streamSongKey) {
+      streamSongKey = key;
+      streamEndedKey = null;
+      streamWaitingForNextLogged = false;
+      streamBrowserPauseRetries = 0;
+      const src = `${API_BASE}/api/locations/${state.locationId}/song-player/nowPlayingAudio`
+        + `?st=${encodeURIComponent(token)}&k=${encodeURIComponent(key)}`;
+      const startedAt = Date.now();
+      streamLog(`load ${song.songName || key} at ${Math.round(position)}s`);
+      audio.src = src;
+      // Play only once the browser knows the file has sound: Chrome on Android pauses playback
+      // started earlier than that in a hidden page (see the 'pause' listener).
+      audio.addEventListener('loadedmetadata', () => {
+        audio.currentTime = position + (Date.now() - startedAt) / 1000;
+        if (streamToDeviceActive() && streamJukeboxStatus === 'PLAYING') playStreamAudio();
+      }, { once: true });
+      setStreamMediaSession(song);
+      return;
+    }
+    if (audio.readyState > 0
+        && Math.abs(audio.currentTime - position) > STREAM_MAX_DRIFT_SECONDS) {
+      streamLog(`resync ${Math.round(audio.currentTime)}s to ${Math.round(position)}s`);
+      audio.currentTime = position;
+    }
+    if (status.status === 'PAUSED') {
+      if (!audio.paused) streamLog('jukebox PAUSED: pausing');
+      pauseStreamAudio();
+    } else if (audio.paused && audio.readyState > 0) {
+      playStreamAudio();
+    }
+  }
+
+  /** One line describing the audio element, for the stream log. */
+  function streamAudioState() {
+    const a = streamAudio;
+    if (!a) return 'no audio element';
+    const buffered = a.buffered.length ? Math.round(a.buffered.end(a.buffered.length - 1)) : 0;
+    return `at ${Math.round(a.currentTime)}s, ${a.paused ? 'paused' : 'not paused'}, `
+      + `ready ${a.readyState}, network ${a.networkState}, buffered to ${buffered}s, `
+      + `volume ${a.muted ? 'muted' : Math.round(a.volume * 100)}`;
+  }
+
+  // While the page is hidden, log the audio's state every 5 seconds: shows whether the page is
+  // still running at all, and whether the song is still advancing (it stops when the phone
+  // takes the audio away, or when data stops arriving).
+  let streamHeartbeatTimer = null;
+
+  document.addEventListener('visibilitychange', () => {
+    if (!streamToDeviceActive()) return;
+    clearInterval(streamHeartbeatTimer);
+    streamHeartbeatTimer = null;
+    if (nativeStreamPlayerAvailable()) {
+      // Back in front: check the server still offers streaming (e.g. the license changed while
+      // away; the native player stops itself on a refusal), then let the player resync.
+      if (document.visibilityState !== 'visible') return;
+      loadServerInfo().then(() => updateStreamToDevice());
+      return;
+    }
+    streamLog(`page ${document.visibilityState}: ${streamAudioState()}`);
+    if (document.visibilityState === 'visible') {
+      syncStreamToDevice();
+    } else {
+      streamHeartbeatTimer = setInterval(() => streamLog(`heartbeat: ${streamAudioState()}`), 5000);
+    }
+  });
+  // The browser putting the page to sleep, or waking it: also worth knowing.
+  document.addEventListener('freeze', () => { if (streamToDeviceActive()) streamLog('page frozen'); });
+  document.addEventListener('resume', () => { if (streamToDeviceActive()) streamLog('page resumed'); });
+
+  /**
+   * Loads GET /api/server-info (Settings > Stream to Device). Master (jukeanator.com) never offers
+   * Stream to Device, so it appears only for a customer's own jukebox: one set as the Private
+   * Server URL, or one whose own address this page was opened from.
+   */
+  async function loadServerInfo() {
+    try {
+      state.serverInfo = await api('/api/server-info');
+    } catch {
+      state.serverInfo = null; // an older server: no Stream to Device
+    }
+  }
+
   // ── WebSocket ───────────────────────────────────────────────────────────
   // The queue and Now Playing topics are per location (/topic/location/{id}/...), published the
   // same way in every app.mode; a patron's own credits and recent plays arrive on /user/queue/...,
@@ -5846,6 +6777,7 @@
 
     locationSubscriptions.push(stompClient.subscribe(`${topic}/now-playing`, (frame) => {
       activeSongQueueRefresh?.();
+      if (streamToDeviceActive()) syncStreamToDevice();
       const widget = document.getElementById('nowPlayingWidget');
       if (!widget) return;
       const msg = JSON.parse(frame.body);
@@ -5868,7 +6800,11 @@
     // Persistent sign-in: restore what the OS may have evicted from the WebView, and renew an
     // expired JWT before anything (including the websocket) uses it.
     await restoreAuthFromNative();
-    await restoreSettingsFromNative();
+    if (await restoreSettingsFromNative()) {
+      // The OS evicted localStorage's Private Server URL: start over against the saved server.
+      window.location.reload();
+      return;
+    }
     if (state.token && jwtExpiringSoon(state.token)) {
       const renewed = state.refreshToken ? await refreshSession() : false;
       // Refused, or never kept: the saved sign-in is dead (e.g. restored from an old backup, or
@@ -5908,7 +6844,7 @@
         state.locationId = initial.locationId;
       }
     }
-    await Promise.all([loadPricingConfig(), loadGeoFenceStatus()]);
+    await Promise.all([loadPricingConfig(), loadGeoFenceStatus(), loadServerInfo()]);
     // A verification link always opens the sign-in screen; otherwise a reload reopens the
     // screen this history entry was on (see showHistoryEntry), or the Music tab on a first visit.
     const verifying = new URLSearchParams(window.location.search).has('verify');
@@ -5916,5 +6852,6 @@
     if (verifying || !restoreHistoryOnLoad()) renderMain('music');
     handleVerificationRedirect();
     connectWebSocket();
+    updateStreamToDevice();
   })();
 })();

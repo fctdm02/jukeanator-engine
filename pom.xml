@@ -208,29 +208,17 @@
 				</executions>
 			</plugin>
 			<plugin>
-				<!-- Sets the org.mockito:mockito-core:jar property (the jar's path) used by the
-				     surefire argLine below -->
-				<groupId>org.apache.maven.plugins</groupId>
-				<artifactId>maven-dependency-plugin</artifactId>
-				<executions>
-					<execution>
-						<!-- Eclipse m2e: not run on workspace builds; only the Maven test run needs the
-						     Mockito jar path, since Eclipse's JUnit launcher ignores the surefire argLine -->
-						<?m2e ignore?>
-						<goals>
-							<goal>properties</goal>
-						</goals>
-					</execution>
-				</executions>
-			</plugin>
-			<plugin>
 				<groupId>org.apache.maven.plugins</groupId>
 				<artifactId>maven-surefire-plugin</artifactId>
 				<configuration>
 					<testFailureIgnore>true</testFailureIgnore>
 					<!-- Loads Mockito as a Java agent, as newer JDKs require instead of attaching it
-					     while the tests run; @{argLine} keeps JaCoCo's agent. -->
-					<argLine>@{argLine} -javaagent:${org.mockito:mockito-core:jar}</argLine>
+					     while the tests run; @{argLine} keeps JaCoCo's agent. The jar's path is built
+					     from the local repository and Spring Boot's managed mockito.version (not from
+					     maven-dependency-plugin's properties goal): Eclipse m2e copies this argLine
+					     into JUnit launch configurations, and that goal never runs in Eclipse, which
+					     left an empty -javaagent: that stopped every JUnit launch from starting. -->
+					<argLine>@{argLine} -javaagent:${settings.localRepository}/org/mockito/mockito-core/${mockito.version}/mockito-core-${mockito.version}.jar</argLine>
 				</configuration>
 				<executions>
 					<!-- @Tag("gui") tests drive the real fullscreen JFC/Swing UI and need a JVM that

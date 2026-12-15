@@ -312,6 +312,16 @@ input.pw-valid:focus {
   align-items: center;
 }
 
+/* Account menu: Login / My Account, Settings, Log Out (styled like .playlist-edit-menu) */
+.account-menu-anchor {
+  position: relative;
+}
+
+.account-menu {
+  z-index: 30;
+  min-width: 170px;
+}
+
 .account-logo-btn img {
   height: 42px;
   width: 42px;
@@ -655,6 +665,98 @@ input.pw-valid:focus {
   padding: 0.6rem 0 0.9rem;
   border-top: 1px solid rgba(255,255,255,0.08);
   margin: 0 1rem;
+}
+
+.auth-server-note {
+  text-align: center;
+  color: var(--muted);
+  font-size: 0.85rem;
+  margin: -0.25rem 0 0.75rem;
+}
+
+.stream-log {
+  margin: 0 1rem 0.9rem;
+  color: var(--muted);
+  font-size: 0.8rem;
+}
+
+.stream-log summary {
+  cursor: pointer;
+}
+
+.stream-log pre {
+  white-space: pre-wrap;
+  max-height: 14rem;
+  overflow-y: auto;
+  background: rgba(0,0,0,0.25);
+  border-radius: 6px;
+  padding: 0.5rem;
+  margin: 0.5rem 0;
+}
+
+#streamToDeviceSlot > .settings-list,
+.settings-list + .settings-list,
+.settings-list + .logout-row {
+  margin-top: 1rem;
+}
+
+.settings-field {
+  padding: 0 1rem 0.75rem;
+}
+
+.settings-input {
+  width: 100%;
+  background: rgba(255,255,255,0.1);
+  border: 1px solid rgba(255,255,255,0.2);
+  color: var(--text);
+  border-radius: 8px;
+  padding: 0.6rem 0.75rem;
+  font-size: 0.95rem;
+}
+
+.settings-input:focus {
+  outline: 2px solid #4ab8d8;
+  outline-offset: 1px;
+}
+
+.settings-status,
+.settings-warning {
+  font-size: 0.85rem;
+  line-height: 1.4;
+}
+
+.settings-status:not(:empty),
+.settings-warning:not(:empty) {
+  margin-top: 0.5rem;
+}
+
+.settings-status { color: var(--muted); }
+.settings-status.ok { color: #5fd38d; }
+.settings-status.error { color: #ff7a7a; }
+.settings-warning { color: #f5c26b; }
+
+.settings-btn-row {
+  display: flex;
+  gap: 0.5rem;
+  margin-top: 0.75rem;
+}
+
+.settings-btn {
+  flex: 1;
+  background: rgba(255,255,255,0.08);
+  color: var(--text);
+  border: 1px solid rgba(255,255,255,0.15);
+  border-radius: 8px;
+  padding: 0.55rem 0.4rem;
+  font-size: 0.9rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.settings-btn.primary {
+  background: linear-gradient(to bottom, #00a0d2, #005082);
+  border-color: transparent;
+  color: #fff;
 }
 
 .toggle-switch {

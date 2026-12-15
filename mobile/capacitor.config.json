@@ -2,6 +2,9 @@
   "appId": "com.jukeanator.app",
   "appName": "JukeANator",
   "webDir": "www",
+  "android": {
+    "allowMixedContent": true
+  },
   "plugins": {
     "SystemBars": {
       "style": "DARK"
