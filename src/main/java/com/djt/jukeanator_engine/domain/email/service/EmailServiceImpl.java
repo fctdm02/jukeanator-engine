@@ -50,11 +50,31 @@ public class EmailServiceImpl implements EmailService {
     body.append("Thanks for creating a JukeANator account. Please confirm your email address by ")
         .append("opening the link below:\n\n");
     body.append(verificationUrl).append("\n\n");
-    body.append("This link expires ").append(TIMESTAMP_FORMAT.format(expiresAt)).append(".\n\n");
+    body.append("This link expires in ").append(timeUntil(expiresAt)).append(".\n\n");
     body.append("If you did not create this account, you can ignore this email.\n");
 
     send(new String[] {toAddress}, "Verify your JukeANator account", body.toString(),
         "account verification");
+  }
+
+  @Override
+  public void sendPasswordResetEmail(String toAddress, String firstName, String resetUrl,
+      Instant expiresAt) {
+
+    StringBuilder body = new StringBuilder();
+    body.append("Hi ").append(firstName).append(",\n\n");
+    body.append("We received a request to reset the password for your JukeANator account. ")
+        .append("Open the link below to choose a new password:\n\n");
+    body.append(resetUrl).append("\n\n");
+    body.append("This link can be used once and expires in ").append(timeUntil(expiresAt))
+        .append(".\n\n");
+    body.append("After you change your password, you can keep using that page or sign in to the ")
+        .append("JukeANator app with your new password.\n\n");
+    body.append("If you did not ask to reset your password, you can ignore this email. Your ")
+        .append("password will not change.\n");
+
+    send(new String[] {toAddress}, "Reset your JukeANator password", body.toString(),
+        "password reset");
   }
 
   @Override
@@ -183,6 +203,26 @@ public class EmailServiceImpl implements EmailService {
         .append(": ").append(newBalance).append(" credits\n\n");
     body.append("Enjoy playing music!\n");
     return body.toString();
+  }
+
+  /**
+   * How long until {@code expiresAt}, e.g. "1 hour" or "24 hours". A link's expiry is given as a
+   * length of time, never a clock time: the server's clock (UTC in production) is not the reader's
+   * time zone. Rounded to the nearest minute, so the moments between issuing the link and sending
+   * the email do not turn "1 hour" into "59 minutes".
+   */
+  static String timeUntil(Instant expiresAt) {
+
+    long minutes = Math.max(0, Math.round(
+        java.time.Duration.between(Instant.now(), expiresAt).toSeconds() / 60.0));
+    if (minutes >= 60 && (minutes % 60 == 0 || minutes >= 120)) {
+      long hours = Math.round(minutes / 60.0);
+      return hours + (hours == 1 ? " hour" : " hours");
+    }
+    if (minutes <= 1) {
+      return "1 minute";
+    }
+    return minutes + " minutes";
   }
 
   private static String money(BigDecimal amount) {

@@ -49,6 +49,18 @@ public class SongStreamController {
   }
 
   /**
+   * Ends this device's stream session at once (Stream to Device turned off, sign-out, server
+   * change), so another device may stream. Public in SecurityConfig: the stream token in
+   * {@code st} is the credential, even when expired.
+   */
+  @PostMapping("/streamStop")
+  public ResponseEntity<Void> stopStream(@PathVariable Integer locationId,
+      @RequestParam(name = "st", required = false) String streamToken) {
+    songStreamService.stopStream(locationId, streamToken);
+    return ResponseEntity.noContent().build();
+  }
+
+  /**
    * Settings &gt; Stream log &gt; Send Log to Server. Signed-in users only (see SecurityConfig).
    * Body: {@code {"log": "..."}}.
    */

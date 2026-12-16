@@ -8,8 +8,10 @@ package com.djt.jukeanator_engine.domain.songplayer.dto;
  * @param licenseType the effective license's marketing name (e.g. {@code Professional}), or null
  *        on master, which has no license
  * @param webInterface true when the license includes the Web/Mobile interface
- * @param streamToDevice true when this server offers Stream to Device (a Professional license,
- *        not master)
+ * @param streamToDevice true when Stream to Device can be used on this server now: a Professional
+ *        license, not master, and turned on by the administrator
+ * @param streamToDeviceLicensed true when the license allows Stream to Device, whether or not the
+ *        administrator has turned it on (so the app can say it has not been enabled)
  * @param sameMachine true when the request came from the computer this server runs on
  */
 public record ServerInfoDto(
@@ -17,5 +19,6 @@ public record ServerInfoDto(
     String licenseType,
     boolean webInterface,
     boolean streamToDevice,
+    boolean streamToDeviceLicensed,
     boolean sameMachine) {
 }

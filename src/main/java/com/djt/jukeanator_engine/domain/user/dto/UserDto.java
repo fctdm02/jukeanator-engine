@@ -14,7 +14,19 @@ public record UserDto(Integer persistentIdentity, String firstName, String lastN
     String emailAddress, String passwordHash, List<String> searchHistory,
     List<UserLocationAccountDto> locationAccounts, String role, String status,
     String verificationTokenHash, Instant verificationTokenExpiresAt,
-    List<RefreshTokenDto> refreshTokens) implements Serializable {
+    List<RefreshTokenDto> refreshTokens, String passwordResetTokenHash,
+    Instant passwordResetTokenExpiresAt) implements Serializable {
+
+  /** No outstanding Recover Password token. */
+  public UserDto(Integer persistentIdentity, String firstName, String lastName,
+      String emailAddress, String passwordHash, List<String> searchHistory,
+      List<UserLocationAccountDto> locationAccounts, String role, String status,
+      String verificationTokenHash, Instant verificationTokenExpiresAt,
+      List<RefreshTokenDto> refreshTokens) {
+    this(persistentIdentity, firstName, lastName, emailAddress, passwordHash, searchHistory,
+        locationAccounts, role, status, verificationTokenHash, verificationTokenExpiresAt,
+        refreshTokens, null, null);
+  }
 
   /** No refresh tokens (no signed-in devices). */
   public UserDto(Integer persistentIdentity, String firstName, String lastName,

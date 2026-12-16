@@ -60,6 +60,10 @@
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK" />
     <uses-permission android:name="android.permission.WAKE_LOCK" />
 
+    <!-- Biometric Login (@capgo/capacitor-native-biometric): fingerprint or face sign-in after
+         Sign Out, unlocking the credentials kept in the Android Keystore. -->
+    <uses-permission android:name="android.permission.USE_BIOMETRIC" />
+
     <!-- Geo-fence: a geo-fenced location accepts songs only from a phone that is at the venue. The
          web UI reads the position with navigator.geolocation when a song is queued, and Capacitor's
          WebView asks the patron for these permissions the first time (BridgeWebChromeClient).

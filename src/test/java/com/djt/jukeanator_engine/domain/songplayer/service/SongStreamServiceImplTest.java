@@ -11,6 +11,7 @@ import static org.mockito.Mockito.when;
 import java.io.File;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.concurrent.atomic.AtomicLong;
 import java.util.function.Predicate;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -25,11 +26,13 @@ import com.djt.jukeanator_engine.domain.license.legacy.LicenseTier;
 import com.djt.jukeanator_engine.domain.license.model.LicenseStatus;
 import com.djt.jukeanator_engine.domain.license.service.LicenseService;
 import com.djt.jukeanator_engine.domain.songlibrary.dto.SongDto;
+import com.djt.jukeanator_engine.domain.songplayer.config.SongPlayerProperties;
 import com.djt.jukeanator_engine.domain.songplayer.dto.ServerInfoDto;
 import com.djt.jukeanator_engine.domain.songplayer.dto.SongPlaybackStatusDto;
 import com.djt.jukeanator_engine.domain.songplayer.dto.SongPlayerStatus;
 import com.djt.jukeanator_engine.domain.songplayer.dto.StreamStatusDto;
 import com.djt.jukeanator_engine.domain.songplayer.exception.StreamToDeviceDeniedException;
+import com.djt.jukeanator_engine.domain.songplayer.exception.StreamToDeviceDeniedException.Reason;
 
 /**
  * Stream to Device rules: Professional license only, never master, never the jukebox computer
@@ -49,21 +52,26 @@ class SongStreamServiceImplTest {
   private final Predicate<String> isThisMachine = JUKEBOX_ADDRESS::equals;
 
   private SongPlayerService songPlayerService;
+  private SongPlayerProperties songPlayerProperties;
   private LicenseService licenseService;
   private AppProperties appProperties;
   private SongStreamServiceImpl service;
+  private final AtomicLong now = new AtomicLong(1_000_000L);
 
   @BeforeEach
   void setUp() {
     songPlayerService = mock(SongPlayerService.class);
+    songPlayerProperties = new SongPlayerProperties();
+    songPlayerProperties.setEnableStreamToDevice(true); // the administrator turned it on
     licenseService = mock(LicenseService.class);
     appProperties = new AppProperties();
     appProperties.setMode("standalone");
     @SuppressWarnings("unchecked")
     ObjectProvider<LicenseService> provider = mock(ObjectProvider.class);
     when(provider.getIfAvailable()).thenAnswer(inv -> licenseService);
-    service = new SongStreamServiceImpl(songPlayerService, appProperties, provider, jwtUtil,
-        isThisMachine);
+    service = new SongStreamServiceImpl(songPlayerService, songPlayerProperties, appProperties,
+        provider, jwtUtil, isThisMachine);
+    service.clock = now::get;
     SecurityContextHolder.getContext()
         .setAuthentication(new UsernamePasswordAuthenticationToken("pat@example.com", null, java.util.List.of()));
   }
@@ -211,6 +219,7 @@ class SongStreamServiceImplTest {
     assertNotNull(status.token());
     assertEquals("pat@example.com", jwtUtil.extractStreamTokenEmail(status.token(), LOCATION_ID));
     assertEquals(JwtUtil.STREAM_TOKEN_EXPIRATION_MS / 1000, status.tokenExpiresInSeconds());
+    assertEquals(sessionIdOf(token), sessionIdOf(status.token()), "the same stream session");
   }
 
   @Test
@@ -279,5 +288,148 @@ class SongStreamServiceImplTest {
     SecurityContextHolder.clearContext();
     assertThrows(StreamToDeviceDeniedException.class,
         () -> service.createStreamToken(LOCATION_ID, PHONE_ADDRESS));
+  }
+
+  // ── Turned on by the administrator ──
+
+  private static Reason reasonOf(Runnable call) {
+    return assertThrows(StreamToDeviceDeniedException.class, call::run).getReason();
+  }
+
+  private String sessionIdOf(String token) {
+    return jwtUtil.parseStreamToken(token, LOCATION_ID, false).sessionId();
+  }
+
+  @Test
+  void streamingIsOffUntilTheAdministratorTurnsItOn() {
+    assertFalse(new SongPlayerProperties().isEnableStreamToDevice(), "off by default");
+    assertEquals(1, new SongPlayerProperties().getMaxConcurrentStreams());
+
+    license(LicenseTier.NC);
+    String token = service.createStreamToken(LOCATION_ID, PHONE_ADDRESS);
+    songPlayerProperties.setEnableStreamToDevice(false);
+
+    assertFalse(service.isStreamToDeviceAvailable());
+    assertTrue(service.isStreamToDeviceLicensed());
+    ServerInfoDto info = service.getServerInfo(PHONE_ADDRESS);
+    assertFalse(info.streamToDevice());
+    assertTrue(info.streamToDeviceLicensed());
+
+    assertEquals(Reason.NOT_ENABLED,
+        reasonOf(() -> service.createStreamToken(LOCATION_ID, PHONE_ADDRESS)));
+    assertEquals(Reason.NOT_ENABLED,
+        reasonOf(() -> service.getStreamStatus(LOCATION_ID, token, PHONE_ADDRESS)));
+    assertEquals(Reason.NOT_ENABLED,
+        reasonOf(() -> service.getNowPlayingFile(LOCATION_ID, token, PHONE_ADDRESS)));
+    appProperties.setDataDir(tempDir.toString());
+    assertEquals(Reason.NOT_ENABLED,
+        reasonOf(() -> service.saveStreamLog("log", null, PHONE_ADDRESS)));
+  }
+
+  @Test
+  void refusalsSayWhy() {
+    license(LicenseTier.CR);
+    assertEquals(Reason.NOT_LICENSED,
+        reasonOf(() -> service.createStreamToken(LOCATION_ID, PHONE_ADDRESS)));
+    assertFalse(service.getServerInfo(PHONE_ADDRESS).streamToDeviceLicensed());
+    license(LicenseTier.NC);
+    assertEquals(Reason.SAME_MACHINE,
+        reasonOf(() -> service.createStreamToken(LOCATION_ID, JUKEBOX_ADDRESS)));
+    assertEquals(Reason.INVALID_TOKEN,
+        reasonOf(() -> service.getStreamStatus(LOCATION_ID, "garbage", PHONE_ADDRESS)));
+    // A token from before stream sessions: no session id.
+    String oldToken = jwtUtil.generateStreamToken("pat@example.com", LOCATION_ID);
+    assertEquals(Reason.INVALID_TOKEN,
+        reasonOf(() -> service.getStreamStatus(LOCATION_ID, oldToken, PHONE_ADDRESS)));
+  }
+
+  @Test
+  void aSecondDeviceIsRefusedAtTheLimit() {
+    license(LicenseTier.NC);
+    service.createStreamToken(LOCATION_ID, PHONE_ADDRESS);
+    assertEquals(1, service.activeStreamCount());
+
+    StreamToDeviceDeniedException refused = assertThrows(StreamToDeviceDeniedException.class,
+        () -> service.createStreamToken(LOCATION_ID, "192.168.1.56"));
+    assertEquals(Reason.LIMIT_REACHED, refused.getReason());
+    assertEquals(SongStreamServiceImpl.limitReachedMessage(1), refused.getMessage());
+
+    songPlayerProperties.setMaxConcurrentStreams(2);
+    service.createStreamToken(LOCATION_ID, "192.168.1.56");
+    assertEquals(2, service.activeStreamCount());
+  }
+
+  @Test
+  void theSameDeviceAskingAgainKeepsItsSession() {
+    license(LicenseTier.NC);
+    String first = service.createStreamToken(LOCATION_ID, PHONE_ADDRESS);
+    String second = service.createStreamToken(LOCATION_ID, PHONE_ADDRESS);
+    assertEquals(sessionIdOf(first), sessionIdOf(second));
+    assertEquals(1, service.activeStreamCount());
+  }
+
+  @Test
+  void anIdleSessionFreesItsPlace() {
+    license(LicenseTier.NC);
+    when(songPlayerService.getPlaybackStatus(LOCATION_ID))
+        .thenReturn(new SongPlaybackStatusDto(SongPlayerStatus.STOPPED, null, null));
+    String token = service.createStreamToken(LOCATION_ID, PHONE_ADDRESS);
+
+    now.addAndGet(SongStreamServiceImpl.SESSION_TIMEOUT_MS - 1_000);
+    service.getStreamStatus(LOCATION_ID, token, PHONE_ADDRESS); // still streaming: seen again
+    now.addAndGet(SongStreamServiceImpl.SESSION_TIMEOUT_MS - 1_000);
+    assertEquals(1, service.activeStreamCount());
+
+    now.addAndGet(2_000);
+    assertEquals(0, service.activeStreamCount());
+    service.createStreamToken(LOCATION_ID, "192.168.1.56"); // the place is free
+  }
+
+  @Test
+  void aTimedOutSessionResumesWhenThereIsRoom() {
+    license(LicenseTier.NC);
+    when(songPlayerService.getPlaybackStatus(LOCATION_ID))
+        .thenReturn(new SongPlaybackStatusDto(SongPlayerStatus.STOPPED, null, null));
+    String phone = service.createStreamToken(LOCATION_ID, PHONE_ADDRESS);
+    now.addAndGet(SongStreamServiceImpl.SESSION_TIMEOUT_MS + 1_000);
+
+    // Another device took the place: the phone is refused.
+    String other = service.createStreamToken(LOCATION_ID, "192.168.1.56");
+    assertEquals(Reason.LIMIT_REACHED,
+        reasonOf(() -> service.getStreamStatus(LOCATION_ID, phone, PHONE_ADDRESS)));
+
+    // The other device stops: the phone resumes, from a new address (Wi-Fi to cellular).
+    service.stopStream(LOCATION_ID, other);
+    service.getStreamStatus(LOCATION_ID, phone, "10.20.30.40");
+    assertEquals(1, service.activeStreamCount());
+  }
+
+  @Test
+  void stoppingFreesThePlaceAtOnce() {
+    license(LicenseTier.NC);
+    String token = service.createStreamToken(LOCATION_ID, PHONE_ADDRESS);
+    service.stopStream(LOCATION_ID, token);
+    assertEquals(0, service.activeStreamCount());
+    service.createStreamToken(LOCATION_ID, "192.168.1.56");
+
+    // Not valid, or already stopped: nothing happens.
+    service.stopStream(LOCATION_ID, "garbage");
+    service.stopStream(LOCATION_ID, null);
+    service.stopStream(LOCATION_ID, token);
+    assertEquals(1, service.activeStreamCount());
+  }
+
+  @Test
+  void anExpiredTokenCanStillEndItsSession() {
+    JwtUtil util = new JwtUtil("test-secret-test-secret-test-secret-0123456789", 86_400_000L);
+    String expired = io.jsonwebtoken.Jwts.builder().subject("pat@example.com")
+        .claim("purpose", "stream").claim("locationId", LOCATION_ID).claim("sid", "s1")
+        .expiration(new java.util.Date(System.currentTimeMillis() - 60_000))
+        .signWith(io.jsonwebtoken.security.Keys.hmacShaKeyFor(
+            "test-secret-test-secret-test-secret-0123456789".getBytes(
+                java.nio.charset.StandardCharsets.UTF_8)))
+        .compact();
+    assertNull(util.parseStreamToken(expired, LOCATION_ID, false));
+    assertEquals("s1", util.parseStreamToken(expired, LOCATION_ID, true).sessionId());
   }
 }

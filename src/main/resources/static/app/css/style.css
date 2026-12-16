@@ -113,19 +113,17 @@ html, body {
   width: 100%;
 }
 
-/* Web-only 'Keep me signed in' checkbox on the login form (the mobile app always stays signed in) */
-.auth-box form label.remember-me {
+/* Sign-in forms' on/off switch row: 'Keep me signed in' on the website, 'Enable Biometric Login'
+   in the native app (which always stays signed in). Same switch, same place; only the label
+   differs. Overrides the form's two-column label grid. */
+.auth-box form label.auth-toggle-row {
   display: flex;
   align-items: center;
+  justify-content: space-between;
   gap: 0.5rem;
   color: #fff;
   font-size: 0.9rem;
   cursor: pointer;
-}
-
-.auth-box form label.remember-me input {
-  width: auto;
-  margin: 0;
 }
 
 .auth-box .error-msg {

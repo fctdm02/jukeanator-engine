@@ -42,11 +42,14 @@ import com.djt.jukeanator_engine.domain.user.dto.CreditPackageDto;
 import com.djt.jukeanator_engine.domain.user.dto.HomePageDto;
 import com.djt.jukeanator_engine.domain.user.dto.LocationBalanceDto;
 import com.djt.jukeanator_engine.domain.user.dto.LoginRequest;
+import com.djt.jukeanator_engine.domain.user.dto.PasswordResetCheckDto;
+import com.djt.jukeanator_engine.domain.user.dto.PasswordResetRequest;
 import com.djt.jukeanator_engine.domain.user.dto.PlaylistSummaryDto;
 import com.djt.jukeanator_engine.domain.user.dto.RegisterRequest;
 import com.djt.jukeanator_engine.domain.user.dto.UpdateProfileRequest;
 import com.djt.jukeanator_engine.domain.user.dto.UserHomePageDto;
 import com.djt.jukeanator_engine.domain.user.dto.UserProfileDto;
+import com.djt.jukeanator_engine.domain.user.exception.InvalidPasswordResetTokenException;
 import com.djt.jukeanator_engine.domain.user.exception.PaymentException;
 import com.djt.jukeanator_engine.domain.user.service.UserService;
 import com.djt.jukeanator_engine.domain.user.service.VerificationResult;
@@ -113,6 +116,57 @@ class UserControllerTest extends AbstractControllerTest {
 
     verify(userService).resendVerification(org.mockito.ArgumentMatchers.eq("jane@example.com"),
         any());
+  }
+
+  @Test
+  void recoverPassword_delegatesAndReturns200() throws Exception {
+    mockMvc.perform(post("/api/users/recover-password")
+            .contentType(MediaType.APPLICATION_JSON)
+            .content("{\"emailAddress\":\"jane@example.com\"}"))
+        .andExpect(status().isOk());
+
+    verify(userService).requestPasswordReset(org.mockito.ArgumentMatchers.eq("jane@example.com"),
+        any());
+  }
+
+  @Test
+  void checkPasswordReset_returnsStatusAndEmail() throws Exception {
+    when(userService.checkPasswordReset("abc")).thenReturn(
+        new PasswordResetCheckDto(PasswordResetCheckDto.VALID, "jane@example.com"));
+
+    mockMvc.perform(post("/api/users/password-reset/check")
+            .contentType(MediaType.APPLICATION_JSON)
+            .content("{\"token\":\"abc\"}"))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.status", is("VALID")))
+        .andExpect(jsonPath("$.emailAddress", is("jane@example.com")));
+  }
+
+  @Test
+  void resetPassword_returnsAuthResponse() throws Exception {
+    when(userService.resetPassword(any(PasswordResetRequest.class)))
+        .thenReturn(new AuthResponse("token123", "jane@example.com", "USER"));
+
+    mockMvc.perform(post("/api/users/password-reset")
+            .contentType(MediaType.APPLICATION_JSON)
+            .content(objectMapper.writeValueAsString(
+                new PasswordResetRequest("abc", "brandNew123", false, "WEB"))))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.token", is("token123")))
+        .andExpect(jsonPath("$.emailAddress", is("jane@example.com")));
+  }
+
+  @Test
+  void resetPassword_invalidTokenIs400WithThePatronFacingMessage() throws Exception {
+    when(userService.resetPassword(any(PasswordResetRequest.class)))
+        .thenThrow(new InvalidPasswordResetTokenException("That password reset link has expired."));
+
+    mockMvc.perform(post("/api/users/password-reset")
+            .contentType(MediaType.APPLICATION_JSON)
+            .content(objectMapper.writeValueAsString(
+                new PasswordResetRequest("old", "brandNew123", false, "WEB"))))
+        .andExpect(status().isBadRequest())
+        .andExpect(jsonPath("$.message", is("That password reset link has expired.")));
   }
 
   @Test

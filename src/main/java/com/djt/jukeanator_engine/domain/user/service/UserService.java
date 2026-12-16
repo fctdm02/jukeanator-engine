@@ -17,6 +17,9 @@ import com.djt.jukeanator_engine.domain.user.dto.ChangePasswordRequest;
 import com.djt.jukeanator_engine.domain.user.dto.CreditPackageDto;
 import com.djt.jukeanator_engine.domain.user.dto.HomePageDto;
 import com.djt.jukeanator_engine.domain.user.dto.LoginRequest;
+import com.djt.jukeanator_engine.domain.user.dto.PasswordResetCheckDto;
+import com.djt.jukeanator_engine.domain.user.dto.PasswordResetRequest;
+import com.djt.jukeanator_engine.domain.user.exception.InvalidPasswordResetTokenException;
 import com.djt.jukeanator_engine.domain.user.dto.RegisterRequest;
 import com.djt.jukeanator_engine.domain.user.dto.TransactionHistoryEntryDto;
 import com.djt.jukeanator_engine.domain.user.dto.UpdateProfileRequest;
@@ -65,6 +68,28 @@ public interface UserService {
    */
   @PublicServiceMethod
   void resendVerification(String emailAddress, String requestBaseUrl);
+
+  /**
+   * Recover Password: emails a single-use link (valid for {@code email.password-reset-token-ttl})
+   * that opens the Web UI's Change Password screen, if {@code emailAddress} belongs to an ACTIVE
+   * account. A PENDING account is sent a fresh verification link instead. Silently does nothing
+   * otherwise, so callers cannot probe which email addresses are registered.
+   */
+  @PublicServiceMethod
+  void requestPasswordReset(String emailAddress, String requestBaseUrl);
+
+  /** Whether a Recover Password link's token can still be used. Does not use it up. */
+  @PublicServiceMethod
+  PasswordResetCheckDto checkPasswordReset(String token);
+
+  /**
+   * Sets the new password from a Recover Password link, uses the link up, signs out every device,
+   * and signs the caller in.
+   *
+   * @throws InvalidPasswordResetTokenException if the token is unknown, already used or expired
+   */
+  @PublicServiceMethod
+  AuthResponse resetPassword(PasswordResetRequest request);
 
   /**
    * Admin-only: registers a new user with {@code ROLE_ADMIN} instead of the default

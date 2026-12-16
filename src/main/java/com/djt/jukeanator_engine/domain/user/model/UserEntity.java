@@ -87,6 +87,14 @@ public class UserEntity extends AbstractPersistentEntity {
   @Column(name = "verification_token_expires_at")
   private Instant verificationTokenExpiresAt;
 
+  // SHA-256 (hex) of the outstanding Recover Password token -- the raw token exists only in the
+  // email. Single use: cleared when the new password is saved.
+  @Column(name = "password_reset_token_hash", length = 64)
+  private String passwordResetTokenHash;
+
+  @Column(name = "password_reset_token_expires_at")
+  private Instant passwordResetTokenExpiresAt;
+
   // One per signed-in device (persistent sign-in). A Set, not a List: locationAccounts is already
   // an EAGER bag, and Hibernate cannot fetch two bags at once.
   @ElementCollection(fetch = FetchType.EAGER)
@@ -389,6 +397,8 @@ public class UserEntity extends AbstractPersistentEntity {
     }
     this.verificationTokenHash = null;
     this.verificationTokenExpiresAt = null;
+    this.passwordResetTokenHash = null;
+    this.passwordResetTokenExpiresAt = null;
     this.refreshTokens = new HashSet<>(); // signs out every device
   }
 
@@ -444,6 +454,33 @@ public class UserEntity extends AbstractPersistentEntity {
     this.status = UserStatus.ACTIVE;
     this.verificationTokenHash = null;
     this.verificationTokenExpiresAt = null;
+  }
+
+  public String getPasswordResetTokenHash() {
+    return passwordResetTokenHash;
+  }
+
+  public void setPasswordResetTokenHash(String passwordResetTokenHash) {
+    this.passwordResetTokenHash = passwordResetTokenHash;
+  }
+
+  public Instant getPasswordResetTokenExpiresAt() {
+    return passwordResetTokenExpiresAt;
+  }
+
+  public void setPasswordResetTokenExpiresAt(Instant passwordResetTokenExpiresAt) {
+    this.passwordResetTokenExpiresAt = passwordResetTokenExpiresAt;
+  }
+
+  /** Replaces any outstanding Recover Password token. */
+  public void issuePasswordResetToken(String tokenHash, Instant expiresAt) {
+    this.passwordResetTokenHash = Objects.requireNonNull(tokenHash);
+    this.passwordResetTokenExpiresAt = Objects.requireNonNull(expiresAt);
+  }
+
+  public void clearPasswordResetToken() {
+    this.passwordResetTokenHash = null;
+    this.passwordResetTokenExpiresAt = null;
   }
 
   @Override

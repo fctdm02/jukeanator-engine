@@ -255,6 +255,144 @@
     }
   }
 
+  // ── Biometric Login (native app only) ───────────────────────────────────
+  // The app stays signed in through its refresh token, so biometrics matter only after Sign Out:
+  // the account's email and password are kept in the Android Keystore / iOS Keychain by the
+  // @capgo/capacitor-native-biometric plugin, and fingerprint or Face ID unlocks them to sign in
+  // again. One entry per server (a Private Server URL gets its own). The address whose password is
+  // stored is remembered here (not a secret) so the login screen can offer the button; Sign Out
+  // keeps both. Not offered on the website, or in an app build without the plugin.
+  const BIOMETRIC_PLUGIN = 'NativeBiometric';
+  const BIOMETRIC_SERVER = API_BASE || window.location.origin;
+  const BIOMETRIC_LOGIN_KEY = `biometricLoginEmail:${BIOMETRIC_SERVER}`;
+  let biometricInfoPromise = null;
+
+  function biometricCall(method, options = {}) {
+    return window.Capacitor.nativePromise(BIOMETRIC_PLUGIN, method, options);
+  }
+
+  /** Resolves to { available, label } -- label names the device's biometric, e.g. "Face ID". */
+  function biometricInfo() {
+    if (!nativePluginAvailable(BIOMETRIC_PLUGIN)) return Promise.resolve({ available: false });
+    if (!biometricInfoPromise) {
+      biometricInfoPromise = biometricCall('isAvailable', { useFallback: false })
+        .then((r) => ({ available: !!(r && r.isAvailable), label: biometricLabel(r && r.biometryType) }))
+        .catch(() => ({ available: false }));
+    }
+    return biometricInfoPromise;
+  }
+
+  /** The plugin's BiometryType: 1 Touch ID, 2 Face ID, 3 fingerprint, 4 face, 5 iris. */
+  function biometricLabel(type) {
+    switch (type) {
+      case 1: return 'Touch ID';
+      case 2: return 'Face ID';
+      case 3: return 'Fingerprint';
+      case 4: return 'Face Unlock';
+      case 5: return 'Iris';
+      default: return 'Biometrics';
+    }
+  }
+
+  /** The account whose password is stored for Biometric Login on this server, or null. */
+  function biometricLoginEmail() {
+    return localStorage.getItem(BIOMETRIC_LOGIN_KEY) || null;
+  }
+
+  function setBiometricLoginEmail(emailAddress) {
+    if (emailAddress) localStorage.setItem(BIOMETRIC_LOGIN_KEY, emailAddress);
+    else localStorage.removeItem(BIOMETRIC_LOGIN_KEY);
+    if (nativePreferencesAvailable()) {
+      const call = emailAddress
+        ? window.Capacitor.nativePromise(PREFERENCES_PLUGIN, 'set',
+          { key: BIOMETRIC_LOGIN_KEY, value: emailAddress })
+        : window.Capacitor.nativePromise(PREFERENCES_PLUGIN, 'remove', { key: BIOMETRIC_LOGIN_KEY });
+      call.catch(() => { /* localStorage still has it */ });
+    }
+  }
+
+  /** Stores the account's credentials behind biometrics. Resolves to true when they were stored. */
+  async function enableBiometricLogin(emailAddress, password) {
+    try {
+      await biometricCall('setCredentials',
+        { username: emailAddress, password, server: BIOMETRIC_SERVER });
+      setBiometricLoginEmail(emailAddress);
+      return true;
+    } catch {
+      return false;
+    }
+  }
+
+  async function disableBiometricLogin() {
+    const wasOn = biometricLoginEmail() != null;
+    setBiometricLoginEmail(null);
+    if (!wasOn || !nativePluginAvailable(BIOMETRIC_PLUGIN)) return;
+    try {
+      await biometricCall('deleteCredentials', { server: BIOMETRIC_SERVER });
+    } catch { /* nothing stored */ }
+  }
+
+  /** After a password change on this device: keeps the stored password current. */
+  function updateBiometricPassword(emailAddress, newPassword) {
+    if (biometricLoginEmail() && biometricLoginEmail() === emailAddress) {
+      enableBiometricLogin(emailAddress, newPassword);
+    }
+  }
+
+  /**
+   * "Sign in with Face ID / Fingerprint": the device checks the patron, then the stored
+   * credentials sign in like the password form does. A refused password (changed elsewhere, e.g.
+   * through Recover Password) turns Biometric Login off until the patron signs in with it again.
+   */
+  async function biometricSignIn(label) {
+    const emailAddress = biometricLoginEmail();
+    if (!emailAddress) return;
+    try {
+      await biometricCall('verifyIdentity', {
+        reason: 'Sign in to JukeANator', title: 'Sign in to JukeANator',
+        subtitle: emailAddress, negativeButtonText: 'Cancel',
+      });
+    } catch {
+      return; // cancelled, or not recognized: the patron can try again or use the password
+    }
+    let credentials;
+    try {
+      credentials = await biometricCall('getCredentials', { server: BIOMETRIC_SERVER });
+    } catch {
+      credentials = null;
+    }
+    if (!credentials || !credentials.password) {
+      await disableBiometricLogin();
+      renderLogin(`${label} sign-in is no longer set up on this device. Sign in with your password `
+        + 'to turn it back on.');
+      return;
+    }
+    try {
+      await completeLogin(await api('/api/users/login', {
+        method: 'POST',
+        body: JSON.stringify({
+          emailAddress: credentials.username || emailAddress,
+          password: credentials.password,
+          rememberMe: true,
+          clientType: CLIENT_TYPE,
+        }),
+      }));
+    } catch (err) {
+      if (err.status === 401) {
+        await disableBiometricLogin();
+        renderLogin('Your password has changed. Sign in with your new password to turn '
+          + `${label} sign-in back on.`);
+        return;
+      }
+      if (err.status === 403) {
+        renderLogin(err.serverMessage || 'Please verify your email address before signing in.',
+          { resendEmail: emailAddress });
+        return;
+      }
+      renderLogin('Login failed. Please try again.');
+    }
+  }
+
   /**
    * Settings > Private Server URL. The saved override, or '' for the default server (the master in
    * the native app; the server this page came from in a browser).
@@ -298,6 +436,8 @@
   // Settings > Stream to Device (Professional private servers only; see the Stream to Device
   // section near the websocket code).
   const STREAM_TO_DEVICE_KEY = 'streamToDevice';
+  const STREAM_NOT_ENABLED_TEXT = 'Stream to Device has not been enabled on this jukebox. '
+    + "Contact the jukebox's administrator to turn it on.";
 
   function streamToDeviceEnabled() {
     return localStorage.getItem(STREAM_TO_DEVICE_KEY) === 'true';
@@ -343,6 +483,12 @@
         { key: STREAM_TO_DEVICE_KEY });
       if (result && result.value != null) localStorage.setItem(STREAM_TO_DEVICE_KEY, result.value);
       else if (localStorage.getItem(STREAM_TO_DEVICE_KEY) != null) setStreamToDevice(streamToDeviceEnabled());
+    } catch { /* keep localStorage's value */ }
+    try {
+      const result = await window.Capacitor.nativePromise(PREFERENCES_PLUGIN, 'get',
+        { key: BIOMETRIC_LOGIN_KEY });
+      if (result && result.value) localStorage.setItem(BIOMETRIC_LOGIN_KEY, result.value);
+      else if (biometricLoginEmail()) setBiometricLoginEmail(biometricLoginEmail());
     } catch { /* keep localStorage's value */ }
     try {
       const result = await window.Capacitor.nativePromise(PREFERENCES_PLUGIN, 'get',
@@ -564,6 +710,7 @@
       const err = new Error(`${options.method || 'GET'} ${path} failed: ${res.status}`);
       err.status = res.status;
       err.serverMessage = body && body.message;
+      err.reason = body && body.reason; // e.g. why Stream to Device was refused
       throw err;
     }
     const text = await res.text();
@@ -788,7 +935,8 @@
     'playlist-multi-select',
   ]);
 
-  let currentAuthView = null;   // { kind: 'login' | 'register' | 'check-email', email } or null
+  // { kind: 'login' | 'register' | 'check-email' | 'recover' | 'reset', email } or null
+  let currentAuthView = null;
   let historyIdx = 0;           // this app's position in the browser history (0 = first entry)
   let historyOverride = null;   // 'replace' or 'skip' while a render must not push an entry
   let suppressedPops = 0;       // popstate events caused by our own history.go(), to ignore
@@ -849,7 +997,9 @@
     let replace = !current || !current.jk || historyOverride === 'replace' || sameView(current, snapshot);
     // Signing in, cancelling sign-in, or moving on to "Check Your Email" takes the sign-in
     // screen's place, so Back never returns to a sign-in form that no longer applies.
-    if (!replace && current.auth && (!snapshot.auth || snapshot.auth.kind !== 'register')) {
+    // Create Account and Recover Password are the exceptions: Back from them returns to sign-in.
+    if (!replace && current.auth
+        && (!snapshot.auth || (snapshot.auth.kind !== 'register' && snapshot.auth.kind !== 'recover'))) {
       replace = true;
     }
     snapshot.idx = replace ? (current && current.jk ? current.idx : 0) : historyIdx + 1;
@@ -920,6 +1070,7 @@
       }
       withHistory('skip', () => {
         if (entry.auth.kind === 'register') renderRegister();
+        else if (entry.auth.kind === 'recover') renderRecoverPassword();
         else if (entry.auth.kind === 'check-email' && entry.auth.email) renderCheckYourEmail(entry.auth.email);
         else renderLogin();
       });
@@ -2263,6 +2414,7 @@
             currentPassword: current, newPassword: newPw, currentRefreshToken: state.refreshToken,
           }),
         });
+        updateBiometricPassword(state.emailAddress, newPw); // Biometric Login keeps working
         goBack();
       } catch (err) {
         // A wrong current password (400) and the server's password rules both explain themselves.
@@ -2297,6 +2449,7 @@
       try {
         await api('/api/users/me', { method: 'DELETE' });
         localStorage.removeItem(LAST_LOGIN_EMAIL_KEY); // the account is gone: nothing to prefill
+        if (biometricLoginEmail() === state.emailAddress) disableBiometricLogin();
         clearAuth();
         renderMain('music');
       } catch {
@@ -2423,6 +2576,8 @@
         <div class="settings-desc">Present a confirmation screen before funds are used to play music or to change the song queue.</div>
       </div>
 
+      <div id="biometricSettingSlot" hidden></div>
+
       <div class="menu-list settings-list">
         <label class="settings-row" for="serverUrlInput">
           <span class="settings-row-label">Private Server URL</span>
@@ -2466,6 +2621,7 @@
     document.getElementById('confirmPurchaseToggle').addEventListener('change', (e) => {
       setConfirmPurchase(e.target.checked);
     });
+    wireBiometricSetting();
 
     function wireStreamToDeviceSetting() {
       document.getElementById('streamToDeviceToggle')?.addEventListener('change', async (e) => {
@@ -2479,6 +2635,7 @@
         }
         setStreamToDevice(e.target.checked);
         streamLog(e.target.checked ? 'Stream to Device turned on' : 'Stream to Device turned off');
+        if (e.target.checked) startStreamWebAudio(); // WEB-AUDIO EXPERIMENT (a tap)
         // The toggle is a tap, so the browser lets the stream start playing right away.
         updateStreamToDevice();
       });
@@ -2606,6 +2763,74 @@
     wireBackBtn();
   }
 
+  /**
+   * Settings > Biometric Login (native app with the plugin only). Turning it on asks for the
+   * signed-in account's password, which is checked with the server before it is stored.
+   */
+  async function wireBiometricSetting() {
+    const info = await biometricInfo();
+    const slot = document.getElementById('biometricSettingSlot');
+    if (!info.available || !slot) return; // or Settings was left meanwhile
+    slot.className = 'menu-list settings-list';
+    slot.innerHTML = `
+      <label class="settings-row" for="biometricSettingToggle">
+        <span class="settings-row-label">Biometric Login</span>
+        <span class="toggle-switch">
+          <input type="checkbox" role="switch" id="biometricSettingToggle" ${biometricLoginEmail() ? 'checked' : ''}>
+          <span class="toggle-track"><span class="toggle-thumb"></span></span>
+        </span>
+      </label>
+      <div class="settings-desc">After you sign out, sign back in with ${escHtml(info.label)} instead
+        of your password.${biometricLoginEmail() ? ` Set up for ${escHtml(biometricLoginEmail())}.` : ''}</div>`;
+    slot.hidden = false;
+    document.getElementById('biometricSettingToggle').addEventListener('change', async (e) => {
+      const toggle = e.target;
+      if (!toggle.checked) {
+        await disableBiometricLogin();
+        renderSettingsInPlace();
+        return;
+      }
+      toggle.checked = false; // until the password is confirmed
+      if (!state.token || !state.emailAddress) {
+        await showAppAlert({
+          title: 'Biometric Login',
+          message: 'Sign in with your password, with Enable Biometric Login turned on, to set it up.',
+        });
+        return;
+      }
+      const emailAddress = state.emailAddress;
+      const saved = await showAppPrompt({
+        title: `Enter the password for ${emailAddress}`,
+        inputType: 'password',
+        trim: false,
+        maxLength: 72,
+        saveLabel: 'Turn On',
+        onSave: async (password) => {
+          // fetch, not api(): a wrong password's 401 must not sign this device out.
+          let res;
+          try {
+            res = await fetch(`${API_BASE}/api/users/login`, {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({ emailAddress, password, rememberMe: false, clientType: CLIENT_TYPE }),
+            });
+          } catch {
+            return 'Could not reach the server. Please try again.';
+          }
+          if (!res.ok) return 'That password is not correct.';
+          return await enableBiometricLogin(emailAddress, password)
+            ? null : `Could not set up ${info.label} on this device.`;
+        },
+      });
+      if (saved != null) renderSettingsInPlace();
+    });
+  }
+
+  /** Redraws Settings if it is still showing (as Restore Defaults does). */
+  function renderSettingsInPlace() {
+    if (document.getElementById('biometricSettingSlot')) renderSettings();
+  }
+
   /** On the sign-in screens: which private server the account is on, or '' for the default. */
   function privateServerNoteHtml() {
     if (!savedServerUrl()) return '';
@@ -2670,16 +2895,20 @@
     }
     // The license type, from servers new enough to say (older ones answer 404).
     let license = '';
+    let streamNote = '';
     try {
       const infoRes = await fetch(`${url}/api/server-info`, { cache: 'no-store' });
       const info = infoRes.ok ? await infoRes.json() : null;
       if (info && info.licenseType) license = ` (${info.licenseType} license)`;
+      if (info && info.streamToDeviceLicensed && !info.streamToDevice && !info.sameMachine) {
+        streamNote = ` ${STREAM_NOT_ENABLED_TEXT}`;
+      }
     } catch { /* leave it out */ }
     return {
       ok: true,
-      message: location && location.name
+      message: (location && location.name
         ? `Connection successful: ${location.name}${license}.`
-        : `Connection successful${license}.`,
+        : `Connection successful${license}.`) + streamNote,
     };
   }
 
@@ -2690,7 +2919,15 @@
    */
   function streamToDeviceSettingHtml() {
     const info = state.serverInfo;
-    if (!info || !info.streamToDevice) return '';
+    if (!info || !(info.streamToDevice || info.streamToDeviceLicensed)) return '';
+    if (!info.streamToDevice && !info.sameMachine) {
+      return `
+      <div class="menu-list settings-list">
+        <div class="settings-row"><span class="settings-row-label">Stream to Device</span></div>
+        <div class="settings-desc">${escHtml(STREAM_NOT_ENABLED_TEXT)}</div>
+      </div>`;
+    }
+    if (!info.streamToDevice) return '';
     if (info.sameMachine) {
       return `
       <div class="menu-list settings-list">
@@ -2759,6 +2996,14 @@
       <h6>Signing in</h6>
       <p>Sign in with your email address and password. In the iPhone and Android app you stay signed in. In a web
       browser, tick <b>Keep me signed in</b> to stay signed in on that browser.</p>
+      <h6>Forgot your password?</h6>
+      <p>On the sign-in screen, choose <b>Recover Password</b> and enter your email address. We email you a link
+      that is good for one hour. Open it, choose a new password, and you are signed in on that page. Use the new
+      password to sign in to the app on your other devices.</p>
+      <h6>Biometric login</h6>
+      <p>In the iPhone and Android app, turn on <b>Enable Biometric Login</b> when you sign in, or turn on
+      <b>Biometric Login</b> in Settings. After you sign out, you can sign back in with your fingerprint or face
+      instead of typing your password.</p>
       <h6>Browsing without an account</h6>
       <p>You can browse and search a jukebox's music without signing in. You need an account to add funds, play
       songs, and keep playlists and favorites.</p>`],
@@ -2846,6 +3091,8 @@
       <b>Save</b>. Accounts belong to each server, so changing servers signs you out. Add Funds is not available on a
       server that does not use HTTPS.</p>
       <p><b>Stream to Device</b>: shown when this app is connected to your own jukebox with a Professional license.
+      The jukebox's administrator must first turn it on in the jukebox's settings, and may limit how many devices
+      stream at the same time; if too many are streaming, try again later.
       When on (and you are signed in), the song the jukebox is playing also plays on this device, in step with the
       jukebox. It is not offered on the jukebox computer itself. In the JukeANator app the music keeps playing with
       the screen off or while you use other apps, with play and pause on the lock screen; pausing there silences
@@ -3161,14 +3408,24 @@
             ${resendEmail ? '<button type="button" id="loginResendBtn" class="auth-btn">Resend Verification Email</button>' : ''}
             <label>Email <input type="email" id="loginEmail" autocomplete="username" required></label>
             <label>Password ${peekablePassword('loginPassword', { autocomplete: 'current-password' })}</label>
-            ${IN_NATIVE_APP ? '' : '<label class="remember-me"><input type="checkbox" id="loginRememberMe"> Keep me signed in</label>'}
+            ${IN_NATIVE_APP
+              // The app always stays signed in; in its place it offers Biometric Login, once
+              // wireBiometricLogin() knows the device supports it.
+              ? '<div id="biometricToggleSlot" hidden></div>'
+              : authToggleHtml('loginRememberMe', 'Keep me signed in')}
             <button type="submit" class="auth-btn">Login</button>
+            <div id="biometricSignInSlot" hidden></div>
+            <button type="button" id="recoverPasswordBtn" class="auth-btn">Recover Password</button>
             <button type="button" id="showRegisterBtn" class="auth-btn">Create Account</button>
             <button type="button" id="loginCancelBtn" class="auth-btn">Cancel</button>
           </form>
         </div>
       </div>`;
 
+    document.getElementById('recoverPasswordBtn').addEventListener('click', () => {
+      renderRecoverPassword(document.getElementById('loginEmail').value.trim());
+    });
+    wireBiometricLogin();
     document.getElementById('loginCancelBtn').addEventListener('click', () => {
       state.pendingScreen = null;
       renderMain(state.currentMainTab);
@@ -3191,20 +3448,24 @@
     document.getElementById('loginForm').addEventListener('submit', async (e) => {
       e.preventDefault();
       const emailAddress = document.getElementById('loginEmail').value;
+      const password = document.getElementById('loginPassword').value;
+      // Read now: the form is gone once the next screen renders.
+      const biometricToggle = document.getElementById('biometricLoginToggle');
+      const biometricWanted = biometricToggle ? biometricToggle.checked : null;
       try {
         const auth = await api('/api/users/login', {
           method: 'POST',
           body: JSON.stringify({
             emailAddress,
-            password: document.getElementById('loginPassword').value,
+            password,
             // The app always stays signed in; the website only when the patron asks.
             rememberMe: IN_NATIVE_APP || !!document.getElementById('loginRememberMe')?.checked,
             clientType: CLIENT_TYPE,
           }),
         });
-        setAuth(auth);
-        await refreshLocations();
-        afterLogin();
+        if (biometricWanted === true) await enableBiometricLogin(auth.emailAddress, password);
+        else if (biometricWanted === false) await disableBiometricLogin();
+        await completeLogin(auth);
       } catch (err) {
         if (err.status === 403) {
           // Right password, but the account has not been verified yet.
@@ -3214,6 +3475,225 @@
         }
         renderLogin('Login failed. Check your email and password.');
       }
+    });
+  }
+
+  /**
+   * An on/off switch row on the sign-in forms: "Keep me signed in" on the website, "Enable
+   * Biometric Login" in the app -- the same switch in the same place, only the label differs.
+   */
+  function authToggleHtml(id, label, checked = false) {
+    return `
+      <label class="auth-toggle-row" for="${id}">
+        <span>${escHtml(label)}</span>
+        <span class="toggle-switch">
+          <input type="checkbox" role="switch" id="${id}" ${checked ? 'checked' : ''}>
+          <span class="toggle-track"><span class="toggle-thumb"></span></span>
+        </span>
+      </label>`;
+  }
+
+  /** A successful sign-in from any screen (password, biometrics or a password reset). */
+  async function completeLogin(auth) {
+    setAuth(auth);
+    await refreshLocations();
+    afterLogin();
+  }
+
+  /**
+   * The login screen's Biometric Login parts (native app with the plugin only): the "Enable
+   * Biometric Login" switch, and "Sign in with Face ID / Fingerprint" once it has been set up.
+   */
+  async function wireBiometricLogin() {
+    const info = await biometricInfo();
+    const toggleSlot = document.getElementById('biometricToggleSlot');
+    const signInSlot = document.getElementById('biometricSignInSlot');
+    if (!info.available || !toggleSlot || !signInSlot) return; // or the login screen is gone
+    const label = info.label;
+    toggleSlot.outerHTML = authToggleHtml('biometricLoginToggle', 'Enable Biometric Login',
+      biometricLoginEmail() != null);
+    const storedEmail = biometricLoginEmail();
+    if (storedEmail) {
+      signInSlot.innerHTML = `<button type="button" id="biometricSignInBtn" class="auth-btn">
+        Sign in with ${escHtml(label)}</button>`;
+      signInSlot.hidden = false;
+      document.getElementById('biometricSignInBtn').addEventListener('click', () => biometricSignIn(label));
+    }
+  }
+
+  /** Login > Recover Password: emails a link that opens the Change Password screen. */
+  function renderRecoverPassword(prefillEmail, notice) {
+    currentAuthView = { kind: 'recover' };
+    recordHistory();
+    contentPanel.innerHTML = `
+      <div class="centered-view">
+        <div class="auth-box">
+          <div class="auth-logo"><img src="${API_BASE}/images/JukeANatorLogoOutlined.png" alt="JukeANator"></div>
+          ${privateServerNoteHtml()}
+          <h1>Recover Password</h1>
+          <form id="recoverForm">
+            ${notice ? `<div class="notice-msg">${escHtml(notice)}</div>` : ''}
+            <div class="error-msg" id="recoverError" hidden></div>
+            <p class="verify-email-text">Enter your account's email address. We will email you a link
+              to choose a new password.</p>
+            <label>Email <input type="email" id="recoverEmail" autocomplete="username" required></label>
+            <button type="submit" class="auth-btn" id="recoverSendBtn">Send Email</button>
+            <button type="button" id="recoverCancelBtn" class="auth-btn">Back to Sign In</button>
+          </form>
+        </div>
+      </div>`;
+
+    const emailInput = document.getElementById('recoverEmail');
+    emailInput.value = prefillEmail || localStorage.getItem(LAST_LOGIN_EMAIL_KEY) || '';
+    document.getElementById('recoverCancelBtn').addEventListener('click', () => backToSignIn('recover'));
+    document.getElementById('recoverForm').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const emailAddress = emailInput.value.trim();
+      const errEl = document.getElementById('recoverError');
+      const btn = document.getElementById('recoverSendBtn');
+      errEl.hidden = true;
+      btn.disabled = true; btn.textContent = 'Sending…';
+      try {
+        await api('/api/users/recover-password', {
+          method: 'POST',
+          body: JSON.stringify({ emailAddress }),
+        });
+        withHistory('replace', () => renderRecoverPassword(emailAddress,
+          `If an account exists for ${emailAddress}, we sent it a link to choose a new password. `
+          + 'The link expires in 1 hour.'));
+      } catch {
+        errEl.textContent = 'Could not send the email. Please try again.';
+        errEl.hidden = false;
+        btn.disabled = false; btn.textContent = 'Send Email';
+      }
+    });
+  }
+
+  /**
+   * The Recover Password email's link lands on "/app/?reset=<token>": strip the token from the
+   * address bar, then show only the Change Password screen (or why the link no longer works).
+   * Returns true when the address carried a token.
+   */
+  function handlePasswordResetRedirect() {
+    const params = new URLSearchParams(window.location.search);
+    const token = params.get('reset');
+    if (token == null) return false;
+    params.delete('reset');
+    const query = params.toString();
+    history.replaceState(history.state, '', window.location.pathname + (query ? `?${query}` : '')
+      + window.location.hash);
+    if (!token) {
+      renderLogin('That password reset link is not valid. Use Recover Password to get a new one.');
+      return true;
+    }
+    contentPanel.innerHTML = '<div class="centered-view"><div class="auth-box"><h1>Change Password</h1>'
+      + '<p class="verify-email-text">Checking your link…</p></div></div>';
+    (async () => {
+      let check = null;
+      try {
+        check = await api('/api/users/password-reset/check', {
+          method: 'POST',
+          body: JSON.stringify({ token }),
+        });
+      } catch {
+        renderLogin('Could not check your password reset link. Please open it again.');
+        return;
+      }
+      if (check && check.status === 'VALID') {
+        renderResetPassword(token, check.emailAddress);
+      } else if (check && check.status === 'EXPIRED') {
+        renderLogin('That password reset link has expired. Use Recover Password to get a new one.');
+      } else {
+        renderLogin('That password reset link is not valid. It may have already been used. '
+          + 'Use Recover Password to get a new one.');
+      }
+    })();
+    return true;
+  }
+
+  /**
+   * The only screen a Recover Password link shows: a new password for `emailAddress`. Saving uses
+   * the link up, signs every other device out, and signs this one in.
+   */
+  function renderResetPassword(token, emailAddress) {
+    currentAuthView = { kind: 'reset' };
+    withHistory('replace', recordHistory);
+    contentPanel.innerHTML = `
+      <div class="centered-view">
+        <div class="auth-box">
+          <div class="auth-logo"><img src="${API_BASE}/images/JukeANatorLogoOutlined.png" alt="JukeANator"></div>
+          <h1>Change Password</h1>
+          <form id="resetForm" autocomplete="off">
+            <p class="verify-email-text">Choose a new password for <strong>${escHtml(emailAddress)}</strong>.</p>
+            <input type="email" autocomplete="username" value="${escHtml(emailAddress)}" hidden>
+            <div class="error-msg" id="resetError" hidden></div>
+            <label>Password ${peekablePassword('resetPassword')}</label>
+            <label>Confirm ${peekablePassword('resetConfirmPassword')}</label>
+            <div class="password-hint">${PASSWORD_POLICY_TEXT}</div>
+            ${IN_NATIVE_APP ? '' : authToggleHtml('resetRememberMe', 'Keep me signed in')}
+            <button type="submit" class="auth-btn" id="resetSaveBtn">Save</button>
+          </form>
+        </div>
+      </div>`;
+
+    wirePasswordPeeks(contentPanel);
+    wirePasswordValidity(document.getElementById('resetPassword'),
+      document.getElementById('resetConfirmPassword'));
+    document.getElementById('resetForm').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const errEl = document.getElementById('resetError');
+      const showError = (message) => { errEl.textContent = message; errEl.hidden = false; };
+      errEl.hidden = true;
+      const password = document.getElementById('resetPassword').value;
+      const problem = passwordProblem(password);
+      if (problem) { showError(problem); return; }
+      if (password !== document.getElementById('resetConfirmPassword').value) {
+        showError('Passwords do not match.');
+        return;
+      }
+      const btn = document.getElementById('resetSaveBtn');
+      btn.disabled = true; btn.textContent = 'Saving…';
+      try {
+        const auth = await api('/api/users/password-reset', {
+          method: 'POST',
+          body: JSON.stringify({
+            token,
+            newPassword: password,
+            rememberMe: IN_NATIVE_APP || !!document.getElementById('resetRememberMe')?.checked,
+            clientType: CLIENT_TYPE,
+          }),
+        });
+        updateBiometricPassword(auth.emailAddress, password);
+        setAuth(auth);
+        await refreshLocations();
+        renderPasswordChanged();
+      } catch (err) {
+        showError(err.status === 400 && err.serverMessage ? err.serverMessage
+          : 'Could not change your password. Please try again.');
+        btn.disabled = false; btn.textContent = 'Save';
+      }
+    });
+  }
+
+  /** After a Recover Password reset: this tab is signed in; the app needs the new password. */
+  function renderPasswordChanged() {
+    currentAuthView = { kind: 'reset' };
+    withHistory('replace', recordHistory);
+    contentPanel.innerHTML = `
+      <div class="centered-view">
+        <div class="auth-box">
+          <div class="auth-logo"><img src="${API_BASE}/images/JukeANatorLogoOutlined.png" alt="JukeANator"></div>
+          <h1>Password Changed</h1>
+          <p class="verify-email-text">Your password has been changed and you are signed in. You can
+            keep using this page, or sign in to the JukeANator app with your new password.</p>
+          <div class="verify-email-actions">
+            <button type="button" id="passwordChangedContinueBtn" class="auth-btn">Continue</button>
+          </div>
+        </div>
+      </div>`;
+    document.getElementById('passwordChangedContinueBtn').addEventListener('click', () => {
+      currentAuthView = null;
+      withHistory('replace', afterLogin);
     });
   }
 
@@ -6216,12 +6696,13 @@
    * Resolves to the saved value, or null when cancelled.
    */
   function showAppPrompt({ title = '', placeholder = '', value = '', saveLabel = 'Save',
-                           cancelLabel = 'Cancel', maxLength = 64, onSave = async () => null } = {}) {
+                           cancelLabel = 'Cancel', maxLength = 64, inputType = 'text', trim = true,
+                           onSave = async () => null } = {}) {
     return new Promise(resolve => {
       const close = (result) => { dialog.remove(); resolve(result); };
       const dialog = openAppDialog(`
         ${appDialogHeadHtml(title, '')}
-        <input class="app-dialog-input" type="text" placeholder="${escHtml(placeholder)}" maxlength="${maxLength}">
+        <input class="app-dialog-input" type="${inputType === 'password' ? 'password' : 'text'}" placeholder="${escHtml(placeholder)}" maxlength="${maxLength}">
         <div class="app-dialog-error"></div>
         <div class="app-dialog-actions">
           <button class="app-dialog-btn cancel">${escHtml(cancelLabel)}</button>
@@ -6235,7 +6716,7 @@
       input.select();
 
       async function save() {
-        const entered = input.value.trim();
+        const entered = trim ? input.value.trim() : input.value;
         if (!entered || saveBtn.disabled) return;
         saveBtn.disabled = true;
         saveBtn.textContent = 'Saving…';
@@ -6356,12 +6837,42 @@
       streamLog('native player started');
     } catch (err) {
       nativeStreamStartedFor = null;
-      streamLog(`native player could not start: ${(err && (err.status || err.message)) || 'error'}`);
-      if (err && err.status === 403) {
-        // The server no longer offers it (e.g. the license changed): turn it off.
-        setStreamToDevice(false);
+      streamLog(`native player could not start: ${(err && (err.reason || err.status || err.message)) || 'error'}`);
+      if (err && err.status === 403) handleStreamRefusal(err);
+    }
+  }
+
+  /**
+   * Back in the foreground, in the phone app: the native player stops itself when the server
+   * refuses it, which this page cannot see. Check with the page's own token, so a refusal (the
+   * administrator turned Stream to Device off, or too many devices are streaming) is explained,
+   * then start the player again (it carries on undisturbed when already playing).
+   */
+  async function recheckNativeStreamPlayer() {
+    if (!streamToDeviceActive()) {
+      if (streamToDeviceEnabled() && state.token && state.serverInfo
+          && state.serverInfo.streamToDeviceLicensed && !state.serverInfo.streamToDevice
+          && !state.serverInfo.sameMachine) {
+        handleStreamRefusal({ status: 403, reason: 'NOT_ENABLED', serverMessage: STREAM_NOT_ENABLED_TEXT });
+        return;
+      }
+      updateStreamToDevice();
+      return;
+    }
+    if (streamToken && streamToken.expiresAt > Date.now()) {
+      try {
+        await api(`/api/locations/${state.locationId}/song-player/streamStatus`
+          + `?st=${encodeURIComponent(streamToken.token)}`);
+      } catch (err) {
+        if (err && err.status === 403 && err.reason !== 'INVALID_TOKEN') {
+          streamLog(`native player refused: ${err.reason || err.status}`);
+          handleStreamRefusal(err);
+          return;
+        }
       }
     }
+    nativeStreamStartedFor = null; // start again: a player that stopped itself resumes
+    updateStreamToDevice();
   }
 
   function stopNativeStreamPlayer() {
@@ -6407,6 +6918,13 @@
   function stopStreamToDevice() {
     if (nativeStreamPlayerAvailable()) stopNativeStreamPlayer();
     if (streamAudio && streamAudio.getAttribute('src')) streamLog('stopped');
+    // Free this device's place on the server at once, so another device may stream (it would
+    // otherwise be freed only after 2 minutes without a check).
+    if (streamToken && state.locationId != null) {
+      fetch(`${API_BASE}/api/locations/${state.locationId}/song-player/streamStop`
+        + `?st=${encodeURIComponent(streamToken.token)}`, { method: 'POST', keepalive: true })
+        .catch(() => { /* freed after the timeout instead */ });
+    }
     clearTimeout(streamRetryTimer);
     clearInterval(streamSyncTimer);
     streamSyncTimer = null;
@@ -6417,6 +6935,7 @@
       streamAudio.removeAttribute('src');
       streamAudio.load();
     }
+    suspendStreamWebAudio(); // WEB-AUDIO EXPERIMENT
   }
 
   async function getStreamToken() {
@@ -6425,6 +6944,26 @@
       { method: 'POST' });
     streamToken = { token: res.token, expiresAt: Date.now() + res.expiresInSeconds * 1000 };
     return streamToken.token;
+  }
+
+  // Refusals the user must be told about: they turn Stream to Device off rather than retrying.
+  const STREAM_EXPLAINED_REFUSALS = new Set(['NOT_LICENSED', 'NOT_ENABLED', 'LIMIT_REACHED']);
+
+  /**
+   * The server refused Stream to Device (403) for a reason other than an out-of-date token: turn
+   * the setting off and, when the user can act on it (not enabled, too many devices), say why.
+   */
+  function handleStreamRefusal(err) {
+    setStreamToDevice(false);
+    stopStreamToDevice();
+    const toggle = document.getElementById('streamToDeviceToggle');
+    if (toggle) toggle.checked = false;
+    if (STREAM_EXPLAINED_REFUSALS.has(err.reason)) {
+      showAppAlert({
+        title: 'Stream to Device',
+        message: err.serverMessage || 'Stream to Device is not available on this jukebox.',
+      });
+    }
   }
 
   // A short log of what the stream did, kept on this device and shown under Settings > Stream to
@@ -6466,6 +7005,56 @@
     streamOwnPause = true;
     streamAudio.pause();
   }
+
+  // ── WEB-AUDIO EXPERIMENT (2026-12-16) ───────────────────────────────────
+  // Browser player only. Chrome on a Mac with the display asleep would not start the next song:
+  // each new song makes Chrome set up a new sound output, which it may hold back while the page
+  // is hidden. Here the <audio> element's sound goes through one Web Audio output (an
+  // AudioContext) that stays open while streaming, so a song change reuses it.
+  // Same-origin pages only: Chrome silences audio from another server routed this way.
+  // The context is created only during a tap (turning Stream to Device on, or the tap the player
+  // waits for), since one created without a tap starts suspended, which would silence the music.
+  // Once connected, the element can only be heard through the context, so it is suspended (never
+  // closed) when streaming stops, and resumed when it plays again.
+  // To revert: set STREAM_WEB_AUDIO to false, or delete every block marked WEB-AUDIO EXPERIMENT.
+  const STREAM_WEB_AUDIO = true;
+  let streamAudioContext = null;
+
+  /** Starts (or resumes) the Web Audio output. Call from a tap. */
+  function startStreamWebAudio() {
+    if (!STREAM_WEB_AUDIO || API_BASE || nativeStreamPlayerAvailable()) return;
+    const Ctx = window.AudioContext || window.webkitAudioContext;
+    if (!Ctx) return;
+    if (streamAudioContext) {
+      resumeStreamWebAudio();
+      return;
+    }
+    let context = null;
+    try {
+      context = new Ctx();
+      context.createMediaElementSource(streamAudioElement()).connect(context.destination);
+      streamAudioContext = context;
+      streamLog(`web audio: ${context.state}`);
+    } catch (err) {
+      // The element is not connected, so it still plays directly, as before.
+      streamLog(`web audio not used: ${(err && err.name) || 'error'}`);
+      if (context) context.close().catch(() => { /* already closed */ });
+    }
+  }
+
+  function resumeStreamWebAudio() {
+    if (streamAudioContext && streamAudioContext.state === 'suspended') {
+      streamAudioContext.resume()
+        .catch((err) => streamLog(`web audio resume refused: ${(err && err.name) || 'error'}`));
+    }
+  }
+
+  function suspendStreamWebAudio() {
+    if (streamAudioContext && streamAudioContext.state === 'running') {
+      streamAudioContext.suspend().catch(() => { /* not running */ });
+    }
+  }
+  // ── end WEB-AUDIO EXPERIMENT ──
 
   function streamAudioElement() {
     if (streamAudio) return streamAudio;
@@ -6547,6 +7136,7 @@
   /** Plays, or waits for the first tap when the browser does not allow playing on its own yet. */
   function playStreamAudio() {
     const audio = streamAudioElement();
+    resumeStreamWebAudio(); // WEB-AUDIO EXPERIMENT
     const attempt = audio.play();
     if (!attempt || typeof attempt.catch !== 'function') return;
     attempt.catch((err) => {
@@ -6555,6 +7145,7 @@
         streamWaitingForGesture = true;
         document.addEventListener('pointerdown', () => {
           streamWaitingForGesture = false;
+          if (streamToDeviceActive()) startStreamWebAudio(); // WEB-AUDIO EXPERIMENT (a tap)
           if (streamToDeviceActive()) syncStreamToDevice();
         }, { once: true, capture: true });
       }
@@ -6576,27 +7167,43 @@
 
   async function doSyncStreamToDevice() {
     if (!streamToDeviceActive()) { stopStreamToDevice(); return; }
-    let status, song, token;
+    let status, token;
     try {
-      [status, song] = await Promise.all([
-        api('/api/song-player/playbackStatus'),
-        api('/api/song-player/nowPlayingSong'),
-      ]);
+      // One call gives the jukebox's status and song, renews the token when it expires soon,
+      // and tells the server this device is still streaming (it counts against the limit of
+      // devices streaming at once until it has not checked for 2 minutes).
       token = await getStreamToken();
+      status = await api(`/api/locations/${state.locationId}/song-player/streamStatus`
+        + `?st=${encodeURIComponent(token)}`);
     } catch (err) {
-      streamLog(`sync failed: ${(err && (err.status || err.message)) || 'network'}`);
+      streamLog(`sync failed: ${(err && (err.reason || err.status || err.message)) || 'network'}`);
       if (err && err.status === 403) {
-        // The server no longer offers it (e.g. the license changed): turn it off.
-        setStreamToDevice(false);
-        stopStreamToDevice();
+        if (err.reason === 'INVALID_TOKEN') {
+          streamToken = null; // the next sync gets a new one
+        } else {
+          handleStreamRefusal(err);
+        }
       }
       return;
     }
     if (!streamToDeviceActive()) return;
+    if (status && status.token) {
+      streamToken = {
+        token: status.token,
+        expiresAt: Date.now() + (status.tokenExpiresInSeconds || 0) * 1000,
+      };
+      token = status.token;
+    }
 
     const audio = streamAudioElement();
     streamJukeboxStatus = status ? status.status : null;
-    const key = song ? `${song.albumId}_${song.songId}` : null;
+    const key = status && status.songKey ? status.songKey : null;
+    const song = key ? {
+      songName: status.songName,
+      artistName: status.artistName,
+      albumName: status.albumName,
+      albumId: status.albumId,
+    } : null;
     // A song just ended here: until the jukebox's next song starts (it reports nothing playing,
     // or still the old song, for a moment), check every 1.5 seconds rather than waiting for the
     // periodic sync, which the browser holds back while the page is hidden.
@@ -6658,7 +7265,8 @@
     const buffered = a.buffered.length ? Math.round(a.buffered.end(a.buffered.length - 1)) : 0;
     return `at ${Math.round(a.currentTime)}s, ${a.paused ? 'paused' : 'not paused'}, `
       + `ready ${a.readyState}, network ${a.networkState}, buffered to ${buffered}s, `
-      + `volume ${a.muted ? 'muted' : Math.round(a.volume * 100)}`;
+      + `volume ${a.muted ? 'muted' : Math.round(a.volume * 100)}`
+      + (streamAudioContext ? `, web audio ${streamAudioContext.state}` : ''); // WEB-AUDIO EXPERIMENT
   }
 
   // While the page is hidden, log the audio's state every 5 seconds: shows whether the page is
@@ -6674,7 +7282,7 @@
       // Back in front: check the server still offers streaming (e.g. the license changed while
       // away; the native player stops itself on a refusal), then let the player resync.
       if (document.visibilityState !== 'visible') return;
-      loadServerInfo().then(() => updateStreamToDevice());
+      loadServerInfo().then(() => recheckNativeStreamPlayer());
       return;
     }
     streamLog(`page ${document.visibilityState}: ${streamAudioState()}`);
@@ -6845,12 +7453,14 @@
       }
     }
     await Promise.all([loadPricingConfig(), loadGeoFenceStatus(), loadServerInfo()]);
-    // A verification link always opens the sign-in screen; otherwise a reload reopens the
-    // screen this history entry was on (see showHistoryEntry), or the Music tab on a first visit.
-    const verifying = new URLSearchParams(window.location.search).has('verify');
+    // A verification link always opens the sign-in screen, and a Recover Password link the Change
+    // Password screen; otherwise a reload reopens the screen this history entry was on (see
+    // showHistoryEntry), or the Music tab on a first visit.
+    const startParams = new URLSearchParams(window.location.search);
+    const fromEmailLink = startParams.has('verify') || startParams.has('reset');
     starting = false;
-    if (verifying || !restoreHistoryOnLoad()) renderMain('music');
-    handleVerificationRedirect();
+    if (fromEmailLink || !restoreHistoryOnLoad()) renderMain('music');
+    if (!handlePasswordResetRedirect()) handleVerificationRedirect();
     connectWebSocket();
     updateStreamToDevice();
   })();

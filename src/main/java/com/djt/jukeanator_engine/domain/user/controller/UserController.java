@@ -31,6 +31,8 @@ import com.djt.jukeanator_engine.domain.user.dto.ChangePasswordRequest;
 import com.djt.jukeanator_engine.domain.user.dto.CreditPackageDto;
 import com.djt.jukeanator_engine.domain.user.dto.HomePageDto;
 import com.djt.jukeanator_engine.domain.user.dto.LoginRequest;
+import com.djt.jukeanator_engine.domain.user.dto.PasswordResetCheckDto;
+import com.djt.jukeanator_engine.domain.user.dto.PasswordResetRequest;
 import com.djt.jukeanator_engine.domain.user.dto.PlaylistSummaryDto;
 import com.djt.jukeanator_engine.domain.user.dto.PricingConfigDto;
 import com.djt.jukeanator_engine.domain.user.dto.RefreshTokenRequest;
@@ -95,6 +97,36 @@ public class UserController {
 
     userService.resendVerification(body.get("emailAddress"), requestBaseUrl());
     return ResponseEntity.ok().build();
+  }
+
+  /** Recover Password. Always 200, whether or not the address belongs to an account. */
+  @PostMapping("/recover-password")
+  public ResponseEntity<Void> recoverPassword(@RequestBody Map<String, String> body) {
+
+    String emailAddress = body == null ? null : body.get("emailAddress");
+    WebActivityInterceptor.setActingUsername(emailAddress);
+    userService.requestPasswordReset(emailAddress, requestBaseUrl());
+    return ResponseEntity.ok().build();
+  }
+
+  /**
+   * Whether the Recover Password link's token can still be used. A POST (not a GET) so the token
+   * stays out of access logs; it does not use the token up.
+   */
+  @PostMapping("/password-reset/check")
+  public ResponseEntity<PasswordResetCheckDto> checkPasswordReset(
+      @RequestBody Map<String, String> body) {
+
+    return ResponseEntity.ok(userService.checkPasswordReset(body == null ? null : body.get("token")));
+  }
+
+  /** Sets the new password from a Recover Password link and signs the caller in. */
+  @PostMapping("/password-reset")
+  public ResponseEntity<AuthResponse> resetPassword(@RequestBody PasswordResetRequest request) {
+
+    AuthResponse response = userService.resetPassword(request);
+    WebActivityInterceptor.setActingUsername(response.emailAddress());
+    return ResponseEntity.ok(response);
   }
 
   private static String requestBaseUrl() {

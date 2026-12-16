@@ -24,6 +24,10 @@ public interface EmailService {
   void sendAccountVerificationEmail(String toAddress, String firstName, String verificationUrl,
       Instant expiresAt);
 
+  /** The Recover Password link (Web/Mobile UI). */
+  void sendPasswordResetEmail(String toAddress, String firstName, String resetUrl,
+      Instant expiresAt);
+
   /**
    * The Financial Ledger split summary (JFC/Swing UI), sent to {@code
    * email.financial-ledger-recipients}; a no-op when that list is empty.

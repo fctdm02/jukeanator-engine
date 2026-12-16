@@ -60,7 +60,9 @@ public final class UserMapper {
         entity.getRefreshTokens().stream()
             .map(t -> new RefreshTokenDto(t.getTokenHash(), t.getClientType(), t.getCreatedAt(),
                 t.getLastUsedAt(), t.getExpiresAt()))
-            .toList());
+            .toList(),
+        entity.getPasswordResetTokenHash(),
+        entity.getPasswordResetTokenExpiresAt());
   }
 
   public static UserLocationAccountDto toDto(UserLocationAccountEntity account) {
@@ -158,6 +160,9 @@ public final class UserMapper {
     user.setStatus(dto.status() == null ? UserStatus.ACTIVE : UserStatus.valueOf(dto.status()));
     user.setVerificationTokenHash(dto.verificationTokenHash());
     user.setVerificationTokenExpiresAt(dto.verificationTokenExpiresAt());
+    // A user file written before Recover Password existed has no reset token.
+    user.setPasswordResetTokenHash(dto.passwordResetTokenHash());
+    user.setPasswordResetTokenExpiresAt(dto.passwordResetTokenExpiresAt());
     // A user file written before persistent sign-in existed has none.
     user.setRefreshTokens(dto.refreshTokens().stream()
         .map(t -> new RefreshToken(t.tokenHash(), t.clientType(), t.createdAt(), t.lastUsedAt(),

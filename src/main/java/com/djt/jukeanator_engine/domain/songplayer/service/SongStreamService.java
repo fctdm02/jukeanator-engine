@@ -8,7 +8,9 @@ import com.djt.jukeanator_engine.domain.songplayer.dto.StreamStatusDto;
 /**
  * Stream to Device: a Professional (non-commercial) customer listening, on their phone or another
  * computer, to the song their own jukebox is playing. Offered only by a Professional license, never
- * by master, and never to the jukebox computer itself (it is already playing the song).
+ * by master, and never to the jukebox computer itself (it is already playing the song). Off until
+ * the administrator turns it on ({@code song-player.enable-stream-to-device}), and limited to
+ * {@code song-player.max-concurrent-streams} devices streaming at once.
  *
  * <p>The Web UI's {@code <audio>} element cannot send an Authorization header, so a signed-in user
  * first gets a stream token ({@link #createStreamToken}) and the audio URL carries it.
@@ -23,17 +25,37 @@ public interface SongStreamService {
   @PublicServiceMethod
   ServerInfoDto getServerInfo(String remoteAddr);
 
-  /** True when this instance offers Stream to Device: a Professional license, not master. */
+  /**
+   * True when this instance's license allows Stream to Device: a Professional license, not
+   * master. The administrator must still turn it on (see {@link #isStreamToDeviceAvailable()}).
+   */
+  @PublicServiceMethod
+  boolean isStreamToDeviceLicensed();
+
+  /**
+   * True when Stream to Device can be used now: {@link #isStreamToDeviceLicensed() licensed}, and
+   * turned on by the administrator ({@code song-player.enable-stream-to-device}).
+   */
   @PublicServiceMethod
   boolean isStreamToDeviceAvailable();
 
   /**
-   * A stream token for the signed-in user at {@code locationId}.
+   * A stream token for the signed-in user at {@code locationId}. Starts a stream session for this
+   * device (or continues the one it already has), counted against
+   * {@code song-player.max-concurrent-streams}.
    *
-   * @throws StreamToDeviceDeniedException when Stream to Device is not available, or the caller is
-   *         the jukebox computer itself
+   * @throws StreamToDeviceDeniedException when Stream to Device is not available, the caller is
+   *         the jukebox computer itself, or the limit of devices streaming has been reached
    */
   String createStreamToken(Integer locationId, String remoteAddr);
+
+  /**
+   * Ends the stream session of {@code streamToken} at once, freeing its place for another device.
+   * Public: the stream token is the credential; an expired one is accepted. Does nothing for a
+   * token that is not valid or whose session already ended.
+   */
+  @PublicServiceMethod
+  void stopStream(Integer locationId, String streamToken);
 
   /**
    * The file of the song now playing, for a caller holding a valid stream token.

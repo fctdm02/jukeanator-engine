@@ -26,6 +26,8 @@
 	<false/>
 	<key>LSRequiresIPhoneOS</key>
 	<true/>
+	<key>NSFaceIDUsageDescription</key>
+	<string>JukeANator uses Face ID to sign you back in to your account without typing your password.</string>
 	<key>NSLocationWhenInUseUsageDescription</key>
 	<string>JukeANator uses your location to confirm you are at the venue when you queue a song on its jukebox.</string>
 	<key>NSLocalNetworkUsageDescription</key>

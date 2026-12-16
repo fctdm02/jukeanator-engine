@@ -9,6 +9,7 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import java.math.BigDecimal;
+import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
 import org.junit.jupiter.api.BeforeEach;
@@ -68,6 +69,43 @@ class EmailServiceImplTest {
     assertArrayEquals(new String[] {"pat@example.com"}, message.getTo());
     assertEquals("Verify your JukeANator account", message.getSubject());
     assertTrue(message.getText().contains("http://jukebox.test/api/users/verify?token=abc"));
+  }
+
+  @Test
+  void accountVerification_givesTheExpiryAsALengthOfTime() {
+
+    new EmailServiceImpl(mailSender, FROM, List.of()).sendAccountVerificationEmail(
+        "pat@example.com", "Pat", "http://x", Instant.now().plus(Duration.ofHours(24)));
+
+    assertTrue(sentMessage().getText().contains("This link expires in 24 hours."));
+  }
+
+  @Test
+  void passwordReset_containsTheLinkAndGivesTheExpiryAsALengthOfTime() {
+
+    // Sent a few seconds after the token was issued: still "1 hour", not "59 minutes".
+    new EmailServiceImpl(mailSender, FROM, List.of()).sendPasswordResetEmail("pat@example.com",
+        "Pat", "http://jukebox.test/app/?reset=abc",
+        Instant.now().plus(Duration.ofHours(1)).minusSeconds(5));
+
+    SimpleMailMessage message = sentMessage();
+    assertArrayEquals(new String[] {"pat@example.com"}, message.getTo());
+    assertEquals("Reset your JukeANator password", message.getSubject());
+    assertTrue(message.getText().contains("http://jukebox.test/app/?reset=abc"));
+    assertTrue(message.getText().contains("can be used once and expires in 1 hour."),
+        message.getText());
+  }
+
+  @Test
+  void timeUntil_roundsToMinutesOrHours() {
+
+    Instant now = Instant.now();
+    assertEquals("1 hour", EmailServiceImpl.timeUntil(now.plus(Duration.ofMinutes(60))));
+    assertEquals("24 hours", EmailServiceImpl.timeUntil(now.plus(Duration.ofHours(24))));
+    assertEquals("90 minutes", EmailServiceImpl.timeUntil(now.plus(Duration.ofMinutes(90))));
+    assertEquals("3 hours", EmailServiceImpl.timeUntil(now.plus(Duration.ofMinutes(185))));
+    assertEquals("30 minutes", EmailServiceImpl.timeUntil(now.plus(Duration.ofMinutes(30))));
+    assertEquals("1 minute", EmailServiceImpl.timeUntil(now.minusSeconds(10)));
   }
 
   @Test

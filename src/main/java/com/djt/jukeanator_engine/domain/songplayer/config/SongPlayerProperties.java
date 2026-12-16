@@ -33,6 +33,10 @@ public class SongPlayerProperties {
   // VLC-ONLY VOLUME NORMALIZATION (libVLC's normvol audio filter)
   private boolean volumeNormalizationEnabled = false;
 
+  // STREAM TO DEVICE (Professional license only; off unless the administrator turns it on)
+  private boolean enableStreamToDevice = false;
+  private int maxConcurrentStreams = 1; // devices, not users
+
   /**
    * Winamp is Windows-only. A {@code player-type: winamp} inherited from the bundled default or a
    * config copied from a Windows install is corrected to {@code vlc} here, once, right after
@@ -151,5 +155,21 @@ public class SongPlayerProperties {
 
   public void setVolumeNormalizationEnabled(boolean volumeNormalizationEnabled) {
     this.volumeNormalizationEnabled = volumeNormalizationEnabled;
+  }
+
+  public boolean isEnableStreamToDevice() {
+    return enableStreamToDevice;
+  }
+
+  public void setEnableStreamToDevice(boolean enableStreamToDevice) {
+    this.enableStreamToDevice = enableStreamToDevice;
+  }
+
+  public int getMaxConcurrentStreams() {
+    return maxConcurrentStreams;
+  }
+
+  public void setMaxConcurrentStreams(int maxConcurrentStreams) {
+    this.maxConcurrentStreams = maxConcurrentStreams;
   }
 }

@@ -51,6 +51,8 @@ import com.djt.jukeanator_engine.domain.user.dto.CreditPackageDto;
 import com.djt.jukeanator_engine.domain.user.dto.HomePageDto;
 import com.djt.jukeanator_engine.domain.user.dto.LocationBalanceDto;
 import com.djt.jukeanator_engine.domain.user.dto.LoginRequest;
+import com.djt.jukeanator_engine.domain.user.dto.PasswordResetCheckDto;
+import com.djt.jukeanator_engine.domain.user.dto.PasswordResetRequest;
 import com.djt.jukeanator_engine.domain.user.dto.PlaylistSummaryDto;
 import com.djt.jukeanator_engine.domain.user.dto.PricingConfigDto;
 import com.djt.jukeanator_engine.domain.user.dto.RegisterRequest;
@@ -60,6 +62,7 @@ import com.djt.jukeanator_engine.domain.user.dto.UserHomePageDto;
 import com.djt.jukeanator_engine.domain.user.dto.UserProfileDto;
 import com.djt.jukeanator_engine.domain.user.dto.UserSongCreditUsageDto;
 import com.djt.jukeanator_engine.domain.user.event.LocationSongCreditUsageRecordedEvent;
+import com.djt.jukeanator_engine.domain.user.event.PasswordResetEmailRequestedEvent;
 import com.djt.jukeanator_engine.domain.user.event.PurchaseCompletedEvent;
 import com.djt.jukeanator_engine.domain.user.event.RecentPlayAddedEvent;
 import com.djt.jukeanator_engine.domain.user.event.UserCreditsChangedEvent;
@@ -69,6 +72,7 @@ import com.djt.jukeanator_engine.domain.user.exception.EmailAlreadyRegisteredExc
 import com.djt.jukeanator_engine.domain.user.exception.IncorrectPasswordException;
 import com.djt.jukeanator_engine.domain.user.exception.InsufficientCreditsException;
 import com.djt.jukeanator_engine.domain.user.exception.InvalidCredentialsException;
+import com.djt.jukeanator_engine.domain.user.exception.InvalidPasswordResetTokenException;
 import com.djt.jukeanator_engine.domain.user.exception.PaymentException;
 import com.djt.jukeanator_engine.domain.user.exception.QueueAccessDeniedException;
 import com.djt.jukeanator_engine.domain.user.exception.UserServiceException;
@@ -282,6 +286,115 @@ public class UserServiceImpl implements UserService, AggregateRootService<UserRo
     String rawToken = issueVerificationToken(user);
     this.userRepository.storeAggregateRoot(this.userRoot);
     publishVerificationEmail(user, baseUrl, rawToken);
+  }
+
+  /** A second Recover Password request this soon after the last one sends nothing. */
+  static final Duration PASSWORD_RESET_REQUEST_COOLDOWN = Duration.ofSeconds(60);
+
+  @Override
+  public synchronized void requestPasswordReset(String emailAddress, String requestBaseUrl) {
+
+    if (emailAddress == null || emailAddress.isBlank()) {
+      return;
+    }
+    UserEntity user = userRoot.getUserByEmailAddressNullIfNotExists(
+        AccountValidator.normalizeEmail(emailAddress));
+    // Deliberately silent otherwise, so the endpoint never reveals whether an email is registered.
+    if (user == null || user.isClosed()) {
+      return;
+    }
+    if (user.isPending()) {
+      // Cannot sign in until verified: the verification link is what this patron needs.
+      resendVerification(user.getEmailAddress(), requestBaseUrl);
+      return;
+    }
+
+    Duration ttl = emailVerificationPolicy.passwordResetTokenTtl();
+    Instant now = Instant.now();
+    Instant lastIssuedAt = user.getPasswordResetTokenExpiresAt() == null ? null
+        : user.getPasswordResetTokenExpiresAt().minus(ttl);
+    if (lastIssuedAt != null && now.isBefore(lastIssuedAt.plus(PASSWORD_RESET_REQUEST_COOLDOWN))) {
+      log.info("Ignoring a repeat Recover Password request for {}", user.getEmailAddress());
+      return;
+    }
+
+    String baseUrl = resolveVerificationBaseUrl(requestBaseUrl);
+    String rawToken = newRawToken();
+    user.issuePasswordResetToken(sha256Hex(rawToken), now.plus(ttl));
+    this.userRepository.storeAggregateRoot(this.userRoot);
+    // The link opens the Web UI (not an API GET), so an email scanner that pre-fetches links
+    // cannot use the token up.
+    eventPublisher.publishEvent(new PasswordResetEmailRequestedEvent(user.getEmailAddress(),
+        user.getFirstName(), baseUrl + "/app/?reset=" + rawToken,
+        user.getPasswordResetTokenExpiresAt()));
+    log.info("Sent a Recover Password link to {}", user.getEmailAddress());
+  }
+
+  @Override
+  public synchronized PasswordResetCheckDto checkPasswordReset(String token) {
+
+    UserEntity user = userHoldingPasswordResetToken(token);
+    if (user == null) {
+      return new PasswordResetCheckDto(PasswordResetCheckDto.INVALID, null);
+    }
+    if (passwordResetTokenExpired(user)) {
+      return new PasswordResetCheckDto(PasswordResetCheckDto.EXPIRED, null);
+    }
+    return new PasswordResetCheckDto(PasswordResetCheckDto.VALID, user.getEmailAddress());
+  }
+
+  @Override
+  public synchronized AuthResponse resetPassword(PasswordResetRequest request) {
+
+    UserEntity user = request == null ? null : userHoldingPasswordResetToken(request.token());
+    if (user == null) {
+      throw new InvalidPasswordResetTokenException("That password reset link is not valid. It may "
+          + "have already been used. Use Recover Password to get a new one.");
+    }
+    if (passwordResetTokenExpired(user)) {
+      throw new InvalidPasswordResetTokenException("That password reset link has expired. Use "
+          + "Recover Password to get a new one.");
+    }
+    AccountValidator.requireValidPassword(request.newPassword());
+
+    user.setPasswordHash(passwordEncoder.encode(request.newPassword()));
+    user.clearPasswordResetToken();
+    // Every signed-in device, the mobile app included, must sign in again with the new password.
+    user.removeRefreshTokensExcept(null);
+    String refreshToken = null;
+    if (request.rememberMe()) {
+      refreshToken = issueRefreshToken(user, request.clientType());
+    }
+    this.userRepository.storeAggregateRoot(this.userRoot);
+    log.info("Password reset for {}", user.getEmailAddress());
+    return authResponseFor(user, refreshToken);
+  }
+
+  /** The open (not closed, not PENDING) account holding {@code token}, or null. */
+  private UserEntity userHoldingPasswordResetToken(String token) {
+
+    if (token == null || token.isBlank()) {
+      return null;
+    }
+    String tokenHash = sha256Hex(token);
+    return userRoot.getUsers().stream()
+        .filter(u -> tokenHash.equals(u.getPasswordResetTokenHash()))
+        .filter(u -> !u.isClosed() && !u.isPending())
+        .findFirst()
+        .orElse(null);
+  }
+
+  private static boolean passwordResetTokenExpired(UserEntity user) {
+    return user.getPasswordResetTokenExpiresAt() == null
+        || Instant.now().isAfter(user.getPasswordResetTokenExpiresAt());
+  }
+
+  /** 32 random bytes, URL-safe Base64: the raw token that only ever goes into an email link. */
+  private String newRawToken() {
+
+    byte[] bytes = new byte[32];
+    secureRandom.nextBytes(bytes);
+    return Base64.getUrlEncoder().withoutPadding().encodeToString(bytes);
   }
 
   /** Replaces any outstanding token on {@code user}; returns the raw token for the email link. */

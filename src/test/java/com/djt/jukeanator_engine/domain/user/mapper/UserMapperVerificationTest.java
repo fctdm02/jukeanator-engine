@@ -77,6 +77,26 @@ class UserMapperVerificationTest {
   }
 
   @Test
+  void passwordResetTokenRoundTrip_andALegacyUserFileHasNone() {
+
+    UserEntity user = new UserEntity(1, "Jane", "Doe", "jane@example.com", "hash",
+        UserRole.ROLE_USER);
+    Instant expiresAt = Instant.parse("2026-12-16T13:00:00Z");
+    user.issuePasswordResetToken("reset-hash", expiresAt);
+
+    UserEntity restored = UserMapper.toEntity(UserMapper.toDto(user));
+
+    assertEquals("reset-hash", restored.getPasswordResetTokenHash());
+    assertEquals(expiresAt, restored.getPasswordResetTokenExpiresAt());
+
+    UserDto legacy = new UserDto(1, "Jane", "Doe", "jane@example.com", "hash", List.of(),
+        List.of(), "ROLE_USER", null, null, null);
+    UserEntity legacyUser = UserMapper.toEntity(legacy);
+    assertNull(legacyUser.getPasswordResetTokenHash());
+    assertNull(legacyUser.getPasswordResetTokenExpiresAt());
+  }
+
+  @Test
   void locationAccountsRoundTrip_withBalancePlaysPlaylistsAndLedgers() throws Exception {
 
     UserEntity user = new UserEntity(1, "Jane", "Doe", "jane@example.com", "hash",

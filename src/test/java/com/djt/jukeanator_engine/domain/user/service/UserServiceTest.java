@@ -50,6 +50,8 @@ import com.djt.jukeanator_engine.domain.user.dto.ChangePasswordRequest;
 import com.djt.jukeanator_engine.domain.user.dto.CreditPackageDto;
 import com.djt.jukeanator_engine.domain.user.dto.UserSongCreditUsageDto;
 import com.djt.jukeanator_engine.domain.user.dto.LoginRequest;
+import com.djt.jukeanator_engine.domain.user.dto.PasswordResetCheckDto;
+import com.djt.jukeanator_engine.domain.user.dto.PasswordResetRequest;
 import com.djt.jukeanator_engine.domain.user.dto.PlaylistSummaryDto;
 import com.djt.jukeanator_engine.domain.user.dto.RegisterRequest;
 import com.djt.jukeanator_engine.domain.user.dto.UpdateProfileRequest;
@@ -57,12 +59,14 @@ import com.djt.jukeanator_engine.domain.user.dto.LocationBalanceDto;
 import com.djt.jukeanator_engine.domain.user.dto.UserHomePageDto;
 import com.djt.jukeanator_engine.domain.user.dto.UserProfileDto;
 import com.djt.jukeanator_engine.domain.user.event.LocationSongCreditUsageRecordedEvent;
+import com.djt.jukeanator_engine.domain.user.event.PasswordResetEmailRequestedEvent;
 import com.djt.jukeanator_engine.domain.user.event.PurchaseCompletedEvent;
 import com.djt.jukeanator_engine.domain.user.event.UserCreditsChangedEvent;
 import com.djt.jukeanator_engine.domain.user.event.VerificationEmailRequestedEvent;
 import com.djt.jukeanator_engine.domain.user.exception.AccountNotVerifiedException;
 import com.djt.jukeanator_engine.domain.user.exception.InsufficientCreditsException;
 import com.djt.jukeanator_engine.domain.user.exception.InvalidCredentialsException;
+import com.djt.jukeanator_engine.domain.user.exception.InvalidPasswordResetTokenException;
 import com.djt.jukeanator_engine.domain.user.exception.PaymentException;
 import com.djt.jukeanator_engine.domain.user.exception.QueueAccessDeniedException;
 import com.djt.jukeanator_engine.domain.user.exception.EmailAlreadyRegisteredException;
@@ -552,6 +556,178 @@ public class UserServiceTest extends AbstractServiceIntegrationTest {
 
     assertThrows(IllegalArgumentException.class, () -> userServiceImpl.register(new RegisterRequest(
         "X", "Y", "someone" + UserEntity.CLOSED_ACCOUNT_EMAIL_DOMAIN, "password123")));
+  }
+
+  // ─────────────────────────────────────────────────────────────────────────
+  // RECOVER PASSWORD — requestPasswordReset / checkPasswordReset / resetPassword
+  // ─────────────────────────────────────────────────────────────────────────
+
+  private static final String RESET_URL_PREFIX = "http://jukebox.test/app/?reset=";
+
+  /** Requests a reset for the registered patron and returns the raw token from the emailed link. */
+  private String requestResetToken(UserServiceImpl service) {
+
+    clearInvocations(eventPublisher);
+    service.requestPasswordReset(REGISTERED_EMAIL.toUpperCase(), "http://jukebox.test/");
+    org.mockito.ArgumentCaptor<PasswordResetEmailRequestedEvent> captor =
+        org.mockito.ArgumentCaptor.forClass(PasswordResetEmailRequestedEvent.class);
+    verify(eventPublisher).publishEvent(captor.capture());
+    PasswordResetEmailRequestedEvent event = captor.getValue();
+    assertEquals(REGISTERED_EMAIL, event.emailAddress());
+    assertTrue(event.resetUrl().startsWith(RESET_URL_PREFIX), event.resetUrl());
+    return event.resetUrl().substring(RESET_URL_PREFIX.length());
+  }
+
+  private UserServiceImpl serviceWithResetTtl(java.time.Duration resetTtl) {
+    return new UserServiceImpl(userRepository, passwordEncoder, jwtUtil, eventPublisher,
+        songLibraryService, pricingService, false, paymentGateway, false,
+        new EmailVerificationPolicy(false, null, java.time.Duration.ofHours(24), resetTtl));
+  }
+
+  @Test
+  void requestPasswordReset_activeAccount_storesOnlyTheHashAndEmailsALink() {
+
+    String token = requestResetToken(userServiceImpl);
+
+    UserEntity user = registeredUser();
+    assertNotNull(user.getPasswordResetTokenHash());
+    assertFalse(user.getPasswordResetTokenHash().contains(token), "only the hash is stored");
+    assertTrue(user.getPasswordResetTokenExpiresAt()
+        .isBefore(Instant.now().plus(java.time.Duration.ofMinutes(61))), "valid for 1 hour");
+    verify(userRepository).storeAggregateRoot(userRoot);
+  }
+
+  @Test
+  void requestPasswordReset_unknownClosedAndBlankAddressesSendNothing() {
+
+    clearInvocations(eventPublisher);
+    userServiceImpl.requestPasswordReset("nobody@example.com", "http://jukebox.test");
+    userServiceImpl.requestPasswordReset(null, "http://jukebox.test");
+    userServiceImpl.requestPasswordReset(" ", "http://jukebox.test");
+    userServiceImpl.deleteAccount(REGISTERED_EMAIL);
+    String closedEmail = userRoot.getUsers().iterator().next().getEmailAddress();
+    userServiceImpl.requestPasswordReset(closedEmail, "http://jukebox.test");
+
+    verify(eventPublisher, never()).publishEvent(any(PasswordResetEmailRequestedEvent.class));
+  }
+
+  @Test
+  void requestPasswordReset_pendingAccountGetsANewVerificationLinkInstead() {
+
+    UserServiceImpl service = verifyingService(java.time.Duration.ofHours(24));
+    String firstToken = registerPending(service, "new@example.com");
+
+    clearInvocations(eventPublisher);
+    service.requestPasswordReset("new@example.com", "http://jukebox.test");
+
+    verify(eventPublisher, never()).publishEvent(any(PasswordResetEmailRequestedEvent.class));
+    String secondToken = tokenFromLastVerificationEmail();
+    assertFalse(firstToken.equals(secondToken));
+    assertNull(userRoot.getUserByEmailAddressNullIfNotExists("new@example.com")
+        .getPasswordResetTokenHash());
+  }
+
+  @Test
+  void requestPasswordReset_aRepeatWithinTheCooldownSendsNothing() {
+
+    String token = requestResetToken(userServiceImpl);
+
+    clearInvocations(eventPublisher);
+    userServiceImpl.requestPasswordReset(REGISTERED_EMAIL, "http://jukebox.test");
+
+    verify(eventPublisher, never()).publishEvent(any(PasswordResetEmailRequestedEvent.class));
+    assertEquals(PasswordResetCheckDto.VALID, userServiceImpl.checkPasswordReset(token).status(),
+        "the first link still works");
+  }
+
+  @Test
+  void checkPasswordReset_validExpiredAndInvalidTokens() {
+
+    String token = requestResetToken(userServiceImpl);
+    PasswordResetCheckDto valid = userServiceImpl.checkPasswordReset(token);
+    assertEquals(PasswordResetCheckDto.VALID, valid.status());
+    assertEquals(REGISTERED_EMAIL, valid.emailAddress());
+    // Checking does not use the token up.
+    assertEquals(PasswordResetCheckDto.VALID, userServiceImpl.checkPasswordReset(token).status());
+
+    assertEquals(PasswordResetCheckDto.INVALID,
+        userServiceImpl.checkPasswordReset("not-a-real-token").status());
+    assertEquals(PasswordResetCheckDto.INVALID, userServiceImpl.checkPasswordReset(null).status());
+
+    UserServiceImpl expiring = serviceWithResetTtl(java.time.Duration.ofSeconds(-1));
+    registeredUser().clearPasswordResetToken();
+    String expiredToken = requestResetToken(expiring);
+    PasswordResetCheckDto expired = expiring.checkPasswordReset(expiredToken);
+    assertEquals(PasswordResetCheckDto.EXPIRED, expired.status());
+    assertNull(expired.emailAddress());
+  }
+
+  @Test
+  void resetPassword_setsThePassword_usesTheLinkUp_signsOutEveryDevice_andSignsIn()
+      throws Exception {
+
+    rememberedLogin("APP");
+    rememberedLogin("WEB");
+    assertEquals(2, registeredUser().getRefreshTokens().size());
+    String token = requestResetToken(userServiceImpl);
+    when(passwordEncoder.encode("brandNew123")).thenReturn("brand-new-hash");
+
+    AuthResponse response = userServiceImpl.resetPassword(
+        new PasswordResetRequest(token, "brandNew123", false, "WEB"));
+
+    assertEquals("jwt", response.token());
+    assertEquals(REGISTERED_EMAIL, response.emailAddress());
+    assertNull(response.refreshToken());
+    UserEntity user = registeredUser();
+    assertEquals("brand-new-hash", user.getPasswordHash());
+    assertNull(user.getPasswordResetTokenHash());
+    assertNull(user.getPasswordResetTokenExpiresAt());
+    assertTrue(user.getRefreshTokens().isEmpty(), "every device must sign in again");
+
+    // Single use.
+    assertEquals(PasswordResetCheckDto.INVALID, userServiceImpl.checkPasswordReset(token).status());
+    assertThrows(InvalidPasswordResetTokenException.class, () -> userServiceImpl.resetPassword(
+        new PasswordResetRequest(token, "another123", false, "WEB")));
+  }
+
+  @Test
+  void resetPassword_withRememberMe_issuesARefreshTokenForThisDeviceOnly() {
+
+    when(jwtUtil.generateToken(anyString(), anyString())).thenReturn("jwt");
+    when(passwordEncoder.encode(anyString())).thenReturn("hash");
+    String token = requestResetToken(userServiceImpl);
+
+    AuthResponse response = userServiceImpl.resetPassword(
+        new PasswordResetRequest(token, "brandNew123", true, "WEB"));
+
+    assertNotNull(response.refreshToken());
+    assertEquals(1, registeredUser().getRefreshTokens().size());
+  }
+
+  @Test
+  void resetPassword_rejectsAWeakPasswordAndKeepsTheLinkUsable() {
+
+    String token = requestResetToken(userServiceImpl);
+
+    assertThrows(IllegalArgumentException.class, () -> userServiceImpl.resetPassword(
+        new PasswordResetRequest(token, "short", false, "WEB")));
+
+    assertEquals(REGISTERED_PASSWORD_HASH, registeredUser().getPasswordHash());
+    assertEquals(PasswordResetCheckDto.VALID, userServiceImpl.checkPasswordReset(token).status());
+  }
+
+  @Test
+  void resetPassword_rejectsExpiredUnknownAndMissingTokens() {
+
+    UserServiceImpl expiring = serviceWithResetTtl(java.time.Duration.ofSeconds(-1));
+    String expiredToken = requestResetToken(expiring);
+
+    assertThrows(InvalidPasswordResetTokenException.class, () -> expiring.resetPassword(
+        new PasswordResetRequest(expiredToken, "brandNew123", false, "WEB")));
+    assertThrows(InvalidPasswordResetTokenException.class, () -> expiring.resetPassword(
+        new PasswordResetRequest("not-a-real-token", "brandNew123", false, "WEB")));
+    assertThrows(InvalidPasswordResetTokenException.class, () -> expiring.resetPassword(null));
+    assertEquals(REGISTERED_PASSWORD_HASH, registeredUser().getPasswordHash());
   }
 
   // ─────────────────────────────────────────────────────────────────────────

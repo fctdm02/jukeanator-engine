@@ -359,9 +359,11 @@ public class AppConfig {
   @Bean
   public SongStreamService songStreamService(
       @Qualifier("songPlayerService") SongPlayerService songPlayerService,
-      AppProperties appProperties, ObjectProvider<LicenseService> licenseService, JwtUtil jwtUtil) {
+      SongPlayerProperties songPlayerProperties, AppProperties appProperties,
+      ObjectProvider<LicenseService> licenseService, JwtUtil jwtUtil) {
 
-    return new SongStreamServiceImpl(songPlayerService, appProperties, licenseService, jwtUtil);
+    return new SongStreamServiceImpl(songPlayerService, songPlayerProperties, appProperties,
+        licenseService, jwtUtil);
   }
 
   @Bean
@@ -401,7 +403,8 @@ public class AppConfig {
         new EmailVerificationPolicy(
             emailProperties.isVerificationRequired(),
             emailProperties.getVerificationBaseUrl(),
-            emailProperties.getVerificationTokenTtl()));
+            emailProperties.getVerificationTokenTtl(),
+            emailProperties.getPasswordResetTokenTtl()));
     userService.setLocationService(locationService);
     if (appProperties.getJwt().getRefreshTokenTtl() != null) {
       userService.setRefreshTokenTtl(appProperties.getJwt().getRefreshTokenTtl());

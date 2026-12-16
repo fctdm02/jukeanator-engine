@@ -146,6 +146,10 @@ public class ApplicationSettingsManager {
         v -> applyEqualizerValue(player, v));
     bind("song-player.volume-normalization-enabled", player::isVolumeNormalizationEnabled,
         v -> player.setVolumeNormalizationEnabled((Boolean) v));
+    bind("song-player.enable-stream-to-device", player::isEnableStreamToDevice,
+        v -> player.setEnableStreamToDevice((Boolean) v));
+    bind("song-player.max-concurrent-streams", player::getMaxConcurrentStreams,
+        v -> player.setMaxConcurrentStreams((Integer) v));
 
     // ── user-interface ──
     bind("user-interface.always-on-top", ui::isAlwaysOnTop, v -> ui.setAlwaysOnTop((Boolean) v));

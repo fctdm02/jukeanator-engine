@@ -7,6 +7,7 @@ import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
 import io.jsonwebtoken.Claims;
+import io.jsonwebtoken.ExpiredJwtException;
 import io.jsonwebtoken.JwtException;
 import io.jsonwebtoken.Jwts;
 import io.jsonwebtoken.security.Keys;
@@ -76,32 +77,75 @@ public class JwtUtil {
    * cannot be used to sign in (see {@link #isTokenValid}).
    */
   public String generateStreamToken(String emailAddress, Integer locationId) {
-    return Jwts.builder().subject(emailAddress).claim(PURPOSE_CLAIM, STREAM_PURPOSE)
-        .claim(LOCATION_CLAIM, locationId).issuedAt(new Date())
+    return generateStreamToken(emailAddress, locationId, null);
+  }
+
+  /**
+   * As {@link #generateStreamToken(String, Integer)}, for the stream session {@code sessionId}
+   * (one device streaming; see SongStreamServiceImpl), which a renewed token keeps.
+   */
+  public String generateStreamToken(String emailAddress, Integer locationId, String sessionId) {
+    var builder = Jwts.builder().subject(emailAddress).claim(PURPOSE_CLAIM, STREAM_PURPOSE)
+        .claim(LOCATION_CLAIM, locationId);
+    if (sessionId != null) {
+      builder.claim(SESSION_CLAIM, sessionId);
+    }
+    return builder.issuedAt(new Date())
         .expiration(new Date(System.currentTimeMillis() + STREAM_TOKEN_EXPIRATION_MS))
         .signWith(secretKey).compact();
+  }
+
+  private static final String SESSION_CLAIM = "sid";
+
+  /**
+   * What a stream token says.
+   *
+   * @param email the signed-in user it was issued to
+   * @param sessionId its stream session, or null for a token issued without one
+   * @param expiresAt when it expires
+   */
+  public record StreamTokenClaims(String email, String sessionId, Date expiresAt) {
+  }
+
+  /**
+   * @param allowExpired true to accept a correctly signed token that has expired (e.g. to end its
+   *        stream session)
+   * @return the claims of a correctly signed stream token for {@code locationId}, or null
+   */
+  public StreamTokenClaims parseStreamToken(String token, Integer locationId,
+      boolean allowExpired) {
+    if (token == null || token.isBlank() || locationId == null) {
+      return null;
+    }
+    Claims claims;
+    try {
+      claims = parseClaims(token);
+    } catch (ExpiredJwtException e) {
+      if (!allowExpired) {
+        return null;
+      }
+      claims = e.getClaims();
+    } catch (JwtException | IllegalArgumentException e) {
+      return null;
+    }
+    if (claims == null || !STREAM_PURPOSE.equals(claims.get(PURPOSE_CLAIM))) {
+      return null;
+    }
+    Object tokenLocation = claims.get(LOCATION_CLAIM);
+    if (!(tokenLocation instanceof Number n) || n.intValue() != locationId) {
+      return null;
+    }
+    Object sessionId = claims.get(SESSION_CLAIM);
+    return new StreamTokenClaims(claims.getSubject(),
+        sessionId instanceof String s ? s : null, claims.getExpiration());
   }
 
   /**
    * @return the email address of a valid, unexpired stream token for {@code locationId}, or null
    */
   public String extractStreamTokenEmail(String token, Integer locationId) {
-    if (token == null || token.isBlank() || locationId == null) {
-      return null;
-    }
-    try {
-      Claims claims = parseClaims(token);
-      if (!STREAM_PURPOSE.equals(claims.get(PURPOSE_CLAIM))) {
-        return null;
-      }
-      Object tokenLocation = claims.get(LOCATION_CLAIM);
-      if (!(tokenLocation instanceof Number n) || n.intValue() != locationId) {
-        return null;
-      }
-      return claims.getSubject();
-    } catch (JwtException | IllegalArgumentException e) {
-      return null;
-    }
+    StreamTokenClaims claims = parseStreamToken(token, locationId, false);
+    return claims != null ? claims.email() : null;
   }
 
   /**
@@ -109,10 +153,8 @@ public class JwtUtil {
    *         for {@code locationId}
    */
   public Date extractStreamTokenExpiration(String token, Integer locationId) {
-    if (extractStreamTokenEmail(token, locationId) == null) {
-      return null;
-    }
-    return parseClaims(token).getExpiration();
+    StreamTokenClaims claims = parseStreamToken(token, locationId, false);
+    return claims != null ? claims.expiresAt() : null;
   }
 
   private Claims parseClaims(String token) {

@@ -25,6 +25,7 @@ import com.djt.jukeanator_engine.domain.songqueue.exception.SongNotEligibleExcep
 import com.djt.jukeanator_engine.domain.user.exception.AccountNotVerifiedException;
 import com.djt.jukeanator_engine.domain.user.exception.EmailAlreadyRegisteredException;
 import com.djt.jukeanator_engine.domain.user.exception.IncorrectPasswordException;
+import com.djt.jukeanator_engine.domain.user.exception.InvalidPasswordResetTokenException;
 import com.djt.jukeanator_engine.domain.user.exception.InsufficientCreditsException;
 import com.djt.jukeanator_engine.domain.user.exception.InvalidCredentialsException;
 import com.djt.jukeanator_engine.domain.user.exception.PaymentException;
@@ -101,7 +102,9 @@ public class GlobalExceptionHandler {
     @ExceptionHandler(StreamToDeviceDeniedException.class)
     public void handleStreamToDeviceDenied(StreamToDeviceDeniedException ex, HttpServletRequest request, HttpServletResponse response) throws IOException {
         logExpected(HttpStatus.FORBIDDEN, ex, request);
-        write(HttpStatus.FORBIDDEN, ex, response);
+        writeBody(HttpStatus.FORBIDDEN, new StreamToDeviceDeniedError(ex.getMessage(),
+                ex.getClass().getSimpleName(), HttpStatus.FORBIDDEN.value(), ex.getReason().name()),
+                response);
     }
 
     @ExceptionHandler(QueueAccessDeniedException.class)
@@ -139,6 +142,13 @@ public class GlobalExceptionHandler {
     // 400, never 401: the Web/Mobile UI treats a 401 as an expired session and signs out.
     @ExceptionHandler(IncorrectPasswordException.class)
     public void handleIncorrectPassword(IncorrectPasswordException ex, HttpServletRequest request, HttpServletResponse response) throws IOException {
+        logExpected(HttpStatus.BAD_REQUEST, ex, request);
+        write(HttpStatus.BAD_REQUEST, ex, response);
+    }
+
+    // 400, never 401, for the same reason as IncorrectPasswordException above.
+    @ExceptionHandler(InvalidPasswordResetTokenException.class)
+    public void handleInvalidPasswordResetToken(InvalidPasswordResetTokenException ex, HttpServletRequest request, HttpServletResponse response) throws IOException {
         logExpected(HttpStatus.BAD_REQUEST, ex, request);
         write(HttpStatus.BAD_REQUEST, ex, response);
     }
@@ -248,6 +258,15 @@ public class GlobalExceptionHandler {
     }
 
     private void write(HttpStatus status, String message, Exception ex, HttpServletResponse response) throws IOException {
+        ApiError error = new ApiError(
+                message,
+                ex.getClass().getSimpleName(),
+                status.value()
+        );
+        writeBody(status, error, response);
+    }
+
+    private void writeBody(HttpStatus status, Object body, HttpServletResponse response) throws IOException {
         if (response.isCommitted()) {
             return;
         }
@@ -256,12 +275,11 @@ public class GlobalExceptionHandler {
         corsHeaders.forEach((name, values) -> values.forEach(value -> response.addHeader(name, value)));
         response.setStatus(status.value());
         response.setContentType(MediaType.APPLICATION_JSON_VALUE);
-        ApiError error = new ApiError(
-                message,
-                ex.getClass().getSimpleName(),
-                status.value()
-        );
-        objectMapper.writeValue(response.getWriter(), error);
+        objectMapper.writeValue(response.getWriter(), body);
+    }
+
+    /** {@link ApiError}'s fields plus why Stream to Device was refused, for the Web UI. */
+    private record StreamToDeviceDeniedError(String message, String error, int status, String reason) {
     }
 
     /** The response's CORS headers (Access-Control-* and Vary), in order, to restore after a reset. */

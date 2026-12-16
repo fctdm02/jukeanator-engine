@@ -217,6 +217,14 @@ public final class ApplicationSettingsCatalog {
         "Master, player and line-in volume (always available), plus, for vlc/video-vlc, a preamp "
             + "and 10 equalizer bands in dB; drag a slider up to boost, down to cut",
         EQUALIZER_MIN_DB, EQUALIZER_MAX_DB, LIVE, equalizerOn, vlcActive));
+    list.add(bool(SONG_PLAYER, "song-player.enable-stream-to-device", "Enable Stream to Device",
+        "Professional license only: signed-in phones and browsers may play the song the jukebox "
+            + "is playing. Every stream uses this computer's upload bandwidth",
+        LIVE));
+    list.add(integer(SONG_PLAYER, "song-player.max-concurrent-streams",
+        "Maximum concurrent streams",
+        "How many devices (not users) may use Stream to Device at the same time", 1, 20, LIVE,
+        isTrue("song-player.enable-stream-to-device")));
 
     // ── user-interface ────────────────────────────────────────────────────
     Predicate<Function<String, Object>> touch = isTrue("user-interface.touch-indicator");

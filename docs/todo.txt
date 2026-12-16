@@ -24,7 +24,7 @@ Still open:
 - DONE Mobile/web view, switching from one blue button to the other, doesn't work for is back button.  
 Artist view  and albums/songs
 
-- Add setting for mobile app to be able to specify server to communicate with.
+- DONE - Add setting for mobile app to be able to specify server to communicate with.
 
 - DONE - Add write-up for testers and Apple/Google store submissions
 

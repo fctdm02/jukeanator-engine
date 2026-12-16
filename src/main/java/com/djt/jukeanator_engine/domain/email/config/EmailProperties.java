@@ -19,6 +19,7 @@ public class EmailProperties {
   private boolean verificationRequired = true; // Create Account must verify its email address
   private String verificationBaseUrl; // public web UI URL; blank = derived from the request
   private Duration verificationTokenTtl = Duration.ofHours(24);
+  private Duration passwordResetTokenTtl = Duration.ofHours(1); // Recover Password link lifetime
 
   public boolean isVerificationRequired() {
     return verificationRequired;
@@ -67,5 +68,13 @@ public class EmailProperties {
 
   public void setVerificationTokenTtl(Duration verificationTokenTtl) {
     this.verificationTokenTtl = verificationTokenTtl;
+  }
+
+  public Duration getPasswordResetTokenTtl() {
+    return passwordResetTokenTtl;
+  }
+
+  public void setPasswordResetTokenTtl(Duration passwordResetTokenTtl) {
+    this.passwordResetTokenTtl = passwordResetTokenTtl;
   }
 }

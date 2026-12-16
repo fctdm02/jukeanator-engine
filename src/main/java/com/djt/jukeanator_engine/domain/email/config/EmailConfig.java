@@ -7,6 +7,7 @@ import com.djt.jukeanator_engine.domain.email.listener.AccountVerificationEmailL
 import com.djt.jukeanator_engine.domain.email.listener.ContactFeedbackEmailListener;
 import com.djt.jukeanator_engine.domain.email.listener.FinancialLedgerSplitEmailListener;
 import com.djt.jukeanator_engine.domain.email.listener.MobileTesterSignupEmailListener;
+import com.djt.jukeanator_engine.domain.email.listener.PasswordResetEmailListener;
 import com.djt.jukeanator_engine.domain.email.listener.PurchaseReceiptEmailListener;
 import com.djt.jukeanator_engine.domain.email.service.EmailService;
 import com.djt.jukeanator_engine.domain.email.service.EmailServiceImpl;
@@ -34,6 +35,11 @@ public class EmailConfig {
   public AccountVerificationEmailListener accountVerificationEmailListener(
       EmailService emailService) {
     return new AccountVerificationEmailListener(emailService);
+  }
+
+  @Bean
+  public PasswordResetEmailListener passwordResetEmailListener(EmailService emailService) {
+    return new PasswordResetEmailListener(emailService);
   }
 
   @Bean

@@ -75,6 +75,9 @@ public class SecurityConfig {
             // ── Public: auth endpoints ────────────────────────────────────────
             .requestMatchers("/api/users/register", "/api/users/login",
                 "/api/users/resend-verification").permitAll()
+            // Recover Password: the emailed token in the body is the credential.
+            .requestMatchers(HttpMethod.POST, "/api/users/recover-password",
+                "/api/users/password-reset/check", "/api/users/password-reset").permitAll()
             // The refresh token in the body is the credential (the JWT may have expired).
             .requestMatchers(HttpMethod.POST, "/api/users/refresh", "/api/users/logout").permitAll()
             .requestMatchers(HttpMethod.GET, "/api/users/verify").permitAll()
@@ -152,6 +155,9 @@ public class SecurityConfig {
             // The phone app's native player polls streamStatus with the same token.
             .requestMatchers(HttpMethod.GET, "/api/locations/*/song-player/nowPlayingAudio",
                 "/api/locations/*/song-player/streamStatus")
+            .permitAll()
+            // Ending a stream session (an expired token is accepted, so the place is freed).
+            .requestMatchers(HttpMethod.POST, "/api/locations/*/song-player/streamStop")
             .permitAll()
 
             // ── Public: license type and Stream to Device availability (Settings screen) ──
