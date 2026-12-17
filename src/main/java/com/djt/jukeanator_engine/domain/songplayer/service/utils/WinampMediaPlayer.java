@@ -82,7 +82,9 @@ import com.sun.jna.win32.W32APIOptions;
  * <p>
  * <b>Crash / hang recovery:</b> every IPC call uses {@code SendMessageTimeout}, so a hung Winamp
  * (e.g. its decoder wedged on a corrupt file) can never block the calling thread indefinitely. A
- * call that is not answered within the configured timeout kills winamp.exe; so does a song whose
+ * call that is not answered within the configured timeout (at least
+ * {@link #MIN_SONG_START_TIMEOUT_MS} for loading and starting a song) kills winamp.exe; a hang
+ * while starting a song is retried once before the song is blamed. So does a song whose
  * playback position stops advancing for the configured stall time. The song involved is reported
  * through {@link #setOnPlaybackFailed}, and the next {@link #playSongMedia} relaunches Winamp. A
  * relaunch whose main window never appears (e.g. Winamp stuck on a post-crash prompt) is killed
@@ -150,6 +152,14 @@ public class WinampMediaPlayer implements Player {
 
   private static final int DEFAULT_IPC_TIMEOUT_MS = 2000;
   private static final int DEFAULT_STALL_SECONDS = 15;
+
+  /**
+   * Minimum timeout for the two IPC calls that start a song: loading the file (IPC_PLAYFILEW) and
+   * starting playback (IPC_STARTPLAY). Unlike the other calls, which only read or set state, these
+   * make Winamp open the file, read its tags and open the audio output on its window thread, which
+   * can legitimately take a few seconds when the machine is busy (e.g. heavy disk activity).
+   */
+  private static final int MIN_SONG_START_TIMEOUT_MS = 8000;
 
   /** How long to wait for Winamp's main window after relaunching winamp.exe during play. */
   private static final long LAUNCH_WAIT_MS = 8000L;
@@ -226,7 +236,16 @@ public class WinampMediaPlayer implements Player {
   private volatile long launchBackoffUntil = 0L;
 
   private final int ipcTimeoutMs;
+  private final int songStartTimeoutMs;
   private final long stallMs;
+
+  /**
+   * The last song that Winamp hung on after it was loaded, or {@code null}. A single such hang is
+   * not enough to blame the song (Winamp may just have been slow), so the first one is reported as
+   * the player being unavailable and the song is retried; only a second consecutive hang on the
+   * same song is reported as the song's fault. Cleared when a song starts successfully.
+   */
+  private volatile String lastHungSongPath;
 
   /** Whether winamp.exe is 5.3+ and so takes Unicode paths; checked once, at startup. */
   private final boolean supportsUnicodePaths;
@@ -319,6 +338,7 @@ public class WinampMediaPlayer implements Player {
       int stallSeconds) {
 
     this.ipcTimeoutMs = ipcTimeoutMs > 0 ? ipcTimeoutMs : DEFAULT_IPC_TIMEOUT_MS;
+    this.songStartTimeoutMs = Math.max(this.ipcTimeoutMs, MIN_SONG_START_TIMEOUT_MS);
     this.stallMs = stallSeconds * 1000L;
 
     File file = findWinampExe(winampExePath);
@@ -489,9 +509,10 @@ public class WinampMediaPlayer implements Player {
    * </ol>
    *
    * @throws PlayerUnavailableException if Winamp is not running and could not be relaunched, or
-   *         was found hung before the song was loaded; the song itself is not at fault and should
-   *         be retried
-   * @throws SongPlayerServiceException if Winamp failed while loading or starting this song
+   *         was found hung before the song was loaded, or hung while loading or starting it for
+   *         the first time; the song is not (yet) considered at fault and should be retried
+   * @throws SongPlayerServiceException if Winamp failed while loading or starting this song, or
+   *         hung while starting it a second time in a row
    */
   @Override
   public boolean playSongMedia(String songPath) {
@@ -525,7 +546,8 @@ public class WinampMediaPlayer implements Player {
       sendIPC(hwnd, 0, IPC_DELETE);
       songLoaded = true;
       sendPlayFile(hwnd, songPath);
-      sendIPC(hwnd, 0, IPC_STARTPLAY);
+      sendIPC(hwnd, 0, IPC_STARTPLAY, songStartTimeoutMs);
+      lastHungSongPath = null;
 
       status.set(SongPlayerStatus.PLAYING);
 
@@ -551,6 +573,14 @@ public class WinampMediaPlayer implements Player {
         throw new PlayerUnavailableException(
             "Winamp was hung before " + songPath + " could be loaded; it has been killed", e);
       }
+      // The song was handed to Winamp, but one hang is not proof that the song caused it: retry
+      // it once with a fresh winamp.exe, and only blame it if it hangs Winamp again.
+      if (!songPath.equals(lastHungSongPath)) {
+        lastHungSongPath = songPath;
+        throw new PlayerUnavailableException("Winamp hung while starting " + songPath
+            + "; it has been killed and the song will be retried once", e);
+      }
+      lastHungSongPath = null;
       throw new SongPlayerServiceException(
           "UNABLE TO PLAY: " + songPath + ", error: " + e.getMessage(), e);
 
@@ -754,11 +784,16 @@ public class WinampMediaPlayer implements Player {
    * @throws WinampUnresponsiveException if Winamp did not answer within the IPC timeout
    */
   private long sendIPC(HWND hwnd, long wParam, int ipc) {
+    return sendIPC(hwnd, wParam, ipc, ipcTimeoutMs);
+  }
+
+  /** As {@link #sendIPC(HWND, long, int)}, with an explicit timeout in ms. */
+  private long sendIPC(HWND hwnd, long wParam, int ipc, int timeoutMs) {
     LongByReference result = new LongByReference();
     LRESULT ok = User32Ex.INSTANCE.SendMessageTimeout(hwnd, WM_WA_IPC, new WPARAM(wParam),
-        new LPARAM(ipc), SMTO_BLOCK | SMTO_ABORTIFHUNG, ipcTimeoutMs, result);
+        new LPARAM(ipc), SMTO_BLOCK | SMTO_ABORTIFHUNG, timeoutMs, result);
     if (ok.longValue() == 0) {
-      handleFailedSend(hwnd, "IPC " + ipc);
+      handleFailedSend(hwnd, "IPC " + ipc, timeoutMs);
       return -1L;
     }
     // Winamp is a 32-bit process, so its replies are 32-bit signed values (e.g. -1).
@@ -771,11 +806,11 @@ public class WinampMediaPlayer implements Player {
    * played (if any) is reported, winamp.exe is killed, and {@link WinampUnresponsiveException} is
    * thrown.
    */
-  private void handleFailedSend(HWND hwnd, String what) {
+  private void handleFailedSend(HWND hwnd, String what, int timeoutMs) {
     if (!User32Ex.INSTANCE.IsWindow(hwnd)) {
       return;
     }
-    String message = "Winamp did not respond to " + what + " within " + ipcTimeoutMs
+    String message = "Winamp did not respond to " + what + " within " + timeoutMs
         + " ms; treating it as hung";
     LOG.warning(message);
     // A poll task only exists while a song is playing or paused, so only then is a song to blame.
@@ -816,9 +851,10 @@ public class WinampMediaPlayer implements Player {
 
       LongByReference result = new LongByReference();
       LRESULT ok = User32Ex.INSTANCE.SendMessageTimeout(hwnd, WM_COPYDATA, new WPARAM(0), cds,
-          SMTO_BLOCK | SMTO_ABORTIFHUNG, ipcTimeoutMs, result);
+          SMTO_BLOCK | SMTO_ABORTIFHUNG, songStartTimeoutMs, result);
       if (ok.longValue() == 0) {
-        handleFailedSend(hwnd, supportsUnicodePaths ? "IPC_PLAYFILEW" : "IPC_PLAYFILE");
+        handleFailedSend(hwnd, supportsUnicodePaths ? "IPC_PLAYFILEW" : "IPC_PLAYFILE",
+            songStartTimeoutMs);
       }
     }
   }

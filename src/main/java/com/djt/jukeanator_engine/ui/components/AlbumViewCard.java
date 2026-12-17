@@ -53,7 +53,6 @@ public class AlbumViewCard extends JPanel {
 
   // ── Left Columns Allocation Dimensions — sourced from LayoutTheme ─────────
   private static final int PLAYS_COLUMN_WIDTH = LayoutTheme.get().albumViewPlaysColW;
-  private static final int TRK_NUM_COLUMN_WIDTH = LayoutTheme.get().albumViewTrkNumColW;
 
   // ── Compilation Grid Column Layout Widths — sourced from LayoutTheme ──────
   private static final int COMPILATION_ARTIST_WIDTH = LayoutTheme.get().albumViewCompilationArtistW;
@@ -307,15 +306,7 @@ public class AlbumViewCard extends JPanel {
     popHeaderLabel.setPreferredSize(new Dimension(PLAYS_COLUMN_WIDTH, 30));
     popHeaderLabel.setHorizontalAlignment(SwingConstants.LEFT);
 
-    JLabel trackHeaderLabel = new JLabel("Track");
-    trackHeaderLabel.setForeground(TEXT_SECONDARY);
-    trackHeaderLabel
-        .setFont(new Font(Font.SANS_SERIF, Font.BOLD, LayoutTheme.get().fontSizeTrackArtist));
-    trackHeaderLabel.setPreferredSize(new Dimension(TRK_NUM_COLUMN_WIDTH, 30));
-    trackHeaderLabel.setHorizontalAlignment(SwingConstants.CENTER);
-
     headerLeftCluster.add(popHeaderLabel, BorderLayout.WEST);
-    headerLeftCluster.add(trackHeaderLabel, BorderLayout.CENTER);
 
     // Layout configuration designed to tightly group columns together with a padding EAST section
     JPanel headerCenterCluster = new JPanel(new BorderLayout(10, 0));
@@ -520,14 +511,7 @@ public class AlbumViewCard extends JPanel {
     barsPanel.setOpaque(false);
     barsPanel.setPreferredSize(new Dimension(3 * (BAR_WIDTH + BAR_GAP) + 6, BAR_MAX_H + 4));
 
-    // ── Track number ──────────────────────────────────────────────────────
-    JLabel numLabel = new JLabel(String.format("%02d", song.trackNumber()));
-    numLabel.setForeground(TEXT_SECONDARY);
-    numLabel.setFont(new Font(Font.SANS_SERIF, Font.PLAIN, LayoutTheme.get().fontSizeTrackSong));
-    numLabel.setPreferredSize(new Dimension(TRK_NUM_COLUMN_WIDTH, 30));
-    numLabel.setHorizontalAlignment(SwingConstants.CENTER);
-
-    // ── Left cluster: bars + track num ────────────────────────────────────
+    // ── Left cluster: bars (no track number) ──────────────────────────────
     JPanel left = new JPanel(new BorderLayout(6, 0));
     left.setOpaque(false);
 
@@ -538,7 +522,6 @@ public class AlbumViewCard extends JPanel {
     barsAlignmentPanel.add(barsPanel, BorderLayout.WEST);
 
     left.add(barsAlignmentPanel, BorderLayout.WEST);
-    left.add(numLabel, BorderLayout.CENTER);
     row.add(left, BorderLayout.WEST);
 
     // ── Split Columns (CENTER) ────────────────────────────────────────────

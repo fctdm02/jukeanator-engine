@@ -5160,12 +5160,14 @@
     return `<div class="popularity-bars">${bars}</div>`;
   }
 
-  function albumTrackRow(song, i) {
-    const num = song.trackNumber != null ? song.trackNumber : i + 1;
+  /** A compilation's songs are by different artists, so each row names its artist too. */
+  function albumTrackRow(song, i, album) {
+    const title = album.isCompilation
+      ? `${song.artistName || album.artistName || ''} - ${song.songName || ''}`
+      : song.songName || '';
     return `<div class="album-track-row" data-index="${i}">
       ${popularityBarsHtml(song.numPlays)}
-      <div class="album-track-num">${String(num).padStart(2, '0')}</div>
-      <div class="album-track-title">${escHtml(song.songName || '')}</div>
+      <div class="album-track-title">${escHtml(title)}</div>
     </div>`;
   }
 
@@ -5209,7 +5211,7 @@
         </button>
       </div>` : ''}
       <div class="album-track-list">
-        ${visibleSongs.length ? visibleSongs.map(albumTrackRow).join('') : '<div class="search-empty">No songs found</div>'}
+        ${visibleSongs.length ? visibleSongs.map((s, i) => albumTrackRow(s, i, album)).join('') : '<div class="search-empty">No songs found</div>'}
       </div>`;
 
     // Queueing needs an account, so Select Multiple is offered only when signed in.
@@ -5244,6 +5246,9 @@
   // ── Song Queue screen ────────────────────────────────────────────────────
 
   const QUEUE_TOP_N = 6;
+  // Free play (a non-commercial jukebox) shows the whole queue, loaded this many at a time as
+  // the patron scrolls (about two screens' worth).
+  const QUEUE_PAGE_SIZE = 12;
 
   // Set while the Song Queue screen is showing; the /topic/queue and /topic/now-playing
   // handlers call it so the screen follows song transitions and other users' queue changes.
@@ -5268,6 +5273,11 @@
     let selectedIndex = -1;
     let reloadSeq = 0;
     let initialSelectedKey = params.selectedKey || null;
+    // Free play: the whole queue, a page at a time (see loadMore); otherwise only the next
+    // QUEUE_TOP_N songs. allLoaded: the last page has come back.
+    const paged = freePlay();
+    let allLoaded = !paged;
+    let loadingMore = false;
 
     function songKey(entry) {
       const s = entry?.song;
@@ -5277,15 +5287,24 @@
     async function reload() {
       const seq = ++reloadSeq;
       const selectedKey = selectedIndex >= 0 ? songKey(topQueue[selectedIndex]) : initialSelectedKey;
+      // Free play: as many songs as are already showing (at least a page), so a refresh keeps
+      // the rows the patron scrolled down to.
+      const size = Math.max(QUEUE_PAGE_SIZE, topQueue.length);
       const [np, queue] = await Promise.all([
         api('/api/song-player/nowPlayingSong').catch(() => null),
-        api('/api/song-queue/queuedSongs').catch(() => []),
+        api(paged ? `/api/song-queue/queuedSongs?page=0&pageSize=${size}` : '/api/song-queue/queuedSongs')
+          .catch(() => []),
       ]);
       // Drop stale responses (a newer reload started) and responses for a screen that's gone.
       if (seq !== reloadSeq || !subContent.isConnected) return;
       initialSelectedKey = null;
       nowPlaying = np;
-      topQueue = (queue || []).slice(0, QUEUE_TOP_N);
+      if (paged) {
+        topQueue = queue || [];
+        allLoaded = topQueue.length < size;
+      } else {
+        topQueue = (queue || []).slice(0, QUEUE_TOP_N);
+      }
       // Keep the same song selected as it moves. Like the kiosk's QueuePanel, never leave a
       // non-empty queue unselected, so the move/remove buttons show their cost straight away:
       // when the selected song is gone (removed, played, or out of the top N), select the row now
@@ -5296,7 +5315,39 @@
         selectedIndex = prevIndex >= 0 ? Math.min(prevIndex, topQueue.length - 1) : 0;
       }
       render();
+      maybeLoadMore();
     }
+
+    /** Free play: the next page of the queue, appended below the rows already showing. */
+    async function loadMore() {
+      if (allLoaded || loadingMore) return;
+      loadingMore = true;
+      const seq = reloadSeq;
+      // Every page but the last is full, so the rows showing are whole pages.
+      const page = Math.floor(topQueue.length / QUEUE_PAGE_SIZE);
+      let rows;
+      try {
+        rows = await api(`/api/song-queue/queuedSongs?page=${page}&pageSize=${QUEUE_PAGE_SIZE}`) || [];
+      } catch {
+        loadingMore = false;
+        return;
+      }
+      loadingMore = false;
+      // A reload in the meantime already has the queue as it is now.
+      if (seq !== reloadSeq || !subContent.isConnected) return;
+      topQueue = topQueue.concat(rows);
+      allLoaded = rows.length < QUEUE_PAGE_SIZE;
+      render();
+      maybeLoadMore();
+    }
+
+    function maybeLoadMore() {
+      if (allLoaded || loadingMore || !subContent.isConnected) return;
+      // Near the bottom, or a short list that does not fill the screen.
+      if (contentPanel.scrollTop + contentPanel.clientHeight >= contentPanel.scrollHeight - 300) loadMore();
+    }
+
+    if (paged) setContentPanelScrollHandler(maybeLoadMore);
 
     activeSongQueueRefresh = () => {
       if (!subContent.isConnected) {
@@ -5346,10 +5397,12 @@
     }
 
     function render() {
+      // Replacing the rows must not jump the list back to the top (a refresh, or a page loaded).
+      const scrollTop = contentPanel.scrollTop;
       subContent.innerHTML = `
         <div class="queue-now-playing-label">Now Playing:</div>
         ${nowPlayingHtml()}
-        <div class="queue-section-label">Play Queue (Next ${QUEUE_TOP_N} Songs)</div>
+        <div class="queue-section-label">${paged ? 'Play Queue' : `Play Queue (Next ${QUEUE_TOP_N} Songs)`}</div>
         <div class="queue-song-list" id="queueSongList">
           ${topQueue.length ? topQueue.map(queueRowHtml).join('')
             : '<div class="stub-placeholder">The queue is currently empty.</div>'}
@@ -5381,6 +5434,7 @@
       });
 
       updateActionButtons();
+      contentPanel.scrollTop = scrollTop;
     }
 
     function updateActionButtons() {
@@ -5418,7 +5472,8 @@
       }
 
       apply(upBtn, selectedIndex <= 0);
-      apply(downBtn, selectedIndex < 0 || selectedIndex >= topQueue.length - 1);
+      // Free play: the last row showing is not the last song until every page has loaded.
+      apply(downBtn, selectedIndex < 0 || (allLoaded && selectedIndex >= topQueue.length - 1));
       apply(removeBtn, false);
     }
 
@@ -8107,6 +8162,7 @@
     contentPanel.innerHTML = `
       <div class="centered-view">
         <div class="auth-box server-status-box">
+          <img class="server-status-logo" src="images/JLogo.png" alt="JukeANator">
           <div class="server-status-spinner" aria-hidden="true"></div>
           <p class="server-status-text" role="status">Connecting to ${escHtml(serverHostLabel())}…</p>
         </div>

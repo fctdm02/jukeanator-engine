@@ -698,6 +698,15 @@ input.pw-valid:focus {
   line-height: 1.4;
 }
 
+/* The red "J" (the favicon and app store icon), bundled with the app so it shows before the
+   server answers. */
+.server-status-logo {
+  display: block;
+  width: 96px;
+  height: 96px;
+  border-radius: 20%;
+}
+
 .server-status-spinner {
   width: 36px;
   height: 36px;
@@ -2185,15 +2194,6 @@ input {
 
 .album-track-row:hover {
   background: rgba(255,255,255,0.06);
-}
-
-.album-track-num {
-  width: 22px;
-  flex-shrink: 0;
-  text-align: center;
-  color: var(--muted);
-  font-size: 0.85rem;
-  font-weight: 600;
 }
 
 .album-track-title {

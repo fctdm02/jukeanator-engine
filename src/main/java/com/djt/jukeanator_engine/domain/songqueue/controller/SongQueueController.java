@@ -178,9 +178,25 @@ public class SongQueueController {
     return songQueueService.getQueueRules(locationId);
   }
 
+  /**
+   * The location's queue, in play order. With {@code page} and {@code pageSize} (the web UI's
+   * infinite scrolling on a non-commercial jukebox), only that page of it: empty past the end.
+   * Without them, the whole queue, as before.
+   */
   @GetMapping("/queuedSongs")
-  public List<SongQueueEntryDto> getQueuedSongs(@PathVariable Integer locationId) {
-    return songQueueService.getQueuedSongs(locationId);
+  public List<SongQueueEntryDto> getQueuedSongs(@PathVariable Integer locationId,
+      @RequestParam(required = false) Integer page,
+      @RequestParam(required = false) Integer pageSize) {
+    List<SongQueueEntryDto> queuedSongs = songQueueService.getQueuedSongs(locationId);
+    if (page == null || pageSize == null || page < 0 || pageSize <= 0) {
+      return queuedSongs;
+    }
+    long from = (long) page * pageSize;
+    if (from >= queuedSongs.size()) {
+      return List.of();
+    }
+    int to = (int) Math.min(from + pageSize, queuedSongs.size());
+    return new ArrayList<>(queuedSongs.subList((int) from, to));
   }
 
   @GetMapping("/isSongEligibleForQueue")

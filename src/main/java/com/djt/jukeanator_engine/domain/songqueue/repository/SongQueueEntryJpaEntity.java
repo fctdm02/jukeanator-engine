@@ -27,14 +27,24 @@ import com.djt.jukeanator_engine.domain.songqueue.dto.SongIdentifier;
 @Table(name = "song_queue")
 public class SongQueueEntryJpaEntity {
 
-  /** Ids reserved per trip to {@link #SONG_QUEUE_SEQUENCE}; also the repository's batch size. */
-  static final int ID_ALLOCATION_SIZE = 50;
+  /**
+   * Ids reserved per trip to {@link #SONG_QUEUE_SEQUENCE}. Each trip is its own committed
+   * transaction, and on MySQL every commit waits for the disk, so this is sized well above a
+   * typical queue: most saves then need no trip at all and commit only once. Ids are used up at
+   * the same rate whatever this is (the reserved block lasts across saves); at most one block is
+   * left unused per restart. Changing it requires a migration that moves {@code next_val} past
+   * every id already handed out (see V9__song_queue_seq_larger_blocks.sql).
+   */
+  static final int ID_ALLOCATION_SIZE = 1000;
+
+  /** Rows per JDBC batch when the repository re-inserts the queue. */
+  static final int INSERT_BATCH_SIZE = 50;
 
   /**
    * Own id counter (table, created by V8__song_queue_seq.sql), not the shared {@code
    * persistent_identity_seq}: storeAggregateRoot re-inserts the whole queue on every change, and
    * reserving {@link #ID_ALLOCATION_SIZE} ids per trip, rather than one per row, cuts the database
-   * round trips for a 200-song queue from about 400 to about 4.
+   * round trips (and commits) for a 200-song queue from about 400 to usually none.
    */
   static final String SONG_QUEUE_SEQUENCE = "song_queue_seq";
 

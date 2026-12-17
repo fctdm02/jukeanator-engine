@@ -185,7 +185,8 @@ public final class ApplicationSettingsCatalog {
     list.add(def(SONG_PLAYER, "song-player.winamp-exe-path", "Winamp program path",
         "Full path of winamp.exe", Control.TEXT, RESTART, winamp));
     list.add(integer(SONG_PLAYER, "song-player.winamp-ipc-timeout-ms", "Winamp hang timeout (ms)",
-        "A Winamp call not answered this quickly means Winamp is hung; it is restarted", 500,
+        "A Winamp call not answered this quickly means Winamp is hung; it is restarted"
+            + " (loading and starting a song always get at least 8000 ms)", 500,
         60000, RESTART, winamp));
     list.add(integer(SONG_PLAYER, "song-player.winamp-stall-seconds", "Winamp stall seconds",
         "A song that has not advanced for this many seconds is skipped; a song paused outside "

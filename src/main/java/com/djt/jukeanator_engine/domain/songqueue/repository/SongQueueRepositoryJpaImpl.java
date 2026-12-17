@@ -103,7 +103,7 @@ public final class SongQueueRepositoryJpaImpl implements SongQueueRepository {
       // rewriteBatchedStatements on the connection (application.yml), each batch becomes one
       // multi-row INSERT.
       entityManager.unwrap(Session.class)
-          .setJdbcBatchSize(SongQueueEntryJpaEntity.ID_ALLOCATION_SIZE);
+          .setJdbcBatchSize(SongQueueEntryJpaEntity.INSERT_BATCH_SIZE);
 
       entityManager
           .createQuery(

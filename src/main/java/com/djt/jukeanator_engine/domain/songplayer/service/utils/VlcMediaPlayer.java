@@ -2,6 +2,7 @@ package com.djt.jukeanator_engine.domain.songplayer.service.utils;
 
 import java.util.List;
 import java.util.concurrent.atomic.AtomicReference;
+import java.util.function.Consumer;
 import com.djt.jukeanator_engine.domain.songplayer.dto.SongPlayerStatus;
 import com.djt.jukeanator_engine.domain.songplayer.exception.SongPlayerServiceException;
 import uk.co.caprica.vlcj.factory.MediaPlayerFactory;
@@ -17,7 +18,14 @@ public class VlcMediaPlayer implements Player {
       new AtomicReference<>(SongPlayerStatus.STOPPED);
 
   private volatile Runnable onFinished;
+  private volatile Consumer<String> onPlaybackFailed;
   private volatile long durationMillis = 0;
+
+  /** The song most recently passed to {@link #playSongMedia}, reported if VLC cannot play it. */
+  private volatile String currentSongPath;
+
+  /** Set by VLC's 'error' event; reset by {@link #playSongMedia} before each song starts. */
+  private volatile boolean errorSinceStart = false;
 
   // Track the desired volume state (LibVLC default is 100)
   private volatile int currentVolume = 100;
@@ -69,10 +77,35 @@ public class VlcMediaPlayer implements Player {
       }
 
       @Override
+      public void error(MediaPlayer mediaPlayer) {
+        handleError();
+      }
+
+      @Override
       public void lengthChanged(MediaPlayer mediaPlayer, long newLength) {
         durationMillis = newLength;
       }
     });
+  }
+
+  /**
+   * VLC could not open or decode the current song. Without this, the status would stay as it is
+   * and the song would never be reported. Reports the song (so it is skipped for the rest of this
+   * run) and advances the queue right away instead of waiting for the next watchdog pass.
+   */
+  private void handleError() {
+
+    errorSinceStart = true;
+    status.set(SongPlayerStatus.STOPPED);
+    String songPath = currentSongPath;
+    Consumer<String> failed = onPlaybackFailed;
+    if (failed != null && songPath != null) {
+      failed.accept(songPath);
+    }
+    Runnable callback = onFinished;
+    if (callback != null) {
+      callback.run();
+    }
   }
 
   @Override
@@ -82,9 +115,24 @@ public class VlcMediaPlayer implements Player {
 
       status.set(SongPlayerStatus.STOPPED);
       durationMillis = 0;
+      currentSongPath = songPath;
       String[] options = volumeNormalizationEnabled ? new String[] {":audio-filter=normvol"}
           : new String[0];
-      return mediaPlayer.media().play(songPath, options);
+      // play() only starts opening the media; VLC's 'playing' event follows later, after a
+      // noticeable delay when the machine is busy. Report PLAYING as soon as VLC accepts the song,
+      // as WinampMediaPlayer does: while the status still read STOPPED, a watchdog pass would
+      // treat the song as already finished and start the next one. The 'error' event resets it.
+      // The 'error' event can fire (on VLC's event thread) before play() returns; re-checking
+      // errorSinceStart after setting PLAYING keeps that from leaving the status stuck at PLAYING.
+      errorSinceStart = false;
+      boolean started = mediaPlayer.media().play(songPath, options);
+      if (started) {
+        status.set(SongPlayerStatus.PLAYING);
+        if (errorSinceStart) {
+          status.set(SongPlayerStatus.STOPPED);
+        }
+      }
+      return started;
 
     } catch (Exception e) {
 
@@ -103,8 +151,13 @@ public class VlcMediaPlayer implements Player {
   @Override
   public int getVolume() {
 
-    // If actively playing, get the real-time runtime volume; otherwise return our tracked value
-    return status.get() == SongPlayerStatus.PLAYING ? mediaPlayer.audio().volume() : currentVolume;
+    // If actively playing, get the real-time runtime volume; otherwise return our tracked value.
+    // While a song is still starting, VLC has no audio output yet and reports -1.
+    if (status.get() != SongPlayerStatus.PLAYING) {
+      return currentVolume;
+    }
+    int volume = mediaPlayer.audio().volume();
+    return volume >= 0 ? volume : currentVolume;
   }
 
   @Override
@@ -151,6 +204,12 @@ public class VlcMediaPlayer implements Player {
   public void setOnFinished(Runnable callback) {
 
     this.onFinished = callback;
+  }
+
+  @Override
+  public void setOnPlaybackFailed(Consumer<String> callback) {
+
+    this.onPlaybackFailed = callback;
   }
 
   @Override
