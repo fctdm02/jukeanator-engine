@@ -786,12 +786,25 @@ It stays on after a restart. Check it with `sudo ufw status verbose`, which must
 
 ### Step 2: Accept connections from this PC only
 
-By default the application listens on every network connection (port 8080). Add these lines to the end of the external `application.yml` (in `--app.config-dir`), then restart the application:
+By default the application listens on every network connection (port 8080). In the external `application.yml` (in `--app.config-dir`), add `address: 127.0.0.1` inside the `server:` section, then restart the application. A file created by the application on its first run already has a `server:` section, holding compression settings; with the line added, it reads:
+
+```
+server:
+  address: 127.0.0.1
+  compression:
+    enabled: true
+    mime-types: application/json,text/html,text/css,text/javascript,application/javascript
+    min-response-size: 2KB
+```
+
+If the file has no `server:` section, add these two lines at the end instead:
 
 ```
 server:
   address: 127.0.0.1
 ```
+
+Never add a second `server:` line to the file: the application then fails to start, reporting a duplicate key.
 
 The jukebox screen talks to the application inside the same program, so nothing else needs port 8080. The templates [docs/application-slave-mode.yml](docs/application-slave-mode.yml) and [docs/application-standalone-mode.yml](docs/application-standalone-mode.yml) already contain these lines. Leave them out only for a standalone jukebox whose Web Interface must be opened from phones or computers on the local network.
 

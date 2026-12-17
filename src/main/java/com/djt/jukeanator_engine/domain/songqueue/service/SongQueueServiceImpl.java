@@ -15,6 +15,10 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.Supplier;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -28,6 +32,7 @@ import com.djt.jukeanator_engine.domain.backgroundmusic.service.BackgroundMusicS
 import com.djt.jukeanator_engine.domain.common.exception.EntityDoesNotExistException;
 import com.djt.jukeanator_engine.domain.common.exception.ResourceNotFoundException;
 import com.djt.jukeanator_engine.domain.location.service.SlaveCommandGateway;
+import com.djt.jukeanator_engine.domain.common.security.SecurityContextPropagatingRunnable;
 import com.djt.jukeanator_engine.domain.common.security.SystemPrincipal;
 import com.djt.jukeanator_engine.domain.common.service.AggregateRootService;
 import com.djt.jukeanator_engine.domain.common.service.command.model.CommandRequest;
@@ -121,6 +126,20 @@ public class SongQueueServiceImpl
 
   private RootFolderEntity songLibraryRoot;
   private SongQueueRootEntity songQueueRoot;
+
+  // ── Background queue persistence (see persistQueue()) ────────────────────
+  /** Background writes at least this slow are logged, so the database cost stays visible. */
+  private static final long SLOW_STORE_MS = 500;
+  /** How long storeSongQueue() waits at shutdown for a background write already running. */
+  private static final long STORE_SHUTDOWN_WAIT_SECONDS = 10;
+  /** One thread, so writes happen in order and never overlap. */
+  private final ExecutorService storeExecutor = Executors.newSingleThreadExecutor(runnable -> {
+    Thread thread = new Thread(runnable, "song-queue-store");
+    thread.setDaemon(true);
+    return thread;
+  });
+  /** True while a write is queued and has not yet taken its snapshot of the queue. */
+  private final AtomicBoolean storePending = new AtomicBoolean(false);
 
   // ── Rule B State Tracking ────────────────────────────────────────────────
   /** Keeps track of recent historically played songs (oldest first, newest at the end) */
@@ -306,7 +325,7 @@ public class SongQueueServiceImpl
 
     SongQueueEntryEntity nextSong = songs.getFirst();
     songQueueRoot.removeSongFromQueue(nextSong);
-    songQueueRepository.storeAggregateRoot(songQueueRoot);
+    persistQueue();
 
     // ── Rule B State Tracking ────────────────────────────────────────────────
     // Rotate the currently playing song into history before advancing to the next track.
@@ -746,6 +765,56 @@ public class SongQueueServiceImpl
     return queueEntryDto;
   }
 
+  private static long millis(long fromNanos, long toNanos) {
+    return (toNanos - fromNanos) / 1_000_000;
+  }
+
+  /**
+   * Saves the queue to the repository on the {@code song-queue-store} thread instead of the
+   * caller's. The in-memory {@link #songQueueRoot} is the source of truth; the JPA repository
+   * deletes and re-inserts the whole queue on every save, which took several seconds per change
+   * and held this service's monitor (blocking every other queue operation) the whole time.
+   *
+   * <p>A burst of changes produces at most one queued write: a write is submitted only when none is
+   * waiting, and each write snapshots the queue as it is when it runs, so it includes every change
+   * made before it started. The single thread keeps writes in order, so an older snapshot never
+   * overwrites a newer one. A failed write is logged; the next change saves the whole queue again.
+   */
+  private void persistQueue() {
+    if (!storePending.compareAndSet(false, true)) {
+      return; // the write already waiting will pick this change up
+    }
+    try {
+      storeExecutor.execute(new SecurityContextPropagatingRunnable(this::storeQueueSnapshot,
+          SystemPrincipal.SystemAuthenticationToken.INSTANCE));
+    } catch (RuntimeException e) {
+      // Executor shut down (application stopping): storeSongQueue() saves the final state.
+      storePending.set(false);
+      log.warn("Song queue not saved in the background: {}", e.toString());
+    }
+  }
+
+  /** Runs on the {@code song-queue-store} thread; see {@link #persistQueue()}. */
+  private void storeQueueSnapshot() {
+    SongQueueRootEntity snapshot;
+    synchronized (this) {
+      storePending.set(false);
+      snapshot = new SongQueueRootEntity(songQueueRoot.getRootPath());
+      snapshot.getSongs().addAll(songQueueRoot.getSongs());
+    }
+    long start = System.nanoTime();
+    try {
+      songQueueRepository.storeAggregateRoot(snapshot);
+      long elapsed = millis(start, System.nanoTime());
+      if (elapsed >= SLOW_STORE_MS) {
+        log.info("Song queue background save timing: {} ms for {} songs", elapsed,
+            snapshot.getSongs().size());
+      }
+    } catch (RuntimeException e) {
+      log.error("Could not save the song queue in the background", e);
+    }
+  }
+
   /**
    * The same song for Rule A: the same title by the same song artist, or by the same album artist
    * (so the same song on a compilation or a greatest-hits album still counts).
@@ -920,7 +989,7 @@ public class SongQueueServiceImpl
       // add O(n^2) in queue size while holding this monitor -- blocking every other
       // synchronized queue operation for the duration.
       if (!queueEntries.isEmpty()) {
-        songQueueRepository.storeAggregateRoot(songQueueRoot);
+        persistQueue();
       }
     }
 
@@ -940,7 +1009,7 @@ public class SongQueueServiceImpl
       return requireGateway(locationId).sendCommand(locationId, "flushQueue", null, Integer.class);
     }
     Integer numSongsFlushed = songQueueRoot.flushQueue();
-    songQueueRepository.storeAggregateRoot(songQueueRoot);
+    persistQueue();
 
     // Top the queue back up to minimumNumberSongsToKeepInQueue — the same top-up
     // that dequeueNextSong()/removeSongDownFromQueue() perform — so a flush never
@@ -962,7 +1031,7 @@ public class SongQueueServiceImpl
     List<SongQueueEntryDto> queuedSongs;
     synchronized (this) {
       numSongsRandomized = songQueueRoot.randomizeQueue();
-      songQueueRepository.storeAggregateRoot(songQueueRoot);
+      persistQueue();
       queuedSongs = SongQueueMapper.toDto(songQueueRoot.getSongs());
     }
     eventPublisher.publishEvent(new SongQueueChangedEvent(queuedSongs));
@@ -992,7 +1061,7 @@ public class SongQueueServiceImpl
           synchronized (this) {
             numSongsInQueue = songQueueRoot.moveSongUpInQueue(song, preferredIndex);
             if (numSongsInQueue.intValue() > 0) {
-              songQueueRepository.storeAggregateRoot(songQueueRoot);
+              persistQueue();
               queuedSongs = SongQueueMapper.toDto(songQueueRoot.getSongs());
             }
           }
@@ -1044,7 +1113,7 @@ public class SongQueueServiceImpl
       synchronized (this) {
         numSongsInQueue = songQueueRoot.moveSongToTopOfQueue(song, preferredIndex);
         if (numSongsInQueue.intValue() > 0) {
-          songQueueRepository.storeAggregateRoot(songQueueRoot);
+          persistQueue();
           queuedSongs = SongQueueMapper.toDto(songQueueRoot.getSongs());
         }
       }
@@ -1081,7 +1150,7 @@ public class SongQueueServiceImpl
           synchronized (this) {
             numSongsInQueue = songQueueRoot.moveSongDownInQueue(song, preferredIndex);
             if (numSongsInQueue.intValue() > 0) {
-              songQueueRepository.storeAggregateRoot(songQueueRoot);
+              persistQueue();
               queuedSongs = SongQueueMapper.toDto(songQueueRoot.getSongs());
             }
           }
@@ -1124,7 +1193,7 @@ public class SongQueueServiceImpl
               : -1;
           numSongsRemoved = songQueueRoot.removeSongFromQueue(song, preferredIndex);
           if (numSongsRemoved.intValue() > 0) {
-            songQueueRepository.storeAggregateRoot(songQueueRoot);
+            persistQueue();
 
             // Top the queue back up to minimumNumberSongsToKeepInQueue — the
             // same top-up that dequeueNextSong() performs — so a patron
@@ -1266,9 +1335,23 @@ public class SongQueueServiceImpl
   }
 
   @Override
-  public synchronized Integer storeSongQueue() {
-    songQueueRepository.storeAggregateRoot(songQueueRoot);
-    return Integer.valueOf(songQueueRoot.getSongs().size());
+  public Integer storeSongQueue() {
+    // Called at shutdown (SongQueueScheduler): stop background saves and let a running one finish
+    // before saving the final state here, while the repository is still available. Not
+    // synchronized while waiting: the background save takes this monitor for its snapshot.
+    storeExecutor.shutdown();
+    try {
+      if (!storeExecutor.awaitTermination(STORE_SHUTDOWN_WAIT_SECONDS, TimeUnit.SECONDS)) {
+        log.warn("A background song queue save was still running after {} s",
+            STORE_SHUTDOWN_WAIT_SECONDS);
+      }
+    } catch (InterruptedException e) {
+      Thread.currentThread().interrupt();
+    }
+    synchronized (this) {
+      songQueueRepository.storeAggregateRoot(songQueueRoot);
+      return Integer.valueOf(songQueueRoot.getSongs().size());
+    }
   }
 
   /**
@@ -1319,7 +1402,7 @@ public class SongQueueServiceImpl
         if (song != null) {
           SongQueueEntryEntity queueEntry = songQueueRoot.addSongToQueue(username, song, priority);
           if (persist) {
-            songQueueRepository.storeAggregateRoot(songQueueRoot);
+            persistQueue();
           }
           return SongQueueMapper.toDto(queueEntry);
         }

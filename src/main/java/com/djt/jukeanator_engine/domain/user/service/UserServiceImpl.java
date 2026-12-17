@@ -718,7 +718,7 @@ public class UserServiceImpl implements UserService, AggregateRootService<UserRo
     PricingConfig config = pricingService.resolvePricingConfig(locationId);
     return new PricingConfigDto(config.priorityCostMultiplier(), config.creditsPerDollar(),
         config.fiveDollarBonusCredits(), config.tenDollarBonusCredits(),
-        config.webCostMultiplier(), config.displayCurrencyForCost());
+        config.webCostMultiplier(), config.displayCurrencyForCost(), config.freePlay());
   }
 
   @Override

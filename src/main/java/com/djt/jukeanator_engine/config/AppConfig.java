@@ -369,10 +369,10 @@ public class AppConfig {
   @Bean
   public PricingService pricingService(AppProperties appProperties,
       JukeANatorUserInterfaceProperties userInterfaceProperties, LocationService locationService,
-      AddFundsProperties addFundsProperties) {
+      AddFundsProperties addFundsProperties, ObjectProvider<LicenseService> licenseService) {
 
     return new PricingServiceImpl(appProperties, userInterfaceProperties, locationService,
-        addFundsProperties);
+        addFundsProperties, licenseService);
   }
 
   @Bean

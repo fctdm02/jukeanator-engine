@@ -14,7 +14,6 @@ import com.djt.jukeanator_engine.domain.songplayer.event.SongPlaybackPausedEvent
 import com.djt.jukeanator_engine.domain.songplayer.event.SongPlaybackStartedEvent;
 import com.djt.jukeanator_engine.domain.songplayer.event.SongPlaybackStoppedEvent;
 import com.djt.jukeanator_engine.domain.songplayer.service.SongPlayerService;
-import com.djt.jukeanator_engine.domain.songqueue.event.MultipleSongsAddedToQueueEvent;
 import com.djt.jukeanator_engine.domain.songqueue.event.SongQueueChangedEvent;
 import com.djt.jukeanator_engine.domain.songqueue.event.SongQueueEmptyEvent;
 import com.djt.jukeanator_engine.domain.songqueue.service.SongQueueService;
@@ -50,12 +49,6 @@ public class WebSocketEventBroadcaster {
     messagingTemplate.convertAndSend("/topic/genres", songLibraryService.getGenres(locationId));
     messagingTemplate.convertAndSend("/topic/popularity",
         songLibraryService.getMusicByPopularity(locationId));
-  }
-
-  @EventListener
-  public void handleMultipleSongsAddedToQueueEvent(MultipleSongsAddedToQueueEvent event) {
-    messagingTemplate.convertAndSend("/topic/popularity",
-        songLibraryService.getMusicByPopularity(songLibraryService.getOwnLocationId()));
   }
 
   @EventListener

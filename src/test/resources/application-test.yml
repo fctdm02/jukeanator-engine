@@ -46,6 +46,10 @@ spring:
     username: ${DB_USERNAME:jukeanator}
     password: ${DB_PASSWORD:password}
     driver-class-name: ${DB_DRIVER:com.mysql.cj.jdbc.Driver}
+    hikari:
+      data-source-properties:
+        # Same as application.yml: lets the song queue save's JDBC batches become multi-row INSERTs.
+        rewriteBatchedStatements: true
   jpa:
     hibernate:
       ddl-auto: validate   # Flyway owns the schema; Hibernate only checks the mapping matches

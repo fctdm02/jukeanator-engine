@@ -2,6 +2,7 @@ package com.djt.jukeanator_engine.domain.songqueue.repository;
 
 import static java.util.Objects.requireNonNull;
 import java.util.List;
+import org.hibernate.Session;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.orm.jpa.SharedEntityManagerCreator;
@@ -96,6 +97,13 @@ public final class SongQueueRepositoryJpaImpl implements SongQueueRepository {
     List<SongQueueEntryEntity> entries = root.getSongs();
 
     transactionTemplate.executeWithoutResult(status -> {
+
+      // Send the inserts to MySQL in batches rather than one statement per row, for this
+      // transaction only (batching is not turned on application-wide). With
+      // rewriteBatchedStatements on the connection (application.yml), each batch becomes one
+      // multi-row INSERT.
+      entityManager.unwrap(Session.class)
+          .setJdbcBatchSize(SongQueueEntryJpaEntity.ID_ALLOCATION_SIZE);
 
       entityManager
           .createQuery(

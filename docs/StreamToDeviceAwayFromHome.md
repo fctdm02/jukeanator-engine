@@ -12,7 +12,7 @@ Stream to Device plays the song the jukebox is playing on a phone or tablet, in 
 - Nothing is opened on your internet router, and the jukebox is never visible to the public internet.
 - All traffic between your devices is encrypted.
 
-Tailscale is the recommended approach. If it becomes a problem, the section "Alternative: port forwarding with Caddy" at the end of this guide describes another approach, which makes the jukebox reachable from the internet at an HTTPS address.
+Tailscale is the recommended approach. If it becomes a problem, the section "Alternative: port forwarding with Caddy" at the end of this guide describes another approach, which makes the jukebox reachable from the internet at an HTTPS address. For a jukebox computer that runs Linux Mint, see "Alternative: Caddy on a Linux Mint jukebox computer" after it.
 
 ## Requirements
 
@@ -22,7 +22,7 @@ Tailscale is the recommended approach. If it becomes a problem, the section "Alt
 - **The JukeANator app** on each phone or tablet: Android from Google Play, or iPhone and iPad from the App Store. The app keeps playing with the screen off or while you use other apps (such as navigation). A web browser can also be used, but a browser may stop the music when the page is in the background, so the app is recommended in the car.
 - **A JukeANator account on the home jukebox** for each listener. Accounts belong to each server, so an account on jukeanator.com does not sign in to the home jukebox. Stream to Device requires signing in.
 - **A Tailscale account.** The free Personal plan is enough for a household.
-- **The jukebox's port number.** This guide uses `8095` as the example. The port is set by `server.port` in the jukebox's external `application.yml`; use your own port wherever this guide shows `8095`.
+- **The jukebox's port number.** This guide uses `8095` as the example. The port is set by `server.port` in the jukebox's external `application.yml`. That setting is not in the file by default, and without it the jukebox uses port `8080`. Use your own port wherever this guide shows `8095`.
 
 ## Download links
 
@@ -459,3 +459,267 @@ Both can be set up at the same time; they do not interfere with each other. Swit
 - **The address does not load on cellular:** open https://www.duckdns.org and compare the address shown with the router's broadband address (Step 1). If they differ, check the DuckDNS update task (Step 3).
 - **Stream to Device shows "Not available here" on a phone:** Step 8 is missing, or the jukebox was not restarted afterwards.
 - **To see Caddy's messages:** stop the service with `sc.exe stop caddy`, run Caddy in an administrator PowerShell as in Step 7, and read its output. Start the service again afterwards.
+
+## Installing the jukebox on Linux Mint
+
+This section installs a standalone home jukebox on a Linux Mint computer that is also used for other things, for example as a Jellyfin server. The full Linux guide, [LinuxConfig.md](../LinuxConfig.md), is written for a jukebox in a bar, which runs nothing else; a home jukebox needs only part of it. Each step below names the part of LinuxConfig.md that has the details.
+
+The steps assume the jukebox runs as your own Linux account, from the folder `~/jukeanator`, with its settings in `~/kiosk/config` and its data in `~/kiosk/data`, as `go.sh` sets them.
+
+Start from a new installation, not a copy of another jukebox's `application.yml`. A copy can carry over settings that do not belong on a home jukebox, such as slave mode, the master's address and its location API key.
+
+### Install step 1: Install Java and VLC
+
+```bash
+sudo apt update
+sudo apt install openjdk-25-jre vlc
+java -version
+vlc --version
+```
+
+`java -version` must report 21 or later, and `vlc --version` must report 3.x. Use the VLC package from the Mint repositories, not the Flatpak or Snap version, which the jukebox cannot use. If `openjdk-25-jre` is not found, install `openjdk-21-jre` instead. Details: "Prerequisite: Java 21 or later" and "Prerequisite: media player" in LinuxConfig.md.
+
+### Install step 2: Copy the WAR
+
+Create the folder and copy `jukeanator-engine-0.0.1-SNAPSHOT.war` into it, for example from a USB drive or a network share:
+
+```bash
+mkdir -p ~/jukeanator
+cp /path/to/jukeanator-engine-0.0.1-SNAPSHOT.war ~/jukeanator/
+```
+
+### Install step 3: Set the environment variables
+
+Set `JWT_SECRET`, `DISCOGS_CONSUMER_KEY` and `DISCOGS_CONSUMER_SECRET` in `~/.profile`, as described in "Install JukeANator", Step 2 of LinuxConfig.md, then sign out and back in. `JWT_SECRET` matters for Stream to Device: without it, every restart of the jukebox signs out every phone.
+
+### Install step 4: Create go.sh
+
+Create `~/jukeanator/go.sh` with the script in "Install JukeANator", Step 3 of LinuxConfig.md. Since Java is installed rather than bundled, delete its `export PATH=...` line. Then make it executable:
+
+```bash
+chmod +x ~/jukeanator/go.sh
+```
+
+If the script was copied from a Windows computer, also run `sed -i 's/\r$//' ~/jukeanator/go.sh`; otherwise bash fails with errors such as `$'\r': command not found`.
+
+### Install step 5: First start
+
+```bash
+~/jukeanator/go.sh
+```
+
+On the first start the jukebox creates `~/kiosk/config/application.yml`, set up as a standalone jukebox, and opens its Settings screen. Then:
+- Accept the license agreement.
+- Register the computer with the email and passcode of a customer that has a **Professional** license. Stream to Device is offered only on a Professional jukebox.
+- When asked to scan for songs, choose the music folder. It can be the same folder Jellyfin uses.
+
+When it is running, choose **Exit** on the Admin screen, so the settings below can be changed.
+
+### Install step 6: Change the settings for a home jukebox
+
+Open `~/kiosk/config/application.yml` in a text editor, for example with `xed ~/kiosk/config/application.yml`, and change the following.
+
+**The media player.** Under `song-player:`, set `player-type: vlc`. The default, `winamp`, is for Windows only.
+
+**The server section.** Add `port`, `address` and `forward-headers-strategy` inside the existing `server:` section, as shown in the "Linux Mint checklist, start to finish" at the end of this guide. Do not add a second `server:` line.
+
+**The jukebox window.** Under `user-interface:`, set `always-on-top: false`. By default the jukebox window covers the whole screen and keeps other windows from appearing over it, which suits a bar but not a computer that is also used for other things.
+
+**Email verification.** Under `email:`, set `verification-required: false`. By default, a new account cannot sign in until its owner opens a link sent by email, and a home jukebox normally has no email (SMTP) settings to send it. Alternatively, keep it `true` and set the `SMTP_HOST`, `SMTP_USERNAME` and `SMTP_PASSWORD` environment variables, which the Recover Password link also needs.
+
+Save the file and start `go.sh` again. Then, on the computer, open `http://localhost:8095/app/`: the Web UI should load. Create an account there for each listener.
+
+### Install step 7: Start the jukebox automatically
+
+So the jukebox comes back after a restart or power cut:
+- **Start go.sh at sign-in:** follow "Auto-Start JukeANator at Power-On", Step 3 in LinuxConfig.md, using `/home/YOUR-USER-NAME/jukeanator/go.sh` as the command.
+- **Sign in automatically:** follow "Kiosk Mode Settings", Step 4 in LinuxConfig.md. Without it, the jukebox starts only after someone signs in.
+- **Power on after a power cut:** optional, "Auto-Start JukeANator at Power-On", Step 1 in LinuxConfig.md.
+- **Never sleep:** in **System Settings**, then **Power Management**, set **Suspend when inactive** to **Never**. Optionally, also follow "Kiosk Mode Settings", Step 3, which blocks sleep entirely.
+
+The other parts of LinuxConfig.md (touchscreens, the remaining kiosk mode settings, and Wi-Fi at a location) are for a jukebox in a bar and are not needed here. Its "Network Security" section is replaced by the Caddy steps below.
+
+## Alternative: Caddy on a Linux Mint jukebox computer
+
+This section is for a jukebox computer that runs Linux Mint (or another Ubuntu or Debian based Linux) instead of Windows. Read "Alternative: port forwarding with Caddy" above first: how it works, what to consider first, and the router steps are the same. Only the steps on the jukebox computer itself differ.
+
+The examples again use `myjukebox` as the DuckDNS name and `192.168.1.226` as the jukebox computer's home address.
+
+### Linux step 1: Do the router and DuckDNS steps
+
+Follow these steps from the Windows section, unchanged:
+- Step 1: Check that the home has a public address.
+- Step 2: Create a DuckDNS name.
+- Step 4: Give the jukebox computer a fixed home address.
+- Step 5: Forward ports 443 and 80.
+
+### Linux step 2: Keep the DuckDNS name up to date
+
+A small script, run every 5 minutes by cron, tells DuckDNS the home's current address. In a terminal, run the following, replacing `myjukebox` and `YOUR-TOKEN` with your own:
+
+```bash
+mkdir -p ~/duckdns && cd ~/duckdns
+cat > duck.sh <<'EOF'
+#!/bin/sh
+echo url="https://www.duckdns.org/update?domains=myjukebox&token=YOUR-TOKEN&ip=" | curl -sS -o "$HOME/duckdns/duck.log" -K -
+EOF
+chmod 700 duck.sh
+./duck.sh && cat duck.log
+```
+
+The last command should print `OK`. Then add it to cron:
+
+```bash
+(crontab -l 2>/dev/null; echo "*/5 * * * * $HOME/duckdns/duck.sh >/dev/null 2>&1") | crontab -
+```
+
+The script passes the token to curl on its standard input, so it does not appear in the list of running programs.
+
+### Linux step 3: Install Caddy
+
+Install Caddy from its official package repository, so that it is updated with the rest of the system:
+
+```bash
+sudo apt install -y debian-keyring debian-archive-keyring apt-transport-https curl
+curl -1sLf 'https://dl.cloudsmith.io/public/caddy/stable/gpg.key' | sudo gpg --dearmor -o /usr/share/keyrings/caddy-stable-archive-keyring.gpg
+curl -1sLf 'https://dl.cloudsmith.io/public/caddy/stable/debian.deb.txt' | sudo tee /etc/apt/sources.list.d/caddy-stable.list
+sudo chmod o+r /usr/share/keyrings/caddy-stable-archive-keyring.gpg /etc/apt/sources.list.d/caddy-stable.list
+sudo apt update
+sudo apt install caddy
+```
+
+The package installs Caddy as a systemd service, which starts with the computer. Its settings are in `/etc/caddy/Caddyfile`.
+
+### Linux step 4: Configure Caddy
+
+Open the settings file with `sudo nano /etc/caddy/Caddyfile`, delete the sample it contains, and enter the text below. Use your own DuckDNS name. Leave out the Jellyfin part if Jellyfin is not used.
+
+```
+jukebox.myjukebox.duckdns.org {
+    reverse_proxy 127.0.0.1:8095
+}
+
+jellyfin.myjukebox.duckdns.org {
+    reverse_proxy 127.0.0.1:8096
+}
+```
+
+Save the file (Ctrl+O, Enter, then Ctrl+X), then check it, apply it and watch Caddy's messages:
+
+```bash
+sudo caddy validate --config /etc/caddy/Caddyfile
+sudo systemctl reload caddy
+journalctl -u caddy -f
+```
+
+When the messages report that a certificate was obtained for each name, press Ctrl+C. Caddy keeps running as a service.
+
+After changing the Caddyfile later, run `sudo systemctl reload caddy` again.
+
+### Linux step 5: Allow ports 443 and 80 through the firewall
+
+Linux Mint's firewall, ufw, is off unless it was turned on. Check it with `sudo ufw status`. If it reports `active`, allow the two ports:
+
+```bash
+sudo ufw allow 80/tcp
+sudo ufw allow 443/tcp
+```
+
+Do not allow 8095 or 8096 from the internet; only Caddy reaches them, from inside the computer.
+
+With ufw active, Jellyfin is also blocked for devices on the home network, such as a TV, that connect to it directly at `http://192.168.1.x:8096`. To allow them, using your home network's range:
+
+```bash
+sudo ufw allow from 192.168.1.0/24 to any port 8096 proto tcp
+```
+
+### Linux step 6: Tell the jukebox and Jellyfin they are behind Caddy
+
+Follow Step 8 and Step 9 from the Windows section, unchanged. Step 8 is required for Stream to Device: without `server.forward-headers-strategy: native` in the jukebox's external `application.yml`, every connection through Caddy appears to come from the jukebox computer itself. See also `server.address` in the "Linux Mint checklist" below, which limits the jukebox to connections through Caddy.
+
+### Linux step 7: Keep the computer awake
+
+Open **System Settings**, then **Power Management**. Set the options to suspend the computer to **Never** for when it is on AC power. Turning off the screen is fine.
+
+### Linux step 8: Connect the apps
+
+Follow Step 10 from the Windows section, unchanged. The section "Using these addresses at home" also applies.
+
+### Caddy on Linux troubleshooting
+
+- **To see Caddy's messages:** run `journalctl -u caddy -f`, or `journalctl -u caddy --since "1 hour ago"` for recent ones.
+- **Caddy reports that it cannot obtain certificates:** check that port 80 is forwarded and allowed through ufw, and that the DuckDNS page shows the home's current address. Check also that no other program uses port 80 or 443: `sudo ss -ltnp | grep -E ':(80|443) '` should list only Caddy.
+- **The DuckDNS name shows an old address:** run `~/duckdns/duck.sh` and check that `~/duckdns/duck.log` contains `OK`. Check that `crontab -l` lists the script.
+- **Stream to Device shows "Not available here" on a phone:** Step 8 of the Windows section is missing, or the jukebox was not restarted afterwards.
+- **To stop using Caddy:** delete the two port forwarding entries on the router, then run `sudo systemctl disable --now caddy`.
+
+### Linux Mint checklist, start to finish
+
+This checklist covers the whole setup on a Linux Mint jukebox computer that also runs Jellyfin, in order. The commands are given in the Linux steps above; each item names the step to use. Install the jukebox first, as described in "Installing the jukebox on Linux Mint" above.
+
+Ports used:
+- **8095:** the jukebox. Only Caddy, on the same computer, connects to it.
+- **8096:** Jellyfin. Caddy connects to it; it also stays reachable directly on the home network.
+- **80 and 443:** Caddy. These are the only ports forwarded on the router.
+
+None of the settings below are in the jukebox's external `application.yml` by default; without them, the jukebox listens on port 8080 on every network connection. The file already has a `server:` section, with compression settings. Add the three lines inside that section, so that it reads:
+
+```yaml
+server:
+  port: 8095
+  address: 127.0.0.1
+  forward-headers-strategy: native
+  compression:
+    enabled: true
+    mime-types: application/json,text/html,text/css,text/javascript,application/javascript
+    min-response-size: 2KB
+```
+
+Do not add a second `server:` line to the file: the jukebox then fails to start, reporting a duplicate key.
+
+- `port: 8095` sets the jukebox's port. Without it, the jukebox uses 8080.
+- `address: 127.0.0.1` accepts connections from the jukebox computer only, so the jukebox is reached through Caddy and nothing else. Remove this line only if phones at home must reach the jukebox directly at `http://192.168.1.x:8095`.
+- `forward-headers-strategy: native` is required for Stream to Device through Caddy.
+
+#### A. Prepare the jukebox and Jellyfin
+
+1. Set the jukebox's `server` section as shown above.
+2. Restart the jukebox, then open `http://localhost:8095/app/` on the jukebox computer. The Web UI should load.
+3. In the jukebox's Settings screen, turn on **Enable Stream to Device** and set **Maximum concurrent streams**, for example to 2.
+4. Open `http://localhost:8096` on the jukebox computer. Jellyfin should load.
+5. In the Jellyfin **Dashboard**, open **Networking**. Turn on **Allow remote connections to this server**, add `127.0.0.1` to **Known proxies**, save, and restart Jellyfin.
+6. Keep the computer awake: Linux step 7.
+7. Run `hostname -I` in a terminal and write down the computer's home address, `192.168.1.x`.
+
+#### B. Router
+
+1. Check that the home has a public address: Step 1 of the Windows section. If it does not, stop here; use Tailscale instead.
+2. Give the jukebox computer a fixed home address, the one from item A7: Step 4 of the Windows section.
+3. Forward TCP ports 443 and 80 to the jukebox computer: Step 5 of the Windows section. Do not forward 8095 or 8096.
+
+#### C. DuckDNS
+
+1. Create the DuckDNS name and copy the token: Step 2 of the Windows section.
+2. Create the update script and schedule it: Linux step 2. The script must print `OK`, and `crontab -l` must list it.
+
+#### D. Caddy
+
+1. Install Caddy: Linux step 3.
+2. Write the Caddyfile, with the jukebox at `127.0.0.1:8095` and Jellyfin at `127.0.0.1:8096`: Linux step 4.
+3. Validate and reload it, then watch the messages until a certificate is obtained for both names: Linux step 4.
+4. Allow ports 80 and 443 if ufw is active: Linux step 5.
+
+#### E. Test from a phone, with Wi-Fi off
+
+1. In the phone's web browser, open `https://jukebox.myjukebox.duckdns.org/app/`. The Web UI should load, with a padlock.
+2. In the JukeANator app, open **Settings**, set **Private Server URL** to `https://jukebox.myjukebox.duckdns.org`, tap **Test Connection**, then **Save**. Sign in with your account on the home jukebox, then turn on **Stream to Device**.
+3. In the Jellyfin app or Finamp, add the server `https://jellyfin.myjukebox.duckdns.org`, sign in with your Jellyfin account, and play something.
+4. Turn the phone's Wi-Fi back on and check both addresses again. If they do not load at home, see "Using these addresses at home" in the Windows section; with `address: 127.0.0.1` set, the jukebox can only be reached at home through Caddy, so remove that line if needed.
+
+#### F. Restart the computer and check again
+
+1. Restart the jukebox computer.
+2. Run `systemctl is-active caddy jellyfin`. Both should report `active`.
+3. Open `http://localhost:8095/app/`. If the jukebox did not start by itself, set it to start automatically before relying on it away from home.
+4. After 5 minutes, check that `~/duckdns/duck.log` still contains `OK`.
+5. Repeat item E1 with the phone's Wi-Fi off.

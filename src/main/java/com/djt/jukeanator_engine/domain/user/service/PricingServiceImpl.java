@@ -1,7 +1,9 @@
 package com.djt.jukeanator_engine.domain.user.service;
 
 import java.util.List;
+import org.springframework.beans.factory.ObjectProvider;
 import com.djt.jukeanator_engine.config.AppProperties;
+import com.djt.jukeanator_engine.domain.license.service.LicenseService;
 import com.djt.jukeanator_engine.domain.location.model.LocationEntity;
 import com.djt.jukeanator_engine.domain.location.service.LocationService;
 import com.djt.jukeanator_engine.domain.user.config.AddFundsProperties;
@@ -14,14 +16,32 @@ public class PricingServiceImpl implements PricingService {
   private final JukeANatorUserInterfaceProperties userInterfaceProperties;
   private final LocationService locationService;
   private final List<CreditPackageDto> ownCreditPackages;
+  private final ObjectProvider<LicenseService> licenseServiceProvider;
 
   public PricingServiceImpl(AppProperties appProperties,
       JukeANatorUserInterfaceProperties userInterfaceProperties, LocationService locationService,
-      AddFundsProperties addFundsProperties) {
+      AddFundsProperties addFundsProperties,
+      ObjectProvider<LicenseService> licenseServiceProvider) {
     this.appProperties = appProperties;
     this.userInterfaceProperties = userInterfaceProperties;
     this.locationService = locationService;
     this.ownCreditPackages = CreditPackageCatalog.validate(addFundsProperties.toCreditPackages());
+    this.licenseServiceProvider = licenseServiceProvider;
+  }
+
+  /**
+   * Free play for the Web/Mobile UI: a standalone server (a customer's own jukebox) whose license
+   * is not in commercial mode, e.g. Professional -- the same rule that puts the JFC/Swing kiosk in
+   * free play (see {@code JukeANatorFrame}). Read on every call, so a license change applies at
+   * once. Master and slave always charge (a slave's web patrons are charged on master).
+   */
+  private boolean isFreePlay() {
+
+    if (!appProperties.isStandalone()) {
+      return false;
+    }
+    LicenseService licenseService = licenseServiceProvider.getIfAvailable();
+    return licenseService != null && !licenseService.isCommercialModeEnabled();
   }
 
   @Override
@@ -48,7 +68,8 @@ public class PricingServiceImpl implements PricingService {
           userInterfaceProperties.getFiveDollarBonusCredits(),
           userInterfaceProperties.getTenDollarBonusCredits(),
           userInterfaceProperties.getWebCostMultiplier(),
-          userInterfaceProperties.isDisplayCurrencyForCost());
+          userInterfaceProperties.isDisplayCurrencyForCost(),
+          isFreePlay());
     }
 
     LocationEntity location =

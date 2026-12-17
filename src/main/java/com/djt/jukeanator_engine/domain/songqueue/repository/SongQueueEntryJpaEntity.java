@@ -11,7 +11,6 @@ import jakarta.persistence.SequenceGenerator;
 import jakarta.persistence.Table;
 import org.hibernate.annotations.CreationTimestamp;
 import org.hibernate.annotations.UpdateTimestamp;
-import com.djt.jukeanator_engine.domain.common.model.AbstractPersistentEntity;
 import com.djt.jukeanator_engine.domain.songqueue.dto.SongIdentifier;
 
 /**
@@ -28,11 +27,21 @@ import com.djt.jukeanator_engine.domain.songqueue.dto.SongIdentifier;
 @Table(name = "song_queue")
 public class SongQueueEntryJpaEntity {
 
+  /** Ids reserved per trip to {@link #SONG_QUEUE_SEQUENCE}; also the repository's batch size. */
+  static final int ID_ALLOCATION_SIZE = 50;
+
+  /**
+   * Own id counter (table, created by V8__song_queue_seq.sql), not the shared {@code
+   * persistent_identity_seq}: storeAggregateRoot re-inserts the whole queue on every change, and
+   * reserving {@link #ID_ALLOCATION_SIZE} ids per trip, rather than one per row, cuts the database
+   * round trips for a 200-song queue from about 400 to about 4.
+   */
+  static final String SONG_QUEUE_SEQUENCE = "song_queue_seq";
+
   @Id
-  @GeneratedValue(strategy = GenerationType.SEQUENCE,
-      generator = AbstractPersistentEntity.PERSISTENT_IDENTITY_SEQUENCE)
-  @SequenceGenerator(name = AbstractPersistentEntity.PERSISTENT_IDENTITY_SEQUENCE,
-      sequenceName = AbstractPersistentEntity.PERSISTENT_IDENTITY_SEQUENCE, allocationSize = 1)
+  @GeneratedValue(strategy = GenerationType.SEQUENCE, generator = SONG_QUEUE_SEQUENCE)
+  @SequenceGenerator(name = SONG_QUEUE_SEQUENCE, sequenceName = SONG_QUEUE_SEQUENCE,
+      allocationSize = ID_ALLOCATION_SIZE)
   @Column(name = "persistent_identity")
   private Integer persistentIdentity;
 

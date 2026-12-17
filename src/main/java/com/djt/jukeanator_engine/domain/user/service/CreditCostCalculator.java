@@ -12,6 +12,9 @@ package com.djt.jukeanator_engine.domain.user.service;
  * made a priority play, their later ones reuse its level (same cost, queued behind it). That rule
  * lives in {@code AddSongToQueueCard}/{@code CreditManager} (JFC/Swing, per credit session) and
  * {@code SongQueueController} (web, while the user's priority play is still queued).
+ *
+ * <p>In free play ({@link PricingConfig#freePlay()}) every cost is 0, so callers' afford checks
+ * pass and nothing is deducted or recorded.
  */
 public final class CreditCostCalculator {
 
@@ -33,6 +36,9 @@ public final class CreditCostCalculator {
    * queues at priority 2 or higher.
    */
   public static int webQueueAddCost(PricingConfig config, int priority, boolean priorityPlay) {
+    if (config.freePlay()) {
+      return 0;
+    }
     int swingCost = priorityPlay ? Math.max(1, priority - 1) * config.priorityCostMultiplier()
         : SWING_NORMAL_PLAY_COST;
     return swingCost * config.webCostMultiplier();
@@ -40,6 +46,9 @@ public final class CreditCostCalculator {
 
   /** Cost to reorder/remove an already-queued song, mirroring QueuePanel.computeCost. */
   public static int webQueueActionCost(PricingConfig config, int priority) {
+    if (config.freePlay()) {
+      return 0;
+    }
     int swingCost = Math.max(1, priority * SWING_QUEUE_ACTION_MULTIPLIER);
     return swingCost * config.webCostMultiplier();
   }

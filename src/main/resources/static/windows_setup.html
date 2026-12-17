@@ -436,10 +436,18 @@ powercfg /query SCHEME_CURRENT SUB_SLEEP STANDBYIDLE</pre>
 <p>Windows treats a <b>Public</b> network as untrusted: network discovery and file and printer sharing are off, and Windows Firewall blocks incoming connections. In <b>Settings</b>, then <b>Network &amp; internet</b>, then <b>Wi-Fi</b>, click the network's properties and set <b>Network profile type</b> to <b>Public network</b>. Do this for every Wi-Fi network the jukebox joins. To check it, run this in PowerShell; every network must show <code>Public</code>:</p>
 <pre>Get-NetConnectionProfile | Select-Object Name, NetworkCategory</pre>
 <h4 id="network-security-step-2-accept-connections-from-this-pc-only">Step 2: Accept connections from this PC only</h4>
-<p>By default the application listens on every network connection (port 8080). Add these lines to the end of the external <code>application.yml</code> (in <code>--app.config-dir</code>), then restart the application:</p>
+<p>By default the application listens on every network connection (port 8080). In the external <code>application.yml</code> (in <code>--app.config-dir</code>), add <code>address: 127.0.0.1</code> inside the <code>server:</code> section, then restart the application. A file created by the application on its first run already has a <code>server:</code> section, holding compression settings; with the line added, it reads:</p>
+<pre>server:
+  address: 127.0.0.1
+  compression:
+    enabled: true
+    mime-types: application/json,text/html,text/css,text/javascript,application/javascript
+    min-response-size: 2KB</pre>
+<p>If the file has no <code>server:</code> section, add these two lines at the end instead:</p>
 <pre>server:
   address: 127.0.0.1</pre>
-<p>The jukebox screen talks to the application inside the same program, so nothing else needs port 8080. Leave them out only for a standalone jukebox whose Web Interface must be opened from phones or computers on the local network.</p>
+<p>Never add a second <code>server:</code> line to the file: the application then fails to start, reporting a duplicate key.</p>
+<p>The jukebox screen talks to the application inside the same program, so nothing else needs port 8080. Leave the <code>address</code> line out only for a standalone jukebox whose Web Interface must be opened from phones or computers on the local network.</p>
 <h4 id="network-security-step-3-make-mysql-local-only-only-if-mysql-is-installed">Step 3: Make MySQL local-only (only if MySQL is installed)</h4>
 <p>The MySQL installer listens on every network connection and adds firewall rules (<code>Port 3306</code> and <code>Port 33060</code>) that allow incoming connections on all networks, including public ones. Skip this step if the application stores its data as files (no MySQL).</p>
 <p>Open the MySQL settings file in Notepad as Administrator. It is <code>my.ini</code> in <code>C:\ProgramData\MySQL\MySQL Server 8.4</code> (or <code>MySQL Server 8.0</code> for an older install; <code>C:\ProgramData</code> is hidden, so type the path into the address bar). Under the <code>[mysqld]</code> line, add:</p>

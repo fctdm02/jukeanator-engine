@@ -2463,6 +2463,23 @@ input {
   position: static;
 }
 
+/* Free play (app.js freePlay(): a non-commercial private server) has no bottom tab bar, so the
+   screens themselves keep clear of the device's own bottom bar, as .bottom-tabs did. */
+.free-play .app-frame,
+.free-play .search-screen,
+.free-play .search-results-screen,
+.free-play .sub-screen:not(:has(> .sub-footer)),
+.free-play .sub-footer {
+  padding-bottom: env(safe-area-inset-bottom, 0px);
+}
+
+/* Help: text about funds, costs and credits (.help-paid) is hidden in free play, where
+   .help-free text takes its place. */
+.free-play .help-paid,
+html:not(.free-play) .help-free {
+  display: none;
+}
+
 .playlist-sort-band {
   margin: -0.75rem -1rem 0.75rem;
   padding: 0.85rem 1rem;

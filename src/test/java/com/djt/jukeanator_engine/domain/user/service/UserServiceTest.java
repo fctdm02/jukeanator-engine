@@ -1781,6 +1781,25 @@ public class UserServiceTest extends AbstractServiceIntegrationTest {
   }
 
   @Test
+  void freePlay_queueOperationsNeedNoCreditsAndChargeNothing() {
+
+    when(pricingService.resolvePricingConfig(any()))
+        .thenReturn(new PricingConfig(2, 3, 3, 10, 2, false, true));
+    account().setNumCredits(0);
+    int usagesBefore = account().getSongCreditUsages().size();
+
+    userServiceImpl.requireAffordableQueueAdd(REGISTERED_EMAIL, 42, 1, false);
+    userServiceImpl.requireAffordableQueueAdd(REGISTERED_EMAIL, 42, 5, true);
+    userServiceImpl.requireAffordableQueueAction(REGISTERED_EMAIL, 3, 42);
+    assertEquals(Integer.MAX_VALUE,
+        userServiceImpl.getAffordableQueueAddCount(REGISTERED_EMAIL, 42, 1, false));
+
+    userServiceImpl.chargeCreditsForQueueAction(REGISTERED_EMAIL, 3, 42);
+    assertEquals(0, account().getNumCredits());
+    assertEquals(usagesBefore, account().getSongCreditUsages().size(), "nothing is recorded");
+  }
+
+  @Test
   void requireAffordableQueueAction_refusesWhenTheBalanceFallsShort() {
 
     // priority 1: max(1, 1 * 3) * webCostMultiplier 2 = 6 -- exactly the balance of 6

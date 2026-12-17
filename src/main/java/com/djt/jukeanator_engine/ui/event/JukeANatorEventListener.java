@@ -15,7 +15,6 @@ import com.djt.jukeanator_engine.domain.songplayer.event.SongPlaybackPausedEvent
 import com.djt.jukeanator_engine.domain.songplayer.event.SongPlaybackStartedEvent;
 import com.djt.jukeanator_engine.domain.songplayer.event.SongPlaybackStoppedEvent;
 import com.djt.jukeanator_engine.domain.songplayer.service.SongPlayerService;
-import com.djt.jukeanator_engine.domain.songqueue.event.MultipleSongsAddedToQueueEvent;
 import com.djt.jukeanator_engine.domain.songqueue.event.SongQueueChangedEvent;
 import com.djt.jukeanator_engine.domain.songqueue.service.SongQueueService;
 import com.djt.jukeanator_engine.ui.components.JukeANatorFrame;
@@ -54,14 +53,6 @@ public class JukeANatorEventListener {
     frame.setGenres(songLibraryService.getGenres(songLibraryService.getOwnLocationId()));
   }
 
-  @EventListener
-  public void handleMultipleSongsAddedToQueueEvent(MultipleSongsAddedToQueueEvent event) {
-
-    if (frame == null) return;
-    
-    frame.refreshMusicByPopularityResults();
-  }
-  
   @EventListener
   public void handleSongQueueChangedEvent(SongQueueChangedEvent event) {
     

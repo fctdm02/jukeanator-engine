@@ -2,9 +2,9 @@ package com.djt.jukeanator_engine;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.after;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.spy;
-import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -66,6 +66,9 @@ import com.djt.jukeanator_engine.domain.songqueue.service.SongQueueServiceImpl;
 @TestPropertySource(properties = { "app.repository-type=jpa" })
 class SongQueueServiceJpaBatchWriteTest {
 
+  /** The service saves the queue on a background thread; wait this long, then count the saves. */
+  private static final long BACKGROUND_SAVE_WAIT_MS = 1000;
+
   private static final int ALBUM_ID = 501;
   private static final int SONG_COUNT = 5;
 
@@ -94,7 +97,7 @@ class SongQueueServiceJpaBatchWriteTest {
         multipleSongsRequest(locationId, SONG_COUNT));
 
     assertEquals(SONG_COUNT, added.size(), "every song in the batch was queued");
-    verify(repository, times(1)).storeAggregateRoot(any());
+    verify(repository, after(BACKGROUND_SAVE_WAIT_MS).times(1)).storeAggregateRoot(any());
   }
 
   @Test
@@ -114,7 +117,7 @@ class SongQueueServiceJpaBatchWriteTest {
         new AddAlbumToQueueRequest(SongQueueService.LOCAL_USERNAME, ALBUM_ID, 0));
 
     assertEquals(SONG_COUNT, added.size(), "every song on the album was queued");
-    verify(repository, times(1)).storeAggregateRoot(any());
+    verify(repository, after(BACKGROUND_SAVE_WAIT_MS).times(1)).storeAggregateRoot(any());
   }
 
   // ── Helpers ──────────────────────────────────────────────────────────────────

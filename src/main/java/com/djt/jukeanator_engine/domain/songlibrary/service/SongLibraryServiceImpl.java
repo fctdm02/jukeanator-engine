@@ -18,6 +18,9 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.Supplier;
 import java.util.stream.Collectors;
 import org.slf4j.Logger;
@@ -27,6 +30,8 @@ import org.springframework.context.event.EventListener;
 import com.djt.jukeanator_engine.config.AppProperties;
 import com.djt.jukeanator_engine.domain.common.exception.EntityDoesNotExistException;
 import com.djt.jukeanator_engine.domain.common.exception.ResourceNotFoundException;
+import com.djt.jukeanator_engine.domain.common.security.SecurityContextPropagatingRunnable;
+import com.djt.jukeanator_engine.domain.common.security.SystemPrincipal;
 import com.djt.jukeanator_engine.domain.common.service.AggregateRootService;
 import com.djt.jukeanator_engine.domain.common.service.command.model.CommandRequest;
 import com.djt.jukeanator_engine.domain.common.service.command.model.CommandResponse;
@@ -87,6 +92,20 @@ public class SongLibraryServiceImpl
       "ABCDEFGHIJKLMNOPQRSTUVWXYZ" + "0123456789" + "',. !@#$%^&*\"()[]/\\\\?:;";
 
   private final ApplicationEventPublisher eventPublisher;
+
+  /**
+   * Publishes {@link SongStatisticsChangedEvent} after a song is queued (see
+   * {@link #publishSongStatisticsChangedInBackground()}). One thread, so refreshes never overlap.
+   */
+  private final ExecutorService statisticsRefreshExecutor =
+      Executors.newSingleThreadExecutor(runnable -> {
+        Thread thread = new Thread(runnable, "song-statistics-refresh");
+        thread.setDaemon(true);
+        return thread;
+      });
+  /** True while a refresh is queued and has not yet started. */
+  private final AtomicBoolean statisticsRefreshPending = new AtomicBoolean(false);
+
   private final String dataDir;
   private final SongLibraryRepository songLibraryRepository;
   private final LocationService locationService;
@@ -1718,9 +1737,8 @@ public class SongLibraryServiceImpl
           songId, 
           numPlays);
 
-      // Publish the event
-      eventPublisher.publishEvent(new SongStatisticsChangedEvent());
-      
+      publishSongStatisticsChangedInBackground();
+
     } catch (EntityDoesNotExistException ednee) {
       throw new SongLibraryServiceException("Could not increment num plays for: " + event.queueEntry(),
           ednee);
@@ -1753,13 +1771,33 @@ public class SongLibraryServiceImpl
             numPlays);
       }
 
-      // Publish the event
-      eventPublisher.publishEvent(new SongStatisticsChangedEvent());
+      publishSongStatisticsChangedInBackground();
 
     } catch (EntityDoesNotExistException ednee) {
       throw new SongLibraryServiceException("Could not increment num plays for: " + event.queueEntries(),
           ednee);
     }
+  }
+
+  /**
+   * Publishes {@link SongStatisticsChangedEvent} on the {@code song-statistics-refresh} thread
+   * instead of the caller's. Its listeners recompute the genres and "by popularity" lists for the
+   * kiosk screen and the WebSocket broadcast (about 0.4 s together), which a queue add no longer
+   * waits for: they only refresh other screens. A burst of adds produces at most one queued
+   * refresh, and it runs after the play counts it reflects were updated.
+   */
+  private void publishSongStatisticsChangedInBackground() {
+    if (!statisticsRefreshPending.compareAndSet(false, true)) {
+      return; // the refresh already waiting will include this play
+    }
+    statisticsRefreshExecutor.execute(new SecurityContextPropagatingRunnable(() -> {
+      statisticsRefreshPending.set(false);
+      try {
+        eventPublisher.publishEvent(new SongStatisticsChangedEvent());
+      } catch (RuntimeException e) {
+        log.error("Could not refresh song statistics in the background", e);
+      }
+    }, SystemPrincipal.SystemAuthenticationToken.INSTANCE));
   }
 
   // Master-only in practice (a slave's own library never publishes this for itself). Evicts the

@@ -85,6 +85,11 @@ spring:
     username: ${DB_USERNAME:jukeanator}
     password: ${DB_PASSWORD:password}
     driver-class-name: ${DB_DRIVER:com.mysql.cj.jdbc.Driver}
+    hikari:
+      data-source-properties:
+        # Lets MySQL Connector/J send a JDBC batch as one multi-row INSERT. Only the song queue
+        # save batches (SongQueueRepositoryJpaImpl); nothing else is affected.
+        rewriteBatchedStatements: true
   jpa:
     hibernate:
       ddl-auto: validate   # Flyway owns the schema; Hibernate only checks the mapping matches

@@ -132,23 +132,54 @@
   // own field defaults) so nothing here can divide/multiply against an unset value.
   const DEFAULT_PRICING_CONFIG = {
     priorityCostMultiplier: 2, webCostMultiplier: 2, creditsPerDollar: 3,
-    displayCurrencyForCost: false,
+    displayCurrencyForCost: false, freePlay: false,
   };
 
   async function loadPricingConfig() {
     if (state.locationId == null) {
       state.pricingConfig = null; // no location chosen yet (master): nothing to price
-      return;
+    } else {
+      try {
+        state.pricingConfig = await api(`/api/users/pricing-config?locationId=${state.locationId}`);
+      } catch {
+        state.pricingConfig = null;
+      }
     }
-    try {
-      state.pricingConfig = await api(`/api/users/pricing-config?locationId=${state.locationId}`);
-    } catch {
-      state.pricingConfig = null;
-    }
+    applyFreePlayClass();
   }
 
   function pricingConfig() {
     return state.pricingConfig || DEFAULT_PRICING_CONFIG;
+  }
+
+  /**
+   * Free play: a customer's own jukebox whose license is not commercial (e.g. Professional), the
+   * same rule that puts the jukebox's own screen in free play (see PricingServiceImpl). Nothing
+   * costs anything there, so Add Funds, costs, credits and the spend confirmations are all hidden.
+   */
+  function freePlay() {
+    return !!(state.pricingConfig && state.pricingConfig.freePlay);
+  }
+
+  /** Marks <html> for free play's CSS (e.g. the bottom safe-area spacing the tab bar gave). */
+  function applyFreePlayClass() {
+    document.documentElement.classList.toggle('free-play', freePlay());
+  }
+
+  /**
+   * Asks the server again whether it is in free play, and reloads the app if that changed (e.g.
+   * the jukebox was restarted with another license or mode while the app stayed open): the reload
+   * reopens the same screen, now with or without Add Funds, costs and credits. Called when the
+   * connection comes back and when the app returns to the foreground.
+   */
+  let freePlayRecheck = null;
+  function recheckFreePlay() {
+    if (starting || freePlayRecheck || state.locationId == null) return;
+    // Only an answer counts: a failed request (e.g. still reconnecting) changes nothing.
+    freePlayRecheck = api(`/api/users/pricing-config?locationId=${state.locationId}`)
+      .then((config) => { if (config && !!config.freePlay !== freePlay()) window.location.reload(); })
+      .catch(() => {})
+      .finally(() => { freePlayRecheck = null; });
   }
 
   // Every Web/Mobile UI cost is the equivalent JFC/Swing cost x webCostMultiplier -- mirrors
@@ -163,6 +194,7 @@
    * (mirrors CreditCostCalculator.webQueueAddCost and AddSongToQueueCard.priorityPlayCost).
    */
   function queueAddCost(priority, isPriorityPlay) {
+    if (freePlay()) return 0;
     const cfg = pricingConfig();
     const swingCost = isPriorityPlay ? Math.max(1, priority - 1) * cfg.priorityCostMultiplier : 1;
     return swingCost * cfg.webCostMultiplier;
@@ -170,6 +202,7 @@
 
   /** Reordering/removing an already-queued song — mirrors QueuePanel's fixed priority * 3 (min 1). */
   function queueActionCost(priority) {
+    if (freePlay()) return 0;
     const cfg = pricingConfig();
     const swingCost = Math.max(1, (priority != null ? priority : 1) * 3);
     return swingCost * cfg.webCostMultiplier;
@@ -638,7 +671,7 @@
    * charged) asks this first. Resolves to true straight away when Confirm Purchase is off.
    */
   function confirmSpend({ title = 'Confirm Purchase', message = '', confirmLabel = 'Confirm' } = {}) {
-    if (!confirmPurchaseEnabled()) return Promise.resolve(true);
+    if (freePlay() || !confirmPurchaseEnabled()) return Promise.resolve(true);
     return showAppConfirm({ title, message, confirmLabel });
   }
 
@@ -647,7 +680,7 @@
    * Resolves straight away when Confirm Results is off.
    */
   function showSpendResult({ title, message }) {
-    if (!confirmResultsEnabled()) return Promise.resolve();
+    if (freePlay() || !confirmResultsEnabled()) return Promise.resolve();
     return showAppAlert({ title, message });
   }
 
@@ -1088,7 +1121,11 @@
   // detour any other way can't leave a stale value for a later Back or login to pick up.
   let pendingCreditsReturn = null;
 
-  /** Sends a patron who tapped a credits-shortfall warning to Add Funds, or to Login if signed out. */
+  /**
+   * Sends a patron who tapped a credits-shortfall warning to Add Funds, or to Login if signed out
+   * (also used when a signed-out patron tries to queue or change the queue at no cost, e.g. in
+   * free play).
+   */
   function handleCreditsShortfall(returnTo) {
     pendingCreditsReturn = returnTo;
     if (!state.token) {
@@ -1316,16 +1353,26 @@
         </header>
         <div class="sub-content">${bodyHtml}</div>
         ${footerHtml ? `<div class="sub-footer">${footerHtml}` : ''}
-        <nav class="bottom-tabs">
-          <button class="bottom-tab ${state.currentMainTab === 'music' ? 'active' : ''}" id="tabMusic">
-            <span class="tab-icon">&#9835;</span><span>Music</span>
-          </button>
-          <button class="bottom-tab ${state.currentMainTab === 'addfunds' ? 'active' : ''}" id="tabAddFunds">
-            <span class="tab-icon">&#128176;</span><span>Add Funds</span>
-          </button>
-        </nav>
+        ${bottomTabsHtml(state.currentMainTab)}
         ${footerHtml ? '</div>' : ''}
       </div>`;
+  }
+
+  /**
+   * The Music / Add Funds tab bar at the bottom of the main and most sub screens. None in free
+   * play: with Add Funds gone, Music would be its only tab (Back still leaves sub screens).
+   */
+  function bottomTabsHtml(activeTab) {
+    if (freePlay()) return '';
+    return `
+        <nav class="bottom-tabs">
+          <button class="bottom-tab ${activeTab === 'music' ? 'active' : ''}" id="tabMusic">
+            <span class="tab-icon">&#9835;</span><span>Music</span>
+          </button>
+          <button class="bottom-tab ${activeTab === 'addfunds' ? 'active' : ''}" id="tabAddFunds">
+            <span class="tab-icon">&#128176;</span><span>Add Funds</span>
+          </button>
+        </nav>`;
   }
 
   function renderSubScreen(screen, params = {}) {
@@ -1445,6 +1492,7 @@
 
   // ── Main frame ──────────────────────────────────────────────────────────
   async function renderMain(tab = 'music') {
+    if (tab === 'addfunds' && freePlay()) tab = 'music'; // nothing to buy in free play
     closeAccountMenu();
     activeContentPanelScrollHandler = null;
     cancelActiveVoiceSearch();
@@ -1462,7 +1510,7 @@
               <button class="location-btn${locationPickable() ? ' location-btn--pickable' : ''}" id="locationBtn">
                 ${locationButtonInnerHtml()}
               </button>
-              <span class="credits-value" id="creditsValue">${creditsWidgetText(0)}</span>
+              ${freePlay() ? '' : `<span class="credits-value" id="creditsValue">${creditsWidgetText(0)}</span>`}
             </div>
             <div class="account-menu-anchor" id="accountMenuAnchor">
               <button class="account-logo-btn" id="accountBtn" aria-haspopup="menu" aria-expanded="false">
@@ -1482,18 +1530,11 @@
 
         <main class="home-content" id="homeContent"></main>
 
-        <nav class="bottom-tabs">
-          <button class="bottom-tab ${tab === 'music' ? 'active' : ''}" id="tabMusic">
-            <span class="tab-icon">&#9835;</span><span>Music</span>
-          </button>
-          <button class="bottom-tab ${tab === 'addfunds' ? 'active' : ''}" id="tabAddFunds">
-            <span class="tab-icon">&#128176;</span><span>Add Funds</span>
-          </button>
-        </nav>
+        ${bottomTabsHtml(tab)}
       </div>`;
 
-    document.getElementById('tabMusic').addEventListener('click', () => renderMain('music'));
-    document.getElementById('tabAddFunds').addEventListener('click', () => {
+    document.getElementById('tabMusic')?.addEventListener('click', () => renderMain('music'));
+    document.getElementById('tabAddFunds')?.addEventListener('click', () => {
       if (!state.token) {
         state.pendingScreen = { screen: 'addfunds' };
         renderLogin();
@@ -2361,7 +2402,9 @@
       .map(b => `<div class="funds-other">${b.numCredits} Credits at ${escHtml(b.locationName || ('location ' + b.locationId))}</div>`)
       .join('');
 
+    // Free play: no funds to show and no purchases or spending to list.
     contentPanel.querySelector('.sub-content').innerHTML = `
+      ${freePlay() ? '' : `
       <div class="account-funds-box">
         <div class="funds-icon">&#128176;</div>
         <div>
@@ -2369,7 +2412,7 @@
           <div class="funds-amount">${balance}</div>
           ${otherBalances}
         </div>
-      </div>
+      </div>`}
 
       <div class="menu-section-label">Personal</div>
       <div class="menu-list">
@@ -2378,11 +2421,12 @@
           <span class="menu-row-label">Manage Account</span>
           <span class="menu-row-arrow">&#8250;</span>
         </button>
+        ${freePlay() ? '' : `
         <button class="menu-row" id="transactionHistoryBtn">
           <span class="menu-row-icon">&#128203;</span>
           <span class="menu-row-label">Transaction History</span>
           <span class="menu-row-arrow">&#8250;</span>
-        </button>
+        </button>`}
       </div>
 
       <div class="menu-section-label">General</div>
@@ -2413,7 +2457,7 @@
       <button class="menu-list logout-row" id="logoutBtn">Log Out</button>`;
 
     document.getElementById('manageAccountBtn').addEventListener('click', () => navigateSub('manage-account', { profile }));
-    document.getElementById('transactionHistoryBtn').addEventListener('click', () => navigateSub('transaction-history'));
+    document.getElementById('transactionHistoryBtn')?.addEventListener('click', () => navigateSub('transaction-history'));
     document.getElementById('helpBtn').addEventListener('click', () => navigateSub('help'));
     // Native app: add the store version once the plugin answers (the label may be gone by then).
     nativeAppInfo().then((appInfo) => {
@@ -2710,7 +2754,9 @@
     // The Private Server URL field shows the private server in use, or else the one used most
     // recently, so choosing Private Server URL is enough to switch back to it.
     const privateServer = usingPrivate ? currentServer : (serverUrlHistory()[0] || '');
+    // Free play: nothing is ever spent, so there is nothing to confirm.
     contentPanel.innerHTML = subScreenShell('Settings', `
+      ${freePlay() ? '' : `
       <div class="menu-list settings-list">
         <label class="settings-row" for="confirmPurchaseToggle">
           <span class="settings-row-label">Confirm Purchase</span>
@@ -2731,7 +2777,7 @@
           </span>
         </label>
         <div class="settings-desc">Present a summary after funds are used to play music or to change the song queue.</div>
-      </div>
+      </div>`}
 
       <div id="biometricSettingSlot" hidden></div>
 
@@ -2797,10 +2843,10 @@
       updateStreamToDevice();
     });
 
-    document.getElementById('confirmPurchaseToggle').addEventListener('change', (e) => {
+    document.getElementById('confirmPurchaseToggle')?.addEventListener('change', (e) => {
       setConfirmPurchase(e.target.checked);
     });
-    document.getElementById('confirmResultsToggle').addEventListener('change', (e) => {
+    document.getElementById('confirmResultsToggle')?.addEventListener('change', (e) => {
       setConfirmResults(e.target.checked);
     });
     wireBiometricSetting();
@@ -2895,8 +2941,21 @@
       // Public Server URL is already chosen and the private address is as it was.
       testBtn.disabled = busy || !typed;
       resetBtn.disabled = busy || (!privateRadio.checked && typed === initialInput);
+      refreshWarning();
+    }
+
+    // The HTTPS warning depends on whether the typed server charges (see serverUrlWarning): ask
+    // it once typing pauses, then show the warning if it does.
+    let warningLookupTimer = null;
+    function refreshWarning() {
       const { url } = privateRadio.checked ? normalizeServerUrl(input.value) : {};
       warning.textContent = url ? serverUrlWarning(url) : '';
+      clearTimeout(warningLookupTimer);
+      if (!url || !serverFreePlayUnknown(url)) return;
+      warningLookupTimer = setTimeout(async () => {
+        await lookUpServerFreePlay(url);
+        if (warning.isConnected) refreshWarning();
+      }, 600);
     }
 
     function choose(isPrivate) {
@@ -2979,6 +3038,9 @@
       setStatus('Testing connection…');
       const result = await testServerConnection(url);
       setStatus(result.message, result.ok ? 'ok' : 'error');
+      // Ask again whether it charges: it may not have been reachable before.
+      serverFreePlayByUrl.delete(url);
+      refreshWarning();
     }));
 
     cancelBtn.addEventListener('click', () => {
@@ -3010,8 +3072,8 @@
       const serverChanges = !!savedServerUrl();
       if (!await showAppConfirm({
         title: 'Restore Defaults',
-        message: 'Confirm Purchase, Confirm Results and Stream to Device will be turned off and the '
-          + `server set back to the Public Server URL (${publicServer}).`,
+        message: `${freePlay() ? 'Stream to Device' : 'Confirm Purchase, Confirm Results and Stream to Device'}`
+          + ` will be turned off and the server set back to the Public Server URL (${publicServer}).`,
         confirmLabel: 'Restore',
       })) return;
       if (serverChanges && !await confirmServerSwitch()) return;
@@ -3131,7 +3193,34 @@
       return 'Your browser blocks connections to a server without HTTPS from this secure page. '
         + `Open ${url}/app/ in your browser instead.`;
     }
-    return 'Add Funds will not work with a server that does not use HTTPS.';
+    // Only a server known to charge has Add Funds at all: none for a free play server (e.g. a
+    // Professional license), nor while it is unknown (not asked yet, or not reachable).
+    return serverFreePlayByUrl.get(url) === false
+      ? 'Add Funds will not work with a server that does not use HTTPS.' : '';
+  }
+
+  /**
+   * Private Server URL -> whether that server is in free play (true), charges (false), or could not
+   * be asked (null). Filled in by lookUpServerFreePlay for Settings' HTTPS warning.
+   */
+  const serverFreePlayByUrl = new Map();
+
+  /** True when Settings still has to ask `url` whether it is in free play (see serverUrlWarning). */
+  function serverFreePlayUnknown(url) {
+    return url.startsWith('http:') && !isDefaultServerUrl(url)
+      && !serverUrlBlockedAsMixedContent(url) && !serverFreePlayByUrl.has(url);
+  }
+
+  /** Asks the server at `url` whether it is in free play, recording the answer by URL. */
+  async function lookUpServerFreePlay(url) {
+    let free = null;
+    try {
+      // No locationId: a standalone server prices its own location.
+      const res = await fetch(`${url}/api/users/pricing-config`,
+        { cache: 'no-store', signal: timeoutSignal(PROBE_TIMEOUT_MS) });
+      if (res.ok) free = !!(await res.json()).freePlay; // an older server never says: it charges
+    } catch { /* unreachable: leave it unknown */ }
+    serverFreePlayByUrl.set(url, free);
   }
 
   /**
@@ -3274,6 +3363,8 @@
   // One inline document. The table of contents and "Back to top" links scroll within the screen
   // (data-section / data-help-top) instead of using #hash links, which would add browser history
   // entries of their own. Links to Terms and Privacy carry data-nav, as in renderLegal().
+  // Free play (see freePlay()): a section whose 4th element is 'paid' is left out, and the
+  // style sheet hides .help-paid text (about funds, costs and credits) and shows .help-free text.
 
   const HELP_SECTIONS = [
     ['help-getting-started', 'Getting Started', `
@@ -3292,13 +3383,15 @@
       <b>Biometric Login</b> in Settings. After you sign out, you can sign back in with your fingerprint or face
       instead of typing your password.</p>
       <h6>Browsing without an account</h6>
-      <p>You can browse and search a jukebox's music without signing in. You need an account to add funds, play
-      songs, and keep playlists and favorites.</p>`],
+      <p>You can browse and search a jukebox's music without signing in. You need an account to
+      <span class="help-paid">add funds, play songs, and</span><span class="help-free">play songs and</span>
+      keep playlists and favorites.</p>`],
 
     ['help-location', 'Choosing a Location', `
       <p>Every JukeANator jukebox is a separate location. The location button at the top left of the home screen shows
-      the jukebox you are using; tap it to choose another one. The music, the song queue, the price of a play and your
-      credits are all specific to the selected location.</p>
+      the jukebox you are using; tap it to choose another one. The music<span class="help-paid">, the song queue, the
+      price of a play and your credits are all</span><span class="help-free"> and the song queue are</span> specific to
+      the selected location.</p>
       <p>Some jukeboxes accept songs only from people on the premises. At those locations the app asks for your device's
       location when you play a song, and the song can be played only when you are there. If you deny location access,
       you will not be able to play songs at those jukeboxes.</p>`],
@@ -3323,29 +3416,31 @@
       type, last four digits and expiry date, and you can remove it at any time from the payment method screen.</p>
       <h6>Receipts</h6>
       <p>A receipt is emailed to you after each purchase. Every purchase is also listed in
-      <b>My Account &gt; Transaction History</b>.</p>`],
+      <b>My Account &gt; Transaction History</b>.</p>`, 'paid'],
 
     ['help-playing-music', 'Playing Music', `
       <h6>Play Song</h6>
       <p>Tap any song to open its menu, then tap <b>Play Song</b>. The song is added to the end of the location's song
-      queue and its cost in credits is taken from your balance at that location.</p>
+      queue<span class="help-paid"> and its cost in credits is taken from your balance at that location</span>.</p>
       <h6>Play Priority Song</h6>
-      <p>When other people's songs are waiting in the queue, <b>Play Priority Song</b> moves your song ahead of them for
-      a higher number of credits, shown next to the option. It is not offered when the queue is empty or holds only
-      your own songs.</p>
+      <p>When other people's songs are waiting in the queue, <b>Play Priority Song</b> moves your song ahead of
+      them<span class="help-paid"> for a higher number of credits, shown next to the option</span>. It is not offered
+      when the queue is empty or holds only your own songs.</p>
       <h6>Playing several songs at once</h6>
       <p>On an album's page or in one of your playlists, tap <b>Select Multiple</b>, choose the songs and tap
-      <b>Play</b>. The total cost is shown before you play them. A note at the top lists the jukebox's rules: how
+      <b>Play</b>.<span class="help-paid"> The total cost is shown before you play them.</span> A note at the top lists the jukebox's rules: how
       long before a song can be played again, and how many songs by the same artist can play in a row. On an album
       with more songs than that, <b>Select all songs</b> is not offered.</p>
       <h6>Why a song cannot be played</h6>
       <p>A song may be unavailable for a while, for example when it is already in the queue or was played recently, or
-      the jukebox owner may limit requests. The app tells you why when you tap it. If you do not have enough credits,
-      the cost is marked with &#9888; and you can add funds.</p>
+      the jukebox owner may limit requests. The app tells you why when you tap it.<span class="help-paid"> If you do
+      not have enough credits, the cost is marked with &#9888; and you can add funds.</span></p>
+      <div class="help-paid">
       <h6>Confirming purchases</h6>
       <p>To be asked before any credits are spent, turn on <b>Confirm Purchase</b> in
       <b>Settings</b> (tap the account icon at the top of the home screen). To see a summary after credits are
-      spent, turn on <b>Confirm Results</b>.</p>`],
+      spent, turn on <b>Confirm Results</b>.</p>
+      </div>`],
 
     ['help-song-queue', 'The Song Queue', `
       <p>The bar at the top of the home screen shows the song now playing. Tap <b>View Queue</b> to see the songs waiting
@@ -3369,21 +3464,21 @@
       <p><b>My Account &gt; Transaction History</b> lists, newest first, every purchase of funds (the amount, the
       credits received and the payment method) and every use of credits (the location, the song and the credits used),
       at every location you have used. A song's status shows whether it is still <b>Queued</b>, <b>Now Playing</b> or
-      <b>Played</b>. Tap a song at the selected location to open its menu.</p>`],
+      <b>Played</b>. Tap a song at the selected location to open its menu.</p>`, 'paid'],
 
     ['help-settings', 'Settings', `
       <p>Tap the account icon at the top of the home screen and choose <b>Settings</b>. Settings belong to this app on
       this device, not to your account, so they are available whether or not you are signed in.</p>
-      <p><b>Confirm Purchase</b>: when on, the app shows a confirmation screen before funds are used to play music or
+      <p class="help-paid"><b>Confirm Purchase</b>: when on, the app shows a confirmation screen before funds are used to play music or
       to change the song queue. It is off unless you turn it on.</p>
-      <p><b>Confirm Results</b>: when on, the app shows a summary after funds are used to play music or to change
+      <p class="help-paid"><b>Confirm Results</b>: when on, the app shows a summary after funds are used to play music or to change
       the song queue. It is off unless you turn it on.</p>
       <p><b>Public Server URL</b> or <b>Private Server URL</b>: the JukeANator server this app communicates with. The
       Public Server URL is the default; <b>Reset</b> chooses it again. Choose Private Server URL to control your own
       jukebox, e.g. one with a Professional license: type its address, or tap &#9662; to pick one you saved before
       (tap &times; to remove one from that list); <b>Test</b> checks that address. <b>Save</b> and <b>Cancel</b> are
-      available once you have changed something. Accounts belong to each server, so changing servers signs you out. Add Funds is not available on a
-      server that does not use HTTPS.</p>
+      available once you have changed something. Accounts belong to each server, so changing servers signs you out.<span class="help-paid"> Add Funds is not available on a
+      server that does not use HTTPS.</span></p>
       <p><b>Stream to Device</b>: shown when this app is connected to your own jukebox with a Professional license.
       The jukebox's administrator must first turn it on in the jukebox's settings, and may limit how many devices
       stream at the same time; if too many are streaming, try again later.
@@ -3393,27 +3488,29 @@
       only this phone. In a web browser the music may stop when the page is in the background. Another app playing
       sound, or a phone call, pauses it. Some file types, such as WMA, cannot be played by every browser or
       phone.</p>
-      <p><b>Restore Defaults</b> turns Confirm Purchase, Confirm Results and Stream to Device off and sets the server
+      <p><b>Restore Defaults</b> turns <span class="help-paid">Confirm Purchase, Confirm Results and </span>Stream to Device off and sets the server
       back to the Public Server URL. Saved private servers stay in the list.</p>`],
 
     ['help-account', 'Managing Your Account', `
       <p>Under <b>My Account &gt; Manage Account</b> you can change your name in <b>User Profile</b>, change your
-      <b>Password</b>, or <b>Delete Account</b>. Deleting your account permanently removes it, along with any credits
-      remaining on it and your saved cards.</p>
-      <p><b>My Account</b> also shows your credits at the selected location and at any other location where you have
+      <b>Password</b>, or <b>Delete Account</b>. Deleting your account permanently removes it<span class="help-paid">, along with any credits
+      remaining on it and your saved cards</span>.</p>
+      <p class="help-paid"><b>My Account</b> also shows your credits at the selected location and at any other location where you have
       credits.</p>`],
 
     ['help-support', 'Contact Support', `
-      <p>For help with a purchase, a charge you believe was made in error, or anything else, email
-      support (at) jukeanator.com. Please include your Player ID, shown in Transaction History.</p>
+      <p>For help<span class="help-paid"> with a purchase, a charge you believe was made in error, or anything
+      else</span>, email support (at) jukeanator.com.<span class="help-paid"> Please include your Player ID, shown in
+      Transaction History.</span></p>
       <p>See also the <a href="#" data-nav="terms">Terms and Conditions</a> and the
       <a href="#" data-nav="privacy">Privacy Policy</a>.</p>`],
   ];
 
   function renderHelp() {
-    const toc = HELP_SECTIONS.map(([id, title]) =>
+    const helpSections = HELP_SECTIONS.filter(([, , , paid]) => !(paid && freePlay()));
+    const toc = helpSections.map(([id, title]) =>
       `<li><a href="#" data-section="${id}">${title}</a></li>`).join('');
-    const sections = HELP_SECTIONS.map(([id, title, body]) => `
+    const sections = helpSections.map(([id, title, body]) => `
       <section class="help-section" id="${id}">
         <h5>${title}</h5>
         ${body}
@@ -4526,14 +4623,7 @@
           <div class="search-history-list" id="searchHistoryList">
             ${historyHtml(history)}
           </div>
-          <nav class="bottom-tabs">
-            <button class="bottom-tab ${state.currentMainTab === 'music' ? 'active' : ''}" id="tabMusic">
-              <span class="tab-icon">&#9835;</span><span>Music</span>
-            </button>
-            <button class="bottom-tab ${state.currentMainTab === 'addfunds' ? 'active' : ''}" id="tabAddFunds">
-              <span class="tab-icon">&#128176;</span><span>Add Funds</span>
-            </button>
-          </nav>
+          ${bottomTabsHtml(state.currentMainTab)}
         </div>`;
 
       wireBackBtn();
@@ -4784,14 +4874,7 @@
             ${songs.length ? songs.map(songResultRow).join('') : '<div class="search-empty">No songs found</div>'}
           </div>
         </div>
-        <nav class="bottom-tabs">
-          <button class="bottom-tab ${state.currentMainTab === 'music' ? 'active' : ''}" id="tabMusic">
-            <span class="tab-icon">&#9835;</span><span>Music</span>
-          </button>
-          <button class="bottom-tab ${state.currentMainTab === 'addfunds' ? 'active' : ''}" id="tabAddFunds">
-            <span class="tab-icon">&#128176;</span><span>Add Funds</span>
-          </button>
-        </nav>
+        ${bottomTabsHtml(state.currentMainTab)}
       </div>`;
 
     wireBackBtn();
@@ -5322,7 +5405,7 @@
         }
         if (afford) {
           btn.classList.add('state-normal');
-          sub.textContent = formatCredits(cost);
+          sub.textContent = freePlay() ? '' : formatCredits(cost);
           btn.disabled = false;
         } else {
           // Tappable: the "ADD N CREDITS" warning leads to Add Funds (or Login), see handleAction.
@@ -5342,8 +5425,9 @@
     async function handleAction(action) {
       if (selectedIndex < 0) return;
       const entry = topQueue[selectedIndex];
-      if (state.numCredits < queueActionCost(entry.priority)) {
-        // Credits shortfall: off to Add Funds (or Login when signed out), like the song popup.
+      if (!state.token || state.numCredits < queueActionCost(entry.priority)) {
+        // Signed out (changing the queue needs an account even when it costs nothing, e.g. in
+        // free play), or a credits shortfall: off to Login or Add Funds, like the song popup.
         // Store the selection in this screen's history entry first, so Back -- or the return
         // after signing in -- shows the queue with the same song still selected.
         const selectedKey = songKey(entry);
@@ -5549,8 +5633,9 @@
     const warnMark = (can) => ineligible || can ? '' : ' ⚠';
     // The warn case alone reads "Add N Credits" instead of the plain cost -- local to this sheet,
     // so it doesn't change formatCredits' other callers (e.g. the "Not Enough Credits" dialog).
-    const creditsLabel = (can, cost) =>
-      (ineligible || can) ? formatCredits(cost, 'Credits') : `Add ${formatCredits(cost, 'Credits')}`;
+    // Free play: no cost to show (and every action is affordable, so there is no warning either).
+    const creditsLabel = (can, cost) => freePlay() ? ''
+      : (ineligible || can) ? formatCredits(cost, 'Credits') : `Add ${formatCredits(cost, 'Credits')}`;
 
     const overlay = document.createElement('div');
     overlay.id = 'songPopupOverlay';
@@ -5670,8 +5755,9 @@
       return ok;
     }
 
-    // Clicking the credits-shortfall warning (not some other reason the row is unavailable) sends
-    // the patron straight to Add Funds -- or to Login when signed out -- instead of sitting there
+    // Clicking the credits-shortfall warning (not some other reason the row is unavailable), or
+    // playing while signed out (queueing needs an account even when it costs nothing, e.g. in free
+    // play), sends the patron straight to Add Funds -- or to Login when signed out -- instead of sitting there
     // unresponsive; the sheet reopens over the same song if they come back via Back or sign in
     // (see pendingCreditsReturn / showHistoryEntry / afterLogin).
     function onCreditsShortfall() {
@@ -5681,7 +5767,7 @@
 
     document.getElementById('spaPlayPriority')?.addEventListener('click', async () => {
       if (ineligible || !priorityAllowed) { resetSongPopupTimer(); return; }
-      if (!canPriority) { onCreditsShortfall(); return; }
+      if (!canPriority || !state.token) { onCreditsShortfall(); return; }
       resetSongPopupTimer();
       if (!(await confirmPlay(true, costPriority))) return;
       await submitPlay(priorityLevel, true);
@@ -5689,7 +5775,7 @@
 
     document.getElementById('spaPlay')?.addEventListener('click', async () => {
       if (ineligible) { resetSongPopupTimer(); return; }
-      if (!canPlay) { onCreditsShortfall(); return; }
+      if (!canPlay || !state.token) { onCreditsShortfall(); return; }
       resetSongPopupTimer();
       if (!(await confirmPlay(false, costPlay))) return;
       await submitPlay(1, false);
@@ -6159,7 +6245,7 @@
   async function renderMultiSelect({ songs, loadErrorText, loadIds, selectAllAllowed,
     maxSelectable = () => Infinity }) {
     contentPanel.innerHTML = subScreenShell(
-      `Multi-Select Mode<span class="sub-title-credits" id="msCredits">${escHtml(creditsWidgetText(state.numCredits))}</span>`,
+      `Multi-Select Mode${freePlay() ? '' : `<span class="sub-title-credits" id="msCredits">${escHtml(creditsWidgetText(state.numCredits))}</span>`}`,
       '<div class="stub-placeholder">Loading…</div>', `
       <div class="playlist-bottom-bar" id="msPlayBar" hidden>
         <button class="playlist-bar-btn primary wide" id="msPlayBtn"></button>
@@ -6179,7 +6265,8 @@
       contentPanel.querySelector('.sub-content').innerHTML = `<div class="stub-placeholder">${escHtml(loadErrorText)}</div>`;
       return;
     }
-    document.getElementById('msCredits').textContent = creditsWidgetText(state.numCredits);
+    const msCredits = document.getElementById('msCredits');
+    if (msCredits) msCredits.textContent = creditsWidgetText(state.numCredits);
 
     const selected = new Set();
     const checking = new Set();
@@ -6245,7 +6332,8 @@
       const total = n * perSong;
       playBar.hidden = n === 0;
       playBtn.classList.toggle('warn', total > state.numCredits);
-      playBtn.textContent = total > state.numCredits
+      playBtn.textContent = freePlay() ? `Play ${songCountText(n)}`
+        : total > state.numCredits
         ? `Play ${songCountText(n)} · ${formatShortfall(total - state.numCredits)}`
         : `Play ${songCountText(n)} (${formatCredits(total)})`;
     }
@@ -7843,6 +7931,8 @@
       showConnectionBanner('restored');
       disconnectedBannerTimer = setTimeout(() => showConnectionBanner(null), 2000);
     }
+    // Back after a drop: the server may have restarted with another license or mode.
+    if (connected && wasDisconnected) recheckFreePlay();
   }
 
   /** Shows the connection banner: 'down', 'restored', or null to remove it. */
@@ -7878,7 +7968,9 @@
   }
   window.addEventListener('online', reconnectSoon);
   document.addEventListener('visibilitychange', () => {
-    if (document.visibilityState === 'visible') reconnectSoon();
+    if (document.visibilityState !== 'visible') return;
+    reconnectSoon();
+    recheckFreePlay();
   });
 
   // The STOMP and SockJS libraries come from a CDN (see index.html). When the app started with no
