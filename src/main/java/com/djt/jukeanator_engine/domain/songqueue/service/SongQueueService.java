@@ -14,6 +14,7 @@ import com.djt.jukeanator_engine.domain.songqueue.dto.SongEligibilityDto;
 import com.djt.jukeanator_engine.domain.songqueue.dto.SongIdentifier;
 import com.djt.jukeanator_engine.domain.songqueue.dto.SongPlayHistoryEntryDto;
 import com.djt.jukeanator_engine.domain.songqueue.dto.SongQueueEntryDto;
+import com.djt.jukeanator_engine.domain.songqueue.dto.SongQueueRulesDto;
 
 /**
  * @author tmyers
@@ -104,6 +105,12 @@ public interface SongQueueService {
    * @return
    */
   List<SongQueueEntryDto> getQueuedSongs(Integer locationId);
+
+  /**
+   * @return the location's maximum consecutive plays by one artist and minimum minutes between
+   *         plays of the same song, as currently configured
+   */
+  SongQueueRulesDto getQueueRules(Integer locationId);
 
   /**
    *

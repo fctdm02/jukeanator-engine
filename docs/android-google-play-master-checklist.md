@@ -41,7 +41,7 @@ Status markers: (done) means done for JukeANator; (not yet) means not done for J
 The web UI stays in one place (`src/main/resources/static/app`); the `mobile` folder holds only the wrapper. How the wrapper works is in [MobileApp.md](MobileApp.md).
 
 - [ ] (done) `mobile/capacitor.config.json` with `appId` (the application ID) and `appName`.
-- [ ] (done) A script that copies the web UI into `mobile/www` and sets the server URL (`mobile/scripts/sync-web.mjs`, run by `npm.cmd run sync-web`). The server must allow the app origin `https://localhost` in CORS (and `capacitor://localhost` for iOS). The Android app cannot call a plain `http://` server, because its page runs on `https://localhost` and the WebView blocks mixed content.
+- [ ] (done) A script that copies the web UI into `mobile/www` and sets the server URL (`mobile/scripts/sync-web.mjs`, run by `npm.cmd run sync-web`). The server must allow the app origin `https://localhost` in CORS (and `capacitor://localhost` for iOS). Its page runs on `https://localhost`, so calling a plain `http://` server (JukeANator: a Private Server URL such as a jukebox at home) needs `android:usesCleartextTraffic="true"` in `AndroidManifest.xml` and `"android": { "allowMixedContent": true }` in `capacitor.config.json`. Even then the WebView does not show `http://` images on that page; the JukeANator web UI loads them through `fetch()` instead.
 - [ ] (done) Install Capacitor and create the Android project, from the `mobile` folder:
 
 ```
@@ -65,6 +65,32 @@ npx.cmd cap add android
 - [ ] (done) The server the app talks to must already have the CORS change deployed; otherwise the app opens but shows no data.
 - [ ] After a plugin is added or upgraded (any change to `mobile/package.json`, including one pulled from git): `npm.cmd install` in `mobile`, before the sync below. It must run in `mobile`; in the repository root it fails with "Could not read package.json" (ENOENT).
 - [ ] After every web UI or plugin change: `npm.cmd run android` (or `npm.cmd run sync`), then **Sync Project with Gradle Files** in Android Studio, then Run. A Gradle sync alone does not pick up new web files or plugins.
+
+## Phase 4b: Test build on the phone over Wi-Fi (before a release)
+
+A debug build can be built and installed on the test phone from PowerShell, over Wi-Fi, with no USB cable and no Android Studio window. Use it to try a change on the phone before making a Google Play release. `adb` (the Android Debug Bridge) comes with the Android SDK and is not on the PATH: it is `%LOCALAPPDATA%\Android\Sdk\platform-tools\adb.exe`.
+
+- [ ] (done) **Pair the phone once**: phone and PC on the same Wi-Fi; on the phone, Developer options, turn on **Wireless debugging**, tap it, then **Pair device with pairing code**. On the PC run `adb pair <IP>:<port>` with the address the phone shows, and enter the six-digit code. `adb devices` then lists the phone as `adb-<serial>-<id>._adb-tls-connect._tcp ... device` (JukeANator's S24+: `adb-R5CWC1VRTHP-...`). It usually reconnects on its own after a reboot; if not, turn Wireless debugging off and on.
+- [ ] (done) **Copy the web UI** into the Android project, from `mobile`: `npm.cmd run sync`.
+- [ ] (done) **Build the debug APK** with JDK 21 for Gradle (Phase 2), from `mobile\android`. The first build takes a few minutes, later ones less than a minute. Output: `mobile\android\app\build\outputs\apk\debug\app-debug.apk`.
+
+```
+$env:JAVA_HOME = 'C:\Users\jukeanator\.jdks\jbr-21.0.11'
+.\gradlew.bat assembleDebug
+```
+
+- [ ] (done) **See which copy is installed**: `adb shell pm list packages -i com.jukeanator.app`. `installer=com.android.vending` means the Google Play version.
+- [ ] (done) **Install over the Google Play version**: Google Play signs its copy with the app signing key, so a debug build cannot replace it. Uninstall it first. This erases the app's data on the phone (JukeANator: sign-in, Private Server URL, Biometric Login), so sign in again afterwards.
+
+```
+$adb = "$env:LOCALAPPDATA\Android\Sdk\platform-tools\adb.exe"
+& $adb uninstall com.jukeanator.app
+& $adb install app\build\outputs\apk\debug\app-debug.apk
+```
+
+- [ ] (done) **Install over an earlier debug build**: `adb install -r app\build\outputs\apk\debug\app-debug.apk` replaces it in place and keeps the app's data.
+- [ ] **Back to the Google Play version**: `adb uninstall com.jukeanator.app`, then install from Google Play (the opt-in link, Phase 8).
+- [ ] **Inspect the debug build** while it runs: `chrome://inspect` in Chrome on the PC, then "inspect" under the app's WebView, for its console, network requests and page. Google Play builds cannot be inspected.
 
 ## Phase 5: Google Play developer account
 
@@ -149,7 +175,7 @@ All under Play Console, the app, Policy, **App content**. Details and JukeANator
 
 - [ ] Change the web UI or plugins. If `mobile/package.json` changed, run `npm.cmd install` in `mobile` first. Then `npm.cmd run sync` in `mobile` and Sync Project with Gradle Files.
 - [ ] Increase `versionCode` (and `versionName` as wanted) in `mobile/android/app/build.gradle`.
-- [ ] Test on the phone from Android Studio, especially after a plugin upgrade.
+- [ ] Test on the phone with a debug build (Phase 4b, or Run from Android Studio), especially after a plugin upgrade.
 - [ ] Build the signed bundle (Phase 7) and upload it to Internal testing; test the Play install; then promote.
 - [ ] Revisit Data safety and permissions for any new data or permission.
 - [ ] The same sync updates `mobile/ios`; commit those changes too, so the next iPhone build has the same web UI.
@@ -166,7 +192,7 @@ All under Play Console, the app, Policy, **App content**. Details and JukeANator
 
 - Android Studio's bundled JDK 25 breaks the Gradle sync; use a downloaded JDK 21 for Gradle only.
 - A comma in a keystore certificate field makes keystore creation fail.
-- Uninstall the Android Studio (debug) copy before installing the Play test release on the same phone.
+- Uninstall the Android Studio (debug) copy before installing the Play test release on the same phone, and the Play copy before installing a debug build: the two are signed with different keys.
 - `npm run sync` alone is not enough for Android Studio; run Sync Project with Gradle Files too.
 - A new or upgraded plugin in `mobile/package.json` needs `npm.cmd install` in `mobile` before the sync, and every npm command here runs in `mobile`, not the repository root. Use `npm.cmd run sync`, not `cap sync` alone, which skips copying the web UI.
 - An organization developer account avoids the 12 testers for 14 days rule.

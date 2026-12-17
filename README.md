@@ -303,7 +303,7 @@ This affects only the Android build; `JAVA_HOME` and the JDK used by Maven for t
 
 ### Step 5: Run the app
 
-Before testing, the server the app talks to must have the CORS change in `SecurityConfig` deployed (see "Deploying to the Production Server" above). Without it the app opens but shows no music. The Android app cannot use a plain-http server such as `http://localhost:8080`, because its page runs from `https://localhost` and the WebView blocks the request as mixed content.
+Before testing, the server the app talks to must have the CORS change in `SecurityConfig` deployed (see "Deploying to the Production Server" above). Without it the app opens but shows no music. To test against a server without HTTPS, such as the dev server on this PC, open Settings in the app and set the Private Server URL to the PC's network address, for example `http://192.168.1.226:8080` (on the phone, `localhost` means the phone itself). The Android app allows plain-http servers for this (`android:usesCleartextTraffic` in `AndroidManifest.xml` and `allowMixedContent` in `mobile/capacitor.config.json`), and it loads that server's images through `fetch()`, because its WebView does not show `http://` images on its `https://localhost` page. Add Funds is not available on a server without HTTPS.
 
 On a real Android phone (recommended; this PC has 8 GB of RAM, and Android Studio plus the emulator use most of it):
 
@@ -335,6 +335,59 @@ npm.cmd run sync
 ```
 
 `npm run android` and `npm run sync` also update the iOS project in `mobile/ios`. To publish a web UI change to the iPhone app, commit and push `mobile/ios` after the sync, then start an iOS build in Codemagic (step 7). If the sync prints "does not have a Package.swift" for a plugin, that plugin is left out of the iOS build; upgrade or replace it.
+
+### Test build on your own phone (debug build over Wi-Fi)
+
+To try a change on a real Android phone before making a Google Play release, build a debug APK and install it over Wi-Fi with `adb`, the Android Debug Bridge. No USB cable and no Android Studio window are needed. `adb` comes with the Android SDK (Step 2) and is not on the PATH: it is `%LOCALAPPDATA%\Android\Sdk\platform-tools\adb.exe`.
+
+One-time phone setup (wireless debugging):
+
+1. Enable Developer options on the phone (Step 5, item 1).
+2. Connect the phone to the same Wi-Fi network as the PC.
+3. Open Settings, System, Developer options, and turn on "Wireless debugging". Tap it, then tap "Pair device with pairing code"; the phone shows an IP address with a port, and a six-digit code.
+4. On the PC, run `adb pair <IP>:<port>` (with the full path to `adb.exe` above) using the address the phone shows, and enter the code.
+5. Run `adb devices`. The phone appears as `adb-<serial>-<id>._adb-tls-connect._tcp ... device`. After a reboot or a Wi-Fi change it usually reconnects on its own; if it does not, turn Wireless debugging off and on again.
+
+First, copy the current web UI into the Android project:
+
+```
+cd C:\dev-wks\projects\jukeanator-engine\mobile
+npm.cmd run sync
+```
+
+Then build the debug APK. Gradle needs a JDK 21 (see Step 4), so set `JAVA_HOME` for this PowerShell window only:
+
+```
+cd C:\dev-wks\projects\jukeanator-engine\mobile\android
+$env:JAVA_HOME = 'C:\Users\jukeanator\.jdks\jbr-21.0.11'
+.\gradlew.bat assembleDebug
+```
+
+The first build takes a few minutes; later builds take less than a minute. The APK is `mobile\android\app\build\outputs\apk\debug\app-debug.apk`.
+
+Next, check which copy of the app is on the phone:
+
+```
+$adb = "$env:LOCALAPPDATA\Android\Sdk\platform-tools\adb.exe"
+& $adb shell pm list packages -i com.jukeanator.app
+```
+
+If it prints `installer=com.android.vending`, the phone has the Google Play version. Google Play signs it with its own key, so the debug build cannot be installed over it: uninstall it first. This erases the app's data on the phone (sign-in, Private Server URL and Biometric Login setting), so you need to sign in again afterwards.
+
+```
+& $adb uninstall com.jukeanator.app
+& $adb install app\build\outputs\apk\debug\app-debug.apk
+```
+
+If an earlier debug build is already installed, replace it in place instead; this keeps the app's data:
+
+```
+& $adb install -r app\build\outputs\apk\debug\app-debug.apk
+```
+
+To go back to the Google Play version later, uninstall the debug build (`adb uninstall com.jukeanator.app`), then install the app from the Play Store again.
+
+A debug build can also be inspected while it runs: with the phone connected, open `chrome://inspect` in Chrome on the PC and click "inspect" under the JukeANator WebView to see its console, network requests and page. Release builds from Google Play cannot be inspected this way.
 
 ## End-to-End Steps
 

@@ -52,6 +52,7 @@ import com.djt.jukeanator_engine.domain.songqueue.dto.SongEligibilityDto;
 import com.djt.jukeanator_engine.domain.songqueue.dto.SongIdentifier;
 import com.djt.jukeanator_engine.domain.songqueue.dto.SongPlayHistoryEntryDto;
 import com.djt.jukeanator_engine.domain.songqueue.dto.SongQueueEntryDto;
+import com.djt.jukeanator_engine.domain.songqueue.dto.SongQueueRulesDto;
 import com.djt.jukeanator_engine.domain.songqueue.event.MultipleSongsAddedToQueueEvent;
 import com.djt.jukeanator_engine.domain.songqueue.event.SongAddedToQueueEvent;
 import com.djt.jukeanator_engine.domain.songqueue.event.SongQueueChangedEvent;
@@ -476,6 +477,16 @@ public class SongQueueServiceImpl
       return Integer.valueOf(SongQueueService
           .nextPriorityLevel(songs.isEmpty() ? null : songs.getFirst().getPriority()));
     }
+  }
+
+  @Override
+  public SongQueueRulesDto getQueueRules(Integer locationId) {
+    if (!isOwnLocation(locationId)) {
+      return requireGateway(locationId).sendCommand(locationId, "getQueueRules", null,
+          SongQueueRulesDto.class);
+    }
+    return new SongQueueRulesDto(maximumConsecutiveSongPlaysByArtist,
+        minimumMinutesBetweenSongPlays);
   }
 
   @Override

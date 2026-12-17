@@ -164,7 +164,8 @@ public class SecurityConfig {
             .requestMatchers(HttpMethod.GET, "/api/server-info").permitAll()
 
             .requestMatchers(HttpMethod.GET, "/api/locations/*/song-queue/queuedSongs",
-                "/api/locations/*/song-queue/highestPriority")
+                "/api/locations/*/song-queue/highestPriority",
+                "/api/locations/*/song-queue/queueRules")
             .permitAll()
 
             // ── Public: whether queue operations at a location require the device position ─
@@ -246,9 +247,10 @@ public class SecurityConfig {
   }
 
   /**
-   * Cross-origin access to the REST API for the native mobile app. The Capacitor wrapper loads a
-   * bundled copy of the Web/Mobile UI from the device itself -- origin capacitor://localhost on
-   * iOS, https://localhost on Android -- so its calls to /api/** are cross-origin. The Web UI on
+   * Cross-origin access to the REST API and /images/** for the native mobile app. The Capacitor
+   * wrapper loads a bundled copy of the Web/Mobile UI from the device itself -- origin
+   * capacitor://localhost on iOS, https://localhost on Android -- so its calls to /api/** are
+   * cross-origin. The Web UI on
    * jukeanator.com is allowed too, for a user whose Settings &gt; Private Server URL points it at
    * their own jukebox (e.g. a Professional license at home). Auth is a bearer JWT in the
    * Authorization header (never a cookie), so credentials are not allowed. The /ws SockJS endpoint
@@ -267,6 +269,9 @@ public class SecurityConfig {
     config.setMaxAge(3600L);
     UrlBasedCorsConfigurationSource source = new UrlBasedCorsConfigurationSource();
     source.registerCorsConfiguration("/api/**", config);
+    // Server images (location logos, playlist icons): the app fetches them itself when the server
+    // has no HTTPS, because its WebView does not show http:// images (see the Web UI's app.js).
+    source.registerCorsConfiguration("/images/**", config);
     return source;
   }
 }

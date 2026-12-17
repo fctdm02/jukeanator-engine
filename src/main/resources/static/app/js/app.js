@@ -17,6 +17,16 @@
   const IN_NATIVE_APP = !!(window.Capacitor && window.Capacitor.isNativePlatform
     && window.Capacitor.isNativePlatform());
 
+  // How long a server call may take before it fails as if offline, so a server that cannot be
+  // reached (e.g. a Private Server URL at home, used away from home) never leaves a screen
+  // waiting for the operating system's own network timeout.
+  const API_TIMEOUT_MS = 30000;
+  // How long the startup check waits for the server before showing "Can't reach".
+  const PROBE_TIMEOUT_MS = 8000;
+  const timeoutSignal = ms => (AbortSignal.timeout ? AbortSignal.timeout(ms) : undefined);
+  // True while the "Can't reach" screen stands in for the app (see the startup code at the end).
+  let serverUnreachable = false;
+
   // Cover art <img> onerror handlers call this first. A load that fails once (a dropped mobile
   // request, or the server restarting during a deploy) is retried a single time after a short
   // delay before the handler falls back to its placeholder. Returns true while that retry is
@@ -29,6 +39,60 @@
     setTimeout(() => { img.src = src + (src.includes('?') ? '&' : '?') + 'retry=1'; }, 2000);
     return true;
   };
+
+  // Server images in the native app when the server has no HTTPS (Settings > Private Server URL,
+  // e.g. http://192.168.1.20:8080). The app's page is itself secure (https://localhost on
+  // Android), and its WebView does not load http:// images into it, although fetch() to the same
+  // server works (see capacitor.config.json). So each <img> whose src is on the server is loaded
+  // with fetch() instead and shown from a blob: URL. An image fetch() cannot load either goes back
+  // to its server URL, so it fails as before and the <img>'s onerror fallback still runs.
+  if (IN_NATIVE_APP && API_BASE.startsWith('http:')) {
+    const BLANK_IMG = 'data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7';
+    const blobUrls = new Map(); // server image URL -> Promise of its blob: URL
+    const loadViaFetch = url => {
+      let blobUrl = blobUrls.get(url);
+      if (!blobUrl) {
+        blobUrl = fetch(url)
+          .then(res => {
+            if (!res.ok) throw new Error(`HTTP ${res.status}`);
+            return res.blob();
+          })
+          .then(blob => URL.createObjectURL(blob));
+        blobUrl.catch(() => blobUrls.delete(url)); // not cached, so a retry fetches it again
+        blobUrls.set(url, blobUrl);
+      }
+      return blobUrl;
+    };
+    const proxyImg = img => {
+      const url = img.getAttribute('src');
+      if (!url || !url.startsWith(`${API_BASE}/`) || img.dataset.directSrc === url) return;
+      img.dataset.fetchingSrc = url;
+      img.setAttribute('src', BLANK_IMG); // cancels the WebView's own load of url
+      loadViaFetch(url).then(
+        blobUrl => {
+          if (img.dataset.fetchingSrc === url) img.setAttribute('src', blobUrl);
+        },
+        () => {
+          if (img.dataset.fetchingSrc !== url) return;
+          img.dataset.directSrc = url;
+          img.setAttribute('src', url);
+        });
+    };
+    new MutationObserver(records => {
+      for (const record of records) {
+        if (record.type === 'attributes') {
+          if (record.target.tagName === 'IMG') proxyImg(record.target);
+          continue;
+        }
+        for (const node of record.addedNodes) {
+          if (node.nodeType !== Node.ELEMENT_NODE) continue;
+          if (node.tagName === 'IMG') proxyImg(node);
+          node.querySelectorAll('img').forEach(proxyImg);
+        }
+      }
+    }).observe(document.documentElement,
+      { subtree: true, childList: true, attributes: true, attributeFilter: ['src'] });
+  }
 
   // ── State ───────────────────────────────────────────────────────────────
   const state = {
@@ -255,6 +319,22 @@
     }
   }
 
+  const CONFIRM_RESULTS_KEY = 'confirmResults';
+
+  /** Settings > Confirm Results: summarize what credits bought. Off unless the patron turns it on. */
+  function confirmResultsEnabled() {
+    return localStorage.getItem(CONFIRM_RESULTS_KEY) === 'true';
+  }
+
+  function setConfirmResults(on) {
+    localStorage.setItem(CONFIRM_RESULTS_KEY, on ? 'true' : 'false');
+    if (nativePreferencesAvailable()) {
+      window.Capacitor.nativePromise(PREFERENCES_PLUGIN, 'set',
+        { key: CONFIRM_RESULTS_KEY, value: on ? 'true' : 'false' })
+        .catch(() => { /* localStorage still has it */ });
+    }
+  }
+
   // ── Biometric Login (native app only) ───────────────────────────────────
   // The app stays signed in through its refresh token, so biometrics matter only after Sign Out:
   // the account's email and password are kept in the Android Keystore / iOS Keychain by the
@@ -465,6 +545,42 @@
     }
   }
 
+  // Settings > Private Server URL's drop-down: the private servers saved before, most recent
+  // first. Kept on this device like the other settings (mirrored to native Preferences).
+  const SERVER_URL_HISTORY_KEY = 'serverUrlHistory';
+  const SERVER_URL_HISTORY_MAX = 10;
+
+  function serverUrlHistory() {
+    let list = [];
+    try {
+      const parsed = JSON.parse(localStorage.getItem(SERVER_URL_HISTORY_KEY) || '[]');
+      if (Array.isArray(parsed)) list = parsed.filter(u => typeof u === 'string' && u);
+    } catch { /* unreadable: start over */ }
+    // The private server in use before this list existed seeds it.
+    const current = savedServerUrl();
+    if (current && !isDefaultServerUrl(current) && !list.includes(current)) list.push(current);
+    return list;
+  }
+
+  function setServerUrlHistory(list) {
+    const value = JSON.stringify(list.slice(0, SERVER_URL_HISTORY_MAX));
+    localStorage.setItem(SERVER_URL_HISTORY_KEY, value);
+    if (nativePreferencesAvailable()) {
+      window.Capacitor.nativePromise(PREFERENCES_PLUGIN, 'set', { key: SERVER_URL_HISTORY_KEY, value })
+        .catch(() => { /* localStorage still has it */ });
+    }
+  }
+
+  /** Puts `url` (normalized, non-default) at the top of the Private Server URL drop-down. */
+  function rememberServerUrl(url) {
+    if (!url || isDefaultServerUrl(url)) return;
+    setServerUrlHistory([url, ...serverUrlHistory().filter(u => u !== url)]);
+  }
+
+  function forgetServerUrl(url) {
+    setServerUrlHistory(serverUrlHistory().filter(u => u !== url));
+  }
+
   /**
    * Restores the device settings from native Preferences at startup (native app only). Returns
    * true when the restored Private Server URL differs from the one this page started with, in
@@ -477,6 +593,18 @@
         { key: CONFIRM_PURCHASE_KEY });
       if (result && result.value != null) localStorage.setItem(CONFIRM_PURCHASE_KEY, result.value);
       else if (localStorage.getItem(CONFIRM_PURCHASE_KEY) != null) setConfirmPurchase(confirmPurchaseEnabled());
+    } catch { /* keep localStorage's value */ }
+    try {
+      const result = await window.Capacitor.nativePromise(PREFERENCES_PLUGIN, 'get',
+        { key: CONFIRM_RESULTS_KEY });
+      if (result && result.value != null) localStorage.setItem(CONFIRM_RESULTS_KEY, result.value);
+      else if (localStorage.getItem(CONFIRM_RESULTS_KEY) != null) setConfirmResults(confirmResultsEnabled());
+    } catch { /* keep localStorage's value */ }
+    try {
+      const result = await window.Capacitor.nativePromise(PREFERENCES_PLUGIN, 'get',
+        { key: SERVER_URL_HISTORY_KEY });
+      if (result && result.value) localStorage.setItem(SERVER_URL_HISTORY_KEY, result.value);
+      else if (localStorage.getItem(SERVER_URL_HISTORY_KEY)) setServerUrlHistory(serverUrlHistory());
     } catch { /* keep localStorage's value */ }
     try {
       const result = await window.Capacitor.nativePromise(PREFERENCES_PLUGIN, 'get',
@@ -514,6 +642,15 @@
     return showAppConfirm({ title, message, confirmLabel });
   }
 
+  /**
+   * The counterpart of confirmSpend, after credits were spent: summarizes what they bought.
+   * Resolves straight away when Confirm Results is off.
+   */
+  function showSpendResult({ title, message }) {
+    if (!confirmResultsEnabled()) return Promise.resolve();
+    return showAppAlert({ title, message });
+  }
+
   /** True when `token` (a JWT) expires within the next minute, or cannot be read. */
   function jwtExpiringSoon(token) {
     try {
@@ -548,6 +685,7 @@
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({ refreshToken: presented }),
+            signal: timeoutSignal(API_TIMEOUT_MS),
           });
           if (res.ok) {
             setAuth(await res.json());
@@ -671,6 +809,7 @@
   async function api(path, options = {}, isRetry = false) {
     const sentToken = state.token;
     const res = await fetch(API_BASE + locationScopedPath(path), {
+      signal: timeoutSignal(API_TIMEOUT_MS),
       ...options,
       headers: { 'Content-Type': 'application/json', ...authHeaders(), ...(options.headers || {}) },
     });
@@ -927,12 +1066,12 @@
 
   // Screens that hold an in-progress edit; history never reopens them from a snapshot (only
   // when they are still live in navStack), so Forward or a reload lands on their parent.
-  const NON_RESTORABLE_SCREENS = new Set(['playlist-edit-order', 'playlist-multi-select']);
+  const NON_RESTORABLE_SCREENS = new Set(['playlist-edit-order', 'playlist-multi-select', 'album-multi-select']);
   // Screens that need a signed-in patron; dropped from a restored stack after signing out.
   const SIGNED_IN_SCREENS = new Set([
     'my-account', 'manage-account', 'user-profile', 'change-password', 'delete-account',
     'transaction-history', 'my-playlists-all', 'playlist-detail', 'playlist-edit-order',
-    'playlist-multi-select',
+    'playlist-multi-select', 'album-multi-select',
   ]);
 
   // { kind: 'login' | 'register' | 'check-email' | 'recover' | 'reset', email } or null
@@ -1129,6 +1268,11 @@
   }
 
   window.addEventListener('popstate', (e) => {
+    if (serverUnreachable) {
+      // No screens to go back to while the server cannot be reached.
+      renderServerUnreachable();
+      return;
+    }
     const entry = e.state;
     if (suppressedPops > 0) {
       suppressedPops--;
@@ -1209,6 +1353,7 @@
       case 'playlist-detail':        renderPlaylistDetail(params);    break;
       case 'playlist-edit-order':    renderPlaylistEditOrder(params); break;
       case 'playlist-multi-select':  renderPlaylistMultiSelect(params); break;
+      case 'album-multi-select':     renderAlbumMultiSelect(params); break;
       case 'search-entry':           renderSearchEntry();             break;
       case 'search-results':    renderSearchResults(params.query, params.result); break;
       case 'artist-detail':     renderArtistDetail(params);      break;
@@ -2175,9 +2320,9 @@
 
   // ── Sub-screen: My Account ──────────────────────────────────────────────
 
-  // The Help row's version text. On the web: the UI version (js/version.js). In the native app the
-  // store version is added, from the @capacitor/app plugin -- e.g. "1.0.0.2 · app 1.0.1 build 3"
-  // (versionName/versionCode on Android, CFBundleShortVersionString/CFBundleVersion on iOS).
+  // The Help row's version text. On the web: the UI version (js/version.js), e.g. "1.0.0.38". In
+  // the native app only the store version, from the @capacitor/app plugin -- e.g. "1.0.10"
+  // (versionName on Android, CFBundleShortVersionString on iOS).
   const APP_PLUGIN = 'App';
   let nativeAppInfoPromise = null;
 
@@ -2191,12 +2336,8 @@
   }
 
   function helpVersionText(appInfo) {
-    const parts = [];
-    if (window.JUKEANATOR_UI_VERSION) parts.push(window.JUKEANATOR_UI_VERSION);
-    if (appInfo && appInfo.version) {
-      parts.push(`app ${appInfo.version}${appInfo.build ? ` build ${appInfo.build}` : ''}`);
-    }
-    return parts.length ? ` (${parts.join(' · ')})` : '';
+    const version = appInfo && appInfo.version ? appInfo.version : window.JUKEANATOR_UI_VERSION;
+    return version ? ` (${version})` : '';
   }
 
   async function renderMyAccount(_params = {}) {
@@ -2564,6 +2705,11 @@
   // menu whether or not anyone is signed in.
   function renderSettings() {
     const currentServer = displayedServerUrl(savedServerUrl());
+    const publicServer = displayedServerUrl('');
+    const usingPrivate = !isDefaultServerUrl(savedServerUrl());
+    // The Private Server URL field shows the private server in use, or else the one used most
+    // recently, so choosing Private Server URL is enough to switch back to it.
+    const privateServer = usingPrivate ? currentServer : (serverUrlHistory()[0] || '');
     contentPanel.innerHTML = subScreenShell('Settings', `
       <div class="menu-list settings-list">
         <label class="settings-row" for="confirmPurchaseToggle">
@@ -2576,27 +2722,60 @@
         <div class="settings-desc">Present a confirmation screen before funds are used to play music or to change the song queue.</div>
       </div>
 
+      <div class="menu-list settings-list">
+        <label class="settings-row" for="confirmResultsToggle">
+          <span class="settings-row-label">Confirm Results</span>
+          <span class="toggle-switch">
+            <input type="checkbox" role="switch" id="confirmResultsToggle" ${confirmResultsEnabled() ? 'checked' : ''}>
+            <span class="toggle-track"><span class="toggle-thumb"></span></span>
+          </span>
+        </label>
+        <div class="settings-desc">Present a summary after funds are used to play music or to change the song queue.</div>
+      </div>
+
       <div id="biometricSettingSlot" hidden></div>
 
-      <div class="menu-list settings-list">
-        <label class="settings-row" for="serverUrlInput">
-          <span class="settings-row-label">Private Server URL</span>
-        </label>
+      <div class="menu-list settings-list settings-server-card" role="radiogroup" aria-label="Server">
+        <div class="settings-server-option">
+          <label class="settings-radio-row" for="serverPublicRadio">
+            <input type="radio" name="serverChoice" id="serverPublicRadio" value="public" ${usingPrivate ? '' : 'checked'}>
+            <span class="settings-row-label">Public Server URL</span>
+          </label>
+          <div class="settings-server-value">
+            <span class="settings-public-url">${escHtml(publicServer)}</span>
+            <button type="button" class="settings-btn primary small" id="serverResetBtn">Reset</button>
+          </div>
+        </div>
+        <div class="settings-server-option">
+          <label class="settings-radio-row" for="serverPrivateRadio">
+            <input type="radio" name="serverChoice" id="serverPrivateRadio" value="private" ${usingPrivate ? 'checked' : ''}>
+            <span class="settings-row-label">Private Server URL</span>
+          </label>
+          <div class="settings-server-value">
+            <div class="settings-combo" id="serverCombo">
+              <input class="settings-input" type="url" id="serverUrlInput" inputmode="url"
+                autocapitalize="off" autocomplete="off" autocorrect="off" spellcheck="false"
+                placeholder="https://jukebox.example.com" aria-label="Private Server URL"
+                value="${escHtml(privateServer)}">
+              <button type="button" class="settings-combo-toggle" id="serverHistoryBtn"
+                aria-label="Previously used private servers" aria-haspopup="listbox" aria-expanded="false">&#9662;</button>
+              <div class="settings-combo-list" id="serverHistoryList" role="listbox" hidden></div>
+            </div>
+            <button type="button" class="settings-btn primary small" id="serverTestBtn"
+              aria-label="Test the connection to the Private Server URL">Test</button>
+          </div>
+        </div>
         <div class="settings-field">
-          <input class="settings-input" type="url" id="serverUrlInput" inputmode="url"
-            autocapitalize="off" autocomplete="off" autocorrect="off" spellcheck="false"
-            value="${escHtml(currentServer)}">
+          <div class="settings-status" id="serverConnStatus" role="status" aria-live="polite"></div>
           <div class="settings-status" id="serverUrlStatus" role="status" aria-live="polite"></div>
           <div class="settings-warning" id="serverUrlWarning"></div>
           <div class="settings-btn-row">
-            <button class="settings-btn" id="serverTestBtn">Test Connection</button>
             <button class="settings-btn primary" id="serverSaveBtn" disabled>Save</button>
-            <button class="settings-btn" id="serverCancelBtn" disabled>Cancel</button>
+            <button class="settings-btn primary" id="serverCancelBtn" disabled>Cancel</button>
           </div>
         </div>
-        <div class="settings-desc">The JukeANator server this app communicates with. Change it to
-          control your own jukebox, e.g. one with a Professional license.
-          Default: ${escHtml(displayedServerUrl(''))}</div>
+        <div class="settings-desc">The JukeANator server this app communicates with. Choose a
+          Private Server URL to control your own jukebox, e.g. one with a Professional license.</div>
       </div>
 
       <div id="streamToDeviceSlot">${streamToDeviceSettingHtml()}</div>
@@ -2620,6 +2799,9 @@
 
     document.getElementById('confirmPurchaseToggle').addEventListener('change', (e) => {
       setConfirmPurchase(e.target.checked);
+    });
+    document.getElementById('confirmResultsToggle').addEventListener('change', (e) => {
+      setConfirmResults(e.target.checked);
     });
     wireBiometricSetting();
 
@@ -2677,11 +2859,17 @@
     }
 
     const input = document.getElementById('serverUrlInput');
+    const publicRadio = document.getElementById('serverPublicRadio');
+    const privateRadio = document.getElementById('serverPrivateRadio');
+    const historyBtn = document.getElementById('serverHistoryBtn');
+    const historyList = document.getElementById('serverHistoryList');
     const status = document.getElementById('serverUrlStatus');
     const warning = document.getElementById('serverUrlWarning');
     const testBtn = document.getElementById('serverTestBtn');
     const saveBtn = document.getElementById('serverSaveBtn');
     const cancelBtn = document.getElementById('serverCancelBtn');
+    const resetBtn = document.getElementById('serverResetBtn');
+    const initialInput = input.value;
     let busy = false;
 
     function setStatus(text, kind = '') {
@@ -2689,17 +2877,90 @@
       status.className = 'settings-status' + (kind ? ' ' + kind : '');
     }
 
+    /** The server the chosen option names: { url } ('' for the public server) or { error }. */
+    function chosenServer() {
+      if (publicRadio.checked) return { url: '' };
+      return normalizeServerUrl(input.value);
+    }
+
     function refreshForm() {
-      const edited = input.value.trim() !== currentServer;
-      saveBtn.disabled = busy || !edited;
-      cancelBtn.disabled = busy || !edited;
-      testBtn.disabled = busy;
-      const { url } = normalizeServerUrl(input.value);
+      const typed = input.value.trim();
+      // Anything different from what is saved: Cancel puts it back. Save also needs an address
+      // when Private Server URL is chosen.
+      const changed = privateRadio.checked !== usingPrivate
+        || (privateRadio.checked && typed !== initialInput);
+      saveBtn.disabled = busy || !changed || (privateRadio.checked && !typed);
+      cancelBtn.disabled = busy || !changed;
+      // Test checks the Private Server URL, so it needs one; Reset has nothing to do when the
+      // Public Server URL is already chosen and the private address is as it was.
+      testBtn.disabled = busy || !typed;
+      resetBtn.disabled = busy || (!privateRadio.checked && typed === initialInput);
+      const { url } = privateRadio.checked ? normalizeServerUrl(input.value) : {};
       warning.textContent = url ? serverUrlWarning(url) : '';
     }
 
-    input.addEventListener('input', () => { setStatus(''); refreshForm(); });
+    function choose(isPrivate) {
+      (isPrivate ? privateRadio : publicRadio).checked = true;
+      setStatus('');
+      refreshForm();
+    }
+
+    // ── Private Server URL drop-down of the private servers saved before ──
+    function closeHistory() {
+      historyList.hidden = true;
+      historyBtn.setAttribute('aria-expanded', 'false');
+      document.removeEventListener('click', onOutsideHistoryClick, true);
+    }
+
+    function onOutsideHistoryClick(e) {
+      if (!document.getElementById('serverCombo')?.contains(e.target)) closeHistory();
+    }
+
+    function renderHistory() {
+      const urls = serverUrlHistory();
+      historyList.innerHTML = urls.length
+        ? urls.map((u, i) => `
+          <div class="settings-combo-item" role="option" data-index="${i}">
+            <span class="settings-combo-url">${escHtml(u)}</span>
+            <button type="button" class="settings-combo-remove" data-index="${i}"
+              aria-label="Forget ${escHtml(u)}">&times;</button>
+          </div>`).join('')
+        : '<div class="settings-combo-empty">No private servers saved yet.</div>';
+      historyList.querySelectorAll('.settings-combo-item').forEach((item) => {
+        item.addEventListener('click', (e) => {
+          const url = urls[parseInt(item.dataset.index, 10)];
+          if (e.target.closest('.settings-combo-remove')) {
+            forgetServerUrl(url);
+            renderHistory();
+            return;
+          }
+          input.value = url;
+          closeHistory();
+          choose(true);
+        });
+      });
+    }
+
+    historyBtn.addEventListener('click', () => {
+      if (!historyList.hidden) { closeHistory(); return; }
+      renderHistory();
+      historyList.hidden = false;
+      historyBtn.setAttribute('aria-expanded', 'true');
+      document.addEventListener('click', onOutsideHistoryClick, true);
+    });
+
+    publicRadio.addEventListener('change', () => choose(false));
+    privateRadio.addEventListener('change', () => { choose(true); input.focus(); });
+    input.addEventListener('focus', () => { if (!privateRadio.checked) choose(true); });
+    input.addEventListener('input', () => { privateRadio.checked = true; setStatus(''); refreshForm(); });
     input.addEventListener('keydown', (e) => { if (e.key === 'Enter' && !saveBtn.disabled) saveBtn.click(); });
+
+    // Reset: back to the public server, undoing any edit of the private address (Save applies it).
+    resetBtn.addEventListener('click', () => {
+      input.value = initialInput;
+      closeHistory();
+      choose(false);
+    });
 
     async function withBusy(work) {
       busy = true;
@@ -2721,38 +2982,41 @@
     }));
 
     cancelBtn.addEventListener('click', () => {
-      input.value = currentServer;
-      setStatus('');
-      refreshForm();
+      input.value = initialInput;
+      closeHistory();
+      choose(usingPrivate);
     });
 
     saveBtn.addEventListener('click', () => withBusy(async () => {
-      const { url, error } = normalizeServerUrl(input.value);
+      const { url, error } = chosenServer();
       if (error) { setStatus(error, 'error'); return; }
-      input.value = url;
-      if (url === currentServer) { setStatus(''); return; }
+      if (url) input.value = url;
+      const target = url || publicServer;
+      if (url ? url === currentServer : !usingPrivate) { setStatus(''); return; }
       setStatus('Testing connection…');
-      const result = await testServerConnection(url);
+      const result = await testServerConnection(target);
       setStatus(result.message, result.ok ? 'ok' : 'error');
       if (!result.ok && !await showAppConfirm({
         title: 'Save Anyway?',
-        message: `${result.message} Save ${url} anyway?`,
+        message: `${result.message} Save ${target} anyway?`,
         confirmLabel: 'Save',
       })) return;
       if (!await confirmServerSwitch()) return;
-      switchServer(url);
+      if (url) rememberServerUrl(url);
+      switchServer(url || null);
     }));
 
     document.getElementById('restoreDefaultsBtn').addEventListener('click', async () => {
       const serverChanges = !!savedServerUrl();
       if (!await showAppConfirm({
         title: 'Restore Defaults',
-        message: 'Confirm Purchase and Stream to Device will be turned off and the Private Server '
-          + `URL set back to ${displayedServerUrl('')}.`,
+        message: 'Confirm Purchase, Confirm Results and Stream to Device will be turned off and the '
+          + `server set back to the Public Server URL (${publicServer}).`,
         confirmLabel: 'Restore',
       })) return;
       if (serverChanges && !await confirmServerSwitch()) return;
       setConfirmPurchase(false);
+      setConfirmResults(false);
       setStreamToDevice(false);
       updateStreamToDevice();
       if (serverChanges) switchServer(null);
@@ -2760,7 +3024,30 @@
     });
 
     refreshForm();
-    wireBackBtn();
+    updateServerConnStatus();
+    if (serverUnreachable) {
+      // Opened from the "Can't reach" screen: the app has nothing else to go back to yet.
+      document.querySelector('.bottom-tabs')?.remove();
+      document.getElementById('backBtn').addEventListener('click', renderServerUnreachable);
+    } else {
+      wireBackBtn();
+    }
+  }
+
+  /** Settings' live "Connected to" / "Not connected to" line under the Private Server URL. */
+  function updateServerConnStatus() {
+    const el = document.getElementById('serverConnStatus');
+    if (!el) return;
+    const connected = serverUnreachable ? false : serverConnected;
+    el.textContent = connected == null ? ''
+      : `${connected ? 'Connected to' : 'Not connected to'} ${serverHostLabel()}`;
+    el.className = `settings-status${connected == null ? '' : connected ? ' ok' : ' error'}`;
+  }
+
+  /** The server's host (and port) for messages, e.g. "192.168.1.20:8080". */
+  function serverHostLabel() {
+    const url = displayedServerUrl(savedServerUrl());
+    try { return new URL(url).host; } catch { return url; }
   }
 
   /**
@@ -3047,15 +3334,18 @@
       a higher number of credits, shown next to the option. It is not offered when the queue is empty or holds only
       your own songs.</p>
       <h6>Playing several songs at once</h6>
-      <p>In one of your playlists, tap <b>Select Multiple</b>, choose the songs and tap <b>Play</b>. The total cost is
-      shown before you play them.</p>
+      <p>On an album's page or in one of your playlists, tap <b>Select Multiple</b>, choose the songs and tap
+      <b>Play</b>. The total cost is shown before you play them. A note at the top lists the jukebox's rules: how
+      long before a song can be played again, and how many songs by the same artist can play in a row. On an album
+      with more songs than that, <b>Select all songs</b> is not offered.</p>
       <h6>Why a song cannot be played</h6>
       <p>A song may be unavailable for a while, for example when it is already in the queue or was played recently, or
       the jukebox owner may limit requests. The app tells you why when you tap it. If you do not have enough credits,
       the cost is marked with &#9888; and you can add funds.</p>
       <h6>Confirming purchases</h6>
       <p>To be asked before any credits are spent, turn on <b>Confirm Purchase</b> in
-      <b>Settings</b> (tap the account icon at the top of the home screen).</p>`],
+      <b>Settings</b> (tap the account icon at the top of the home screen). To see a summary after credits are
+      spent, turn on <b>Confirm Results</b>.</p>`],
 
     ['help-song-queue', 'The Song Queue', `
       <p>The bar at the top of the home screen shows the song now playing. Tap <b>View Queue</b> to see the songs waiting
@@ -3086,9 +3376,13 @@
       this device, not to your account, so they are available whether or not you are signed in.</p>
       <p><b>Confirm Purchase</b>: when on, the app shows a confirmation screen before funds are used to play music or
       to change the song queue. It is off unless you turn it on.</p>
-      <p><b>Private Server URL</b>: the JukeANator server this app communicates with. Change it to control your own
-      jukebox, e.g. one with a Professional license. Tap <b>Test Connection</b> to check the address, then
-      <b>Save</b>. Accounts belong to each server, so changing servers signs you out. Add Funds is not available on a
+      <p><b>Confirm Results</b>: when on, the app shows a summary after funds are used to play music or to change
+      the song queue. It is off unless you turn it on.</p>
+      <p><b>Public Server URL</b> or <b>Private Server URL</b>: the JukeANator server this app communicates with. The
+      Public Server URL is the default; <b>Reset</b> chooses it again. Choose Private Server URL to control your own
+      jukebox, e.g. one with a Professional license: type its address, or tap &#9662; to pick one you saved before
+      (tap &times; to remove one from that list); <b>Test</b> checks that address. <b>Save</b> and <b>Cancel</b> are
+      available once you have changed something. Accounts belong to each server, so changing servers signs you out. Add Funds is not available on a
       server that does not use HTTPS.</p>
       <p><b>Stream to Device</b>: shown when this app is connected to your own jukebox with a Professional license.
       The jukebox's administrator must first turn it on in the jukebox's settings, and may limit how many devices
@@ -3099,8 +3393,8 @@
       only this phone. In a web browser the music may stop when the page is in the background. Another app playing
       sound, or a phone call, pauses it. Some file types, such as WMA, cannot be played by every browser or
       phone.</p>
-      <p><b>Restore Defaults</b> turns Confirm Purchase and Stream to Device off and sets the Private Server URL back
-      to the default.</p>`],
+      <p><b>Restore Defaults</b> turns Confirm Purchase, Confirm Results and Stream to Device off and sets the server
+      back to the Public Server URL. Saved private servers stay in the list.</p>`],
 
     ['help-account', 'Managing Your Account', `
       <p>Under <b>My Account &gt; Manage Account</b> you can change your name in <b>User Profile</b>, change your
@@ -4821,14 +5115,32 @@
       <div class="album-detail-header">
         ${coverHtml}
         <div class="album-detail-header-info">
-          <div class="album-detail-name">${escHtml(album.albumName || '')}</div>
           <div class="album-detail-artist" id="albumDetailArtist">${escHtml(album.artistName || '')}</div>
           ${yearPublisher ? `<div class="album-detail-meta">${yearPublisher}</div>` : ''}
         </div>
       </div>
+      ${state.token && visibleSongs.length ? `
+      <div class="playlist-view-actions album-view-actions">
+        <button class="playlist-select-multiple-btn" id="albumSelectMultipleBtn">
+          ${SELECT_MULTIPLE_ICON_SVG}<span>Select Multiple</span>
+        </button>
+      </div>` : ''}
       <div class="album-track-list">
         ${visibleSongs.length ? visibleSongs.map(albumTrackRow).join('') : '<div class="search-empty">No songs found</div>'}
       </div>`;
+
+    // Queueing needs an account, so Select Multiple is offered only when signed in.
+    document.getElementById('albumSelectMultipleBtn')?.addEventListener('click', () => {
+      navigateSub('album-multi-select', {
+        isCompilation: !!album.isCompilation,
+        songs: visibleSongs.map(s => ({
+          ...s,
+          albumId: s.albumId ?? album.albumId,
+          albumName: s.albumName || album.albumName,
+          artistName: s.artistName || album.artistName,
+        })),
+      });
+    });
 
     contentPanel.querySelector('.album-track-list').addEventListener('click', (e) => {
       const row = e.target.closest('.album-track-row');
@@ -5047,12 +5359,25 @@
       const endpoint = action === 'up' ? 'moveSongUpInQueue'
         : action === 'down' ? 'moveSongDownInQueue'
         : 'removeSongDownFromQueue';
+      const cost = queueActionCost(entry.priority);
+      const credits = formatCredits(cost, 'Credits');
+      const what = songDescription(song);
+      const texts = {
+        up:     { title: 'Move Song Up',   ask: `Move ${what} up in the queue`,   done: `${what} was moved up in the queue`,   label: 'Move' },
+        down:   { title: 'Move Song Down', ask: `Move ${what} down in the queue`, done: `${what} was moved down in the queue`, label: 'Move' },
+        remove: { title: 'Remove Song',    ask: `Remove ${what} from the queue`,  done: `${what} was removed from the queue`,  label: 'Remove' },
+      }[action];
+      if (!(await confirmSpend({ title: texts.title, message: `${texts.ask} for ${credits}?`, confirmLabel: texts.label }))) {
+        return;
+      }
+      if (!subContent.isConnected) return; // left the screen while deciding
       try {
         await geoApi(`/api/song-queue/${endpoint}`, {
           method: 'POST',
           body: JSON.stringify({ albumId: song.albumId, songId: song.songId }),
         });
         await reload();
+        await showSpendResult({ title: texts.title, message: `${texts.done} for ${credits}.` });
       } catch (err) {
         showAppAlert({ title: 'Song Queue', message: queueErrorMessage(err, 'Could not update the queue: ') });
       }
@@ -5079,6 +5404,59 @@
   }
 
   /**
+   * Lets a bottom sheet (.song-popup) be dragged down with a finger and dismissed when released
+   * far or fast enough; a shorter drag springs back. A sheet that scrolls its own content only
+   * starts dragging while scrolled to the top, so swiping up and down through a long list still
+   * scrolls it.
+   */
+  function enableSheetSwipeDismiss(sheet, onDismiss) {
+    let startY = 0, startTime = 0, dy = 0, tracking = false, dragging = false;
+
+    const reset = () => {
+      sheet.style.transition = '';
+      sheet.style.transform = '';
+    };
+
+    sheet.addEventListener('touchstart', (e) => {
+      if (e.touches.length !== 1) { tracking = false; return; }
+      tracking  = sheet.scrollTop <= 0;
+      dragging  = false;
+      dy        = 0;
+      startY    = e.touches[0].clientY;
+      startTime = Date.now();
+    }, { passive: true });
+
+    sheet.addEventListener('touchmove', (e) => {
+      if (!tracking) return;
+      dy = e.touches[0].clientY - startY;
+      if (!dragging) {
+        // Moving up (or scrolled content) is a normal scroll, not a dismiss gesture.
+        if (dy < 0 || sheet.scrollTop > 0) { tracking = false; return; }
+        if (dy < 8) return;
+        dragging = true;
+        sheet.style.transition = 'none';
+      }
+      e.preventDefault();
+      sheet.style.transform = `translateY(${Math.max(0, dy)}px)`;
+    }, { passive: false });
+
+    const end = () => {
+      if (!tracking) return;
+      tracking = false;
+      if (!dragging) return;
+      dragging = false;
+      const velocity = dy / Math.max(1, Date.now() - startTime);  // px per ms
+      const dismiss  = dy > Math.min(120, sheet.offsetHeight * 0.3) || (dy > 30 && velocity > 0.5);
+      // Clearing the inline styles hands the sheet back to its CSS transition, which then
+      // animates from where the finger left it: down off-screen, or back up into place.
+      reset();
+      if (dismiss) onDismiss();
+    };
+    sheet.addEventListener('touchend', end);
+    sheet.addEventListener('touchcancel', end);
+  }
+
+  /**
    * Why the queue's rules refuse `song` right now, or null. Only checked for a signed-in patron
    * (the endpoint needs an account); null when it cannot be checked, leaving the server -- which
    * enforces the same rules on every add -- to decide when the patron taps Play.
@@ -5097,6 +5475,12 @@
     } catch {
       return null;
     }
+  }
+
+  /** "'Song' by Artist" (or just "'Song'") for the spend confirmation and result popups. */
+  function songDescription(song) {
+    const name = `'${(song && (song.songName || song.title)) || ''}'`;
+    return song && song.artistName ? `${name} by ${song.artistName}` : name;
   }
 
   /** A song's ineligibility, phrased for the patron (mirrors SongQueueServiceImpl.ineligibleMessage). */
@@ -5174,6 +5558,7 @@
     overlay.innerHTML = `
       <div class="song-popup" id="songPopup">
         <div class="song-popup-handle"></div>
+        <button type="button" class="song-popup-close" aria-label="Close">&times;</button>
         <div class="song-popup-header">
           ${thumbHtml}
           <div class="song-popup-meta">
@@ -5243,6 +5628,8 @@
       if (e.target === overlay) dismissSongPopup();
     });
     overlay.querySelector('.song-popup-handle').addEventListener('click', dismissSongPopup);
+    overlay.querySelector('.song-popup-close').addEventListener('click', dismissSongPopup);
+    enableSheetSwipeDismiss(sheet, dismissSongPopup);
 
     // Reset timer on any interaction inside popup
     document.getElementById('songPopup').addEventListener('click', resetSongPopupTimer);
@@ -5257,6 +5644,12 @@
           })
         });
         dismissSongPopup();
+        const cost = isPriorityPlay ? costPriority : costPlay;
+        await showSpendResult({
+          title: 'Song Queued',
+          message: `${songDescription(song)} was added to the queue${isPriorityPlay ? ' as a Priority Song' : ''}`
+            + ` for ${formatCredits(cost, 'Credits')}.`,
+        });
       } catch (err) {
         showAppAlert({ title: 'Play Song', message: queueErrorMessage(err, 'Could not add the song to the queue: ') });
       }
@@ -5266,8 +5659,7 @@
     // nothing is played if the sheet was closed meanwhile (e.g. by the Back button).
     async function confirmPlay(isPriorityPlay, cost) {
       clearTimeout(_songPopupTimer);
-      const what = song.artistName
-        ? `'${song.songName || song.title || ''}' by ${song.artistName}` : `'${song.songName || song.title || ''}'`;
+      const what = songDescription(song);
       const ok = await confirmSpend({
         title: isPriorityPlay ? 'Play Priority Song' : 'Play Song',
         message: `Play ${what}${isPriorityPlay ? ' as a Priority Song' : ''} for ${formatCredits(cost, 'Credits')}?`,
@@ -5701,15 +6093,71 @@
     renderList();
   }
 
-  // ── Sub-screen: Playlist — Multi-Select Mode ────────────────────────────
+  // ── Sub-screens: Multi-Select Mode (playlist and album) ─────────────────
   // Each song is checked with checkSongsEligibility before it can be selected (one song per tap,
   // or every unchecked song at once for "Select all songs"); results are kept for the life of the
   // screen. addMultipleSongs still re-checks every song and charges only for those it queues.
-  async function renderPlaylistMultiSelect(params = {}) {
-    const playlist = params.playlist || {};
-    const name = playlist.name || '';
+  function renderPlaylistMultiSelect(params = {}) {
+    const name = (params.playlist || {}).name || '';
     const songs = params.songs || [];
+    return renderMultiSelect({
+      songs,
+      loadErrorText: 'Could not load playlist.',
+      // Pair each displayed song with its stored identifier, which carries the song's locationId.
+      loadIds: async () => {
+        const storedIds = await api(withLocation(
+          `/api/users/playlists/${encodeURIComponent(name)}/songIdentifiers`)) || [];
+        const unpaired = storedIds.slice();
+        return songs.map(s => {
+          const k = unpaired.findIndex(id => id.albumId === s.albumId && id.songId === s.songId);
+          return k >= 0 ? unpaired.splice(k, 1)[0] : { albumId: s.albumId, songId: s.songId };
+        });
+      },
+      selectAllAllowed: () => true,
+    });
+  }
 
+  function renderAlbumMultiSelect(params = {}) {
+    const songs = params.songs || [];
+    return renderMultiSelect({
+      songs,
+      loadErrorText: 'Could not load album.',
+      loadIds: async () => songs.map(s => ({ locationId: state.locationId, albumId: s.albumId, songId: s.songId })),
+      // Selecting a whole album could never all be queued when it holds more songs than the
+      // artist may play in a row (compilations included), so it is not offered then.
+      selectAllAllowed: (rules) => !!rules && rules.maximumConsecutiveSongPlaysByArtist >= songs.length,
+      // One artist's album: no more songs than that artist may play in a row. A compilation's
+      // songs are by different artists, so it has no such limit.
+      maxSelectable: (rules) => !params.isCompilation && rules && rules.maximumConsecutiveSongPlaysByArtist > 0
+        ? rules.maximumConsecutiveSongPlaysByArtist : Infinity,
+    });
+  }
+
+  /** The queue-rules note above a Multi-Select list, or '' when the rules are unknown. */
+  function queueRulesNoteHtml(rules, extraText = '') {
+    if (!rules) return '';
+    const minutes = rules.minimumMinutesBetweenSongPlays;
+    const maxInRow = rules.maximumConsecutiveSongPlaysByArtist;
+    const parts = [];
+    if (minutes > 0) {
+      parts.push(`a song cannot be played again within ${minutes} minute${minutes !== 1 ? 's' : ''} of its last play`);
+    }
+    if (maxInRow > 0) {
+      parts.push(`no more than ${maxInRow} song${maxInRow !== 1 ? 's' : ''} by the same artist can play in a row`);
+    }
+    if (!parts.length) return '';
+    const text = parts.join(', and ');
+    return `<div class="queue-order-note multi-select-rules-note">
+        <span class="queue-order-note-icon">&#8505;</span>
+        At this jukebox, ${text}. Songs that break ${parts.length > 1 ? 'these rules' : 'this rule'} cannot be selected.${extraText ? ` ${escHtml(extraText)}` : ''}
+      </div>`;
+  }
+
+  /**
+   * @param maxSelectable (rules) => the most songs that may be selected at once, or Infinity
+   */
+  async function renderMultiSelect({ songs, loadErrorText, loadIds, selectAllAllowed,
+    maxSelectable = () => Infinity }) {
     contentPanel.innerHTML = subScreenShell(
       `Multi-Select Mode<span class="sub-title-credits" id="msCredits">${escHtml(creditsWidgetText(state.numCredits))}</span>`,
       '<div class="stub-placeholder">Loading…</div>', `
@@ -5718,34 +6166,39 @@
       </div>`);
     wireBackBtn();
 
-    // Pair each displayed song with its stored identifier, which carries the song's locationId.
-    let storedIds = [];
+    let ids = [];
+    let rules = null;
     try {
-      [storedIds] = await Promise.all([
-        api(withLocation(`/api/users/playlists/${encodeURIComponent(name)}/songIdentifiers`)).then(ids => ids || []),
+      [ids, , rules] = await Promise.all([
+        loadIds(),
         loadCredits(null),
+        // Unknown on an older jukebox: then no note is shown.
+        api('/api/song-queue/queueRules').catch(() => null),
       ]);
     } catch {
-      contentPanel.querySelector('.sub-content').innerHTML = '<div class="stub-placeholder">Could not load playlist.</div>';
+      contentPanel.querySelector('.sub-content').innerHTML = `<div class="stub-placeholder">${escHtml(loadErrorText)}</div>`;
       return;
     }
     document.getElementById('msCredits').textContent = creditsWidgetText(state.numCredits);
 
-    const unpaired = storedIds.slice();
-    const ids = songs.map(s => {
-      const k = unpaired.findIndex(id => id.albumId === s.albumId && id.songId === s.songId);
-      return k >= 0 ? unpaired.splice(k, 1)[0] : { albumId: s.albumId, songId: s.songId };
-    });
-
     const selected = new Set();
     const checking = new Set();
     const eligibility = new Map(); // song index -> null (eligible) or the ineligible reason
+    const showSelectAll = selectAllAllowed(rules);
+    const maxSelected = maxSelectable(rules);
+    const maxSelectedMessage = Number.isFinite(maxSelected)
+      ? `No more than ${songCountText(maxSelected)} by the same artist can play in a row, so you can select `
+        + `up to ${songCountText(maxSelected)} from this album.`
+      : '';
 
     contentPanel.querySelector('.sub-content').innerHTML = `
+      ${queueRulesNoteHtml(rules, Number.isFinite(maxSelected)
+        ? `You can select up to ${songCountText(maxSelected)} from this album.` : '')}
+      ${showSelectAll ? `
       <div class="multi-select-row multi-select-all" id="msSelectAll">
         <span class="ms-circle"></span>
         <span class="multi-select-all-label">Select all songs</span>
-      </div>
+      </div>` : ''}
       <div class="playlist-song-list">
         ${songs.map((s, i) => `
           <div class="multi-select-row" data-index="${i}">
@@ -5760,10 +6213,17 @@
     const playBtn = document.getElementById('msPlayBtn');
     const perSong = queueAddCost(1, false);
 
-    // "All" means every song known to be selectable is selected (ineligible songs never can be).
+    // How many songs the balance pays for (Select all stops there).
+    function creditsCap() {
+      return perSong > 0 ? Math.floor(state.numCredits / perSong) : Infinity;
+    }
+
+    // "All" means as many selectable songs as Select all would pick: every eligible song, up to
+    // what the balance pays for and the screen's own limit (ineligible songs never count).
     function allSelectableSelected() {
-      return selected.size > 0
-        && songs.every((s, i) => eligibility.has(i) && (eligibility.get(i) !== null || selected.has(i)));
+      if (!selected.size || !songs.every((s, i) => eligibility.has(i))) return false;
+      const eligibleCount = songs.filter((s, i) => eligibility.get(i) === null).length;
+      return selected.size === Math.min(eligibleCount, creditsCap(), maxSelected);
     }
 
     function songCountText(n) {
@@ -5776,8 +6236,10 @@
         row.classList.toggle('checking', checking.has(i));
         row.setAttribute('aria-checked', selected.has(i) ? 'true' : 'false');
       });
-      selectAllRow.classList.toggle('selected', allSelectableSelected());
-      selectAllRow.classList.toggle('checking', checking.size > 1);
+      if (selectAllRow) {
+        selectAllRow.classList.toggle('selected', allSelectableSelected());
+        selectAllRow.classList.toggle('checking', checking.size > 1);
+      }
 
       const n = selected.size;
       const total = n * perSong;
@@ -5821,6 +6283,10 @@
     async function toggleSong(i) {
       if (checking.has(i)) return;
       if (selected.has(i)) { selected.delete(i); update(); return; }
+      if (selected.size >= maxSelected) {
+        showAppAlert({ title: "Can't Select Song", message: maxSelectedMessage });
+        return;
+      }
       if (!eligibility.has(i) && !(await runCheck([i]))) return;
       if (eligibility.get(i) !== null) {
         showAppAlert({ title: "Can't Select Song", message: ineligibleMessage(i) });
@@ -5830,21 +6296,47 @@
       update();
     }
 
+    // Selects the first songs, in list order, that can be played, as many as the balance pays
+    // for (and no more than the screen's own limit).
     async function toggleAll() {
       if (checking.size) return;
       if (allSelectableSelected()) { selected.clear(); update(); return; }
+      const cap = Math.min(creditsCap(), maxSelected);
+      if (cap <= 0) {
+        const addFunds = await showAppConfirm({
+          title: 'Not Enough Credits',
+          message: `Playing a song costs ${formatCredits(perSong, 'Credits')}, but your balance is ${formatCredits(state.numCredits, 'Credits')}.`,
+          confirmLabel: 'Add Funds',
+        });
+        if (addFunds) renderMain('addfunds');
+        return;
+      }
       const unchecked = songs.map((s, i) => i).filter(i => !eligibility.has(i));
       if (unchecked.length && !(await runCheck(unchecked))) return;
       const skipped = [];
+      let eligibleCount = 0;
+      selected.clear();
       songs.forEach((s, i) => {
-        if (eligibility.get(i) === null) selected.add(i);
-        else skipped.push(i);
+        if (eligibility.get(i) !== null) { skipped.push(i); return; }
+        eligibleCount++;
+        if (selected.size < cap) selected.add(i);
       });
       update();
+
+      const notes = [];
+      if (selected.size < eligibleCount) {
+        notes.push(selected.size === creditsCap()
+          ? `Your balance of ${formatCredits(state.numCredits, 'Credits')} pays for ${songCountText(selected.size)}, `
+            + `so the first ${songCountText(selected.size)} that can be played ${selected.size !== 1 ? 'were' : 'was'} selected.`
+          : maxSelectedMessage);
+      }
       if (skipped.length) {
+        notes.push(`${songCountText(skipped.length)} couldn't be selected:\n\n${skipped.map(ineligibleMessage).join('\n\n')}`);
+      }
+      if (notes.length) {
         showAppAlert({
-          title: `${songCountText(skipped.length)} couldn't be selected`,
-          message: skipped.map(ineligibleMessage).join('\n\n'),
+          title: `${songCountText(selected.size)} selected`,
+          message: notes.join('\n\n'),
         });
       }
     }
@@ -5853,8 +6345,10 @@
       row.setAttribute('role', 'checkbox');
       row.addEventListener('click', () => toggleSong(i));
     });
-    selectAllRow.setAttribute('role', 'checkbox');
-    selectAllRow.addEventListener('click', toggleAll);
+    if (selectAllRow) {
+      selectAllRow.setAttribute('role', 'checkbox');
+      selectAllRow.addEventListener('click', toggleAll);
+    }
 
     playBtn.addEventListener('click', async () => {
       const n = selected.size;
@@ -5887,7 +6381,7 @@
         }) || [];
         await loadCredits(null);
         const skipped = n - queued.length;
-        await showAppAlert({
+        await showSpendResult({
           title: queued.length ? 'Songs Queued' : 'No Songs Queued',
           message: `Queued ${queued.length} of ${songCountText(n)} for ${formatCredits(queued.length * perSong, 'Credits')}.`
             + (skipped ? `\n\n${songCountText(skipped)} ${skipped !== 1 ? 'were' : 'was'} skipped because ${skipped !== 1 ? 'they' : 'it'} could no longer be played.` : ''),
@@ -6027,7 +6521,8 @@
     overlay.innerHTML = `
       <div class="song-popup select-playlist-sheet" id="locationPickerSheet">
         <div class="song-popup-handle"></div>
-        <div class="select-playlist-title">Select a location</div>
+        <button type="button" class="song-popup-close" aria-label="Close">&times;</button>
+        <div class="select-playlist-title">Select a Location</div>
         ${listHtml}
       </div>`;
 
@@ -6037,6 +6532,9 @@
     overlay.addEventListener('click', (e) => {
       if (e.target === overlay) dismissLocationPickerSheet();
     });
+    overlay.querySelector('.song-popup-handle').addEventListener('click', dismissLocationPickerSheet);
+    overlay.querySelector('.song-popup-close').addEventListener('click', dismissLocationPickerSheet);
+    enableSheetSwipeDismiss(overlay.querySelector('.song-popup'), dismissLocationPickerSheet);
 
     state.locations.forEach((loc, i) => {
       overlay.querySelectorAll('.select-playlist-row')[i]?.addEventListener('click', () => {
@@ -6073,6 +6571,7 @@
     overlay.innerHTML = `
       <div class="song-popup select-playlist-sheet" id="selectPlaylistSheet">
         <div class="song-popup-handle"></div>
+        <button type="button" class="song-popup-close" aria-label="Close">&times;</button>
         <div class="select-playlist-title">Select a playlist</div>
         ${listHtml}
         <div class="select-playlist-row create-playlist-row" id="selectPlaylistCreate">
@@ -6087,6 +6586,9 @@
     overlay.addEventListener('click', (e) => {
       if (e.target === overlay) dismissSelectPlaylistSheet();
     });
+    overlay.querySelector('.song-popup-handle').addEventListener('click', dismissSelectPlaylistSheet);
+    overlay.querySelector('.song-popup-close').addEventListener('click', dismissSelectPlaylistSheet);
+    enableSheetSwipeDismiss(overlay.querySelector('.song-popup'), dismissSelectPlaylistSheet);
 
     nonFavoritePlaylists.forEach((p, i) => {
       overlay.querySelectorAll('.select-playlist-row:not(.create-playlist-row)')[i]
@@ -7319,14 +7821,101 @@
   let stompReconnectTimer = null;
   let locationSubscriptions = [];
 
+  // ── Server connection status ────────────────────────────────────────────
+  // The websocket is the app's live link to the server, so its state is what the patron is shown:
+  // a banner while it has been down for a few seconds (a brief drop, e.g. a deploy, shows
+  // nothing), and Settings' "Connected to" line. null until the first connect attempt ends.
+  const DISCONNECTED_BANNER_DELAY_MS = 5000;
+  let serverConnected = null;
+  let disconnectedBannerTimer = null;
+  let stompReconnectPending = false; // a retry is waiting on stompReconnectTimer
+
+  function setServerConnected(connected) {
+    if (serverConnected === connected) return;
+    const wasDisconnected = serverConnected === false;
+    serverConnected = connected;
+    updateServerConnStatus();
+    clearTimeout(disconnectedBannerTimer);
+    if (!connected) {
+      disconnectedBannerTimer = setTimeout(() => showConnectionBanner('down'),
+        DISCONNECTED_BANNER_DELAY_MS);
+    } else if (wasDisconnected && document.getElementById('connectionBanner')) {
+      showConnectionBanner('restored');
+      disconnectedBannerTimer = setTimeout(() => showConnectionBanner(null), 2000);
+    }
+  }
+
+  /** Shows the connection banner: 'down', 'restored', or null to remove it. */
+  function showConnectionBanner(kind) {
+    let banner = document.getElementById('connectionBanner');
+    if (!kind) {
+      banner?.remove();
+      return;
+    }
+    if (!banner) {
+      banner = document.createElement('div');
+      banner.id = 'connectionBanner';
+      banner.setAttribute('role', 'status');
+      document.getElementById('app-shell').prepend(banner);
+    }
+    banner.className = `connection-banner ${kind}`;
+    banner.textContent = kind === 'down'
+      ? `Not connected to ${serverHostLabel()}. Reconnecting…`
+      : `Connected to ${serverHostLabel()}`;
+  }
+
+  /** Reconnects now instead of at the next 3-second retry (e.g. back online, app reopened). */
+  function reconnectSoon() {
+    if (!stompReconnectPending) return; // connected, or a connect is already under way
+    connectWebSocket();
+  }
+
+  /** Tries connecting again in 3 seconds. */
+  function scheduleReconnect() {
+    clearTimeout(stompReconnectTimer);
+    stompReconnectPending = true;
+    stompReconnectTimer = setTimeout(connectWebSocket, 3000);
+  }
+  window.addEventListener('online', reconnectSoon);
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'visible') reconnectSoon();
+  });
+
+  // The STOMP and SockJS libraries come from a CDN (see index.html). When the app started with no
+  // internet connection they never loaded, so they are loaded again before the next connect.
+  let stompScriptsLoading = null;
+  function loadStompScripts() {
+    if (!stompScriptsLoading) {
+      const load = src => new Promise((resolve, reject) => {
+        const script = document.createElement('script');
+        script.src = src;
+        script.onload = resolve;
+        script.onerror = () => { script.remove(); reject(new Error(`${src} did not load`)); };
+        document.head.appendChild(script);
+      });
+      stompScriptsLoading = Promise.all([
+        window.SockJS ? null : load('https://cdn.jsdelivr.net/npm/sockjs-client@1/dist/sockjs.min.js'),
+        window.Stomp ? null : load('https://cdn.jsdelivr.net/npm/stompjs@2.3.3/lib/stomp.min.js'),
+      ]).finally(() => { stompScriptsLoading = null; });
+    }
+    return stompScriptsLoading;
+  }
+
   function connectWebSocket() {
     if (stompClient && stompClient.connected) return;
     clearTimeout(stompReconnectTimer);
+    stompReconnectPending = false;
+    if (!window.Stomp || !window.SockJS) {
+      setServerConnected(false);
+      if (!stompScriptsLoading) loadStompScripts().then(connectWebSocket, scheduleReconnect);
+      return;
+    }
     const client = Stomp.over(new SockJS(`${API_BASE}/ws`));
     stompClient = client;
     client.debug = () => {};
     const connectHeaders = state.token ? { token: state.token } : {};
     client.connect(connectHeaders, () => {
+      if (stompClient === client) setServerConnected(true);
       subscribeToLocation();
 
       // User-specific updates — only fire for the logged-in user
@@ -7360,7 +7949,10 @@
       }
     }, () => {
       // Only the current connection reconnects -- one replaced by reconnectWebSocket() stays closed.
-      if (stompClient === client) stompReconnectTimer = setTimeout(connectWebSocket, 3000);
+      if (stompClient === client) {
+        setServerConnected(false);
+        scheduleReconnect();
+      }
     });
   }
 
@@ -7403,6 +7995,63 @@
     }));
   }
 
+  // ── Server unreachable at startup ───────────────────────────────────────
+  // E.g. a Private Server URL that is a jukebox at home, used away from home. Without this check
+  // every startup call waits for the network to give up and the screen stays blank, with no way
+  // to reach Settings.
+
+  /** True when the server answers at all (any HTTP status), within PROBE_TIMEOUT_MS. */
+  async function probeServer() {
+    try {
+      await fetch(`${API_BASE}/api/server-info`,
+        { cache: 'no-store', signal: timeoutSignal(PROBE_TIMEOUT_MS) });
+      return true;
+    } catch {
+      return false;
+    }
+  }
+
+  function renderConnecting() {
+    contentPanel.innerHTML = `
+      <div class="centered-view">
+        <div class="auth-box server-status-box">
+          <div class="server-status-spinner" aria-hidden="true"></div>
+          <p class="server-status-text" role="status">Connecting to ${escHtml(serverHostLabel())}…</p>
+        </div>
+      </div>`;
+  }
+
+  function renderServerUnreachable() {
+    serverUnreachable = true;
+    const privateServer = !!savedServerUrl();
+    contentPanel.innerHTML = `
+      <div class="centered-view">
+        <div class="auth-box server-status-box">
+          <h1>Can't Connect</h1>
+          <p class="server-status-text">The JukeANator server ${escHtml(serverHostLabel())}
+            cannot be reached.</p>
+          <p class="server-status-hint">${privateServer
+            ? 'If it is a jukebox at home or at a business, this device must be on the same '
+              + 'network (Wi-Fi) as the jukebox.'
+            : 'Check that this device is connected to the internet.'}</p>
+          <button type="button" id="serverRetryBtn" class="auth-btn">Try Again</button>
+          ${privateServer ? `<button type="button" id="serverDefaultBtn" class="auth-btn">
+            Use ${escHtml(new URL(displayedServerUrl('')).host)}</button>` : ''}
+          <button type="button" id="serverSettingsBtn" class="auth-btn">Change Server URL</button>
+        </div>
+      </div>`;
+    document.getElementById('serverRetryBtn').addEventListener('click', async () => {
+      renderConnecting();
+      if (await probeServer()) window.location.reload(); // a full, normal start
+      else renderServerUnreachable();
+    });
+    document.getElementById('serverDefaultBtn')?.addEventListener('click', () => {
+      // Accounts belong to each server, so this signs out (without waiting on this server).
+      switchServer(null);
+    });
+    document.getElementById('serverSettingsBtn').addEventListener('click', renderSettings);
+  }
+
   // ── Init ────────────────────────────────────────────────────────────────
   (async () => {
     // Persistent sign-in: restore what the OS may have evicted from the WebView, and renew an
@@ -7411,6 +8060,11 @@
     if (await restoreSettingsFromNative()) {
       // The OS evicted localStorage's Private Server URL: start over against the saved server.
       window.location.reload();
+      return;
+    }
+    renderConnecting();
+    if (!await probeServer()) {
+      renderServerUnreachable();
       return;
     }
     if (state.token && jwtExpiringSoon(state.token)) {

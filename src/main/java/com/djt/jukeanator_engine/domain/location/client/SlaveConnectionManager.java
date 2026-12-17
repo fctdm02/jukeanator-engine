@@ -661,6 +661,8 @@ public class SlaveConnectionManager {
         return songQueueService.getHighestPriority(ownLocationId);
       case "getQueuedSongs":
         return songQueueService.getQueuedSongs(ownLocationId);
+      case "getQueueRules":
+        return songQueueService.getQueueRules(ownLocationId);
       case "isSongEligibleForQueue": {
         EligibilityCheckPayload p = convert(payload, EligibilityCheckPayload.class);
         return songQueueService.isSongEligibleForQueue(ownLocationId, p.albumId(), p.songId(),

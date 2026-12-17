@@ -66,6 +66,8 @@ public class StreamPlayerService extends MediaSessionService {
   /** Poll fast when the song has at most this many seconds left. */
   private static final long NEAR_END_SECONDS = 5;
   private static final long MAX_DRIFT_MS = 2_000;
+  /** After the jukebox stops, poll fast for this long: it is usually between two songs. */
+  private static final long BETWEEN_SONGS_MS = 20_000;
   private static final int HTTP_TIMEOUT_MS = 8_000;
 
   private final Handler main = new Handler(Looper.getMainLooper());
@@ -84,10 +86,17 @@ public class StreamPlayerService extends MediaSessionService {
   private String endedKey;
   /** Paused by the listener (notification, lock screen, headphones, another app's audio). */
   private boolean listenerPaused;
+  /**
+   * The pause came from another app taking the audio (e.g. a video), not from the listener's own
+   * pause button: play again when the app comes back to the front.
+   */
+  private boolean pausedByAudioFocusLoss;
   /** The playWhenReady this service last set, to tell its own changes from the listener's. */
   private boolean requestedPlayWhenReady;
   private boolean pollInFlight;
   private String lastJukeboxStatus;
+  /** When the jukebox was first seen with nothing playing (elapsedRealtime), or 0. */
+  private long jukeboxIdleSinceMs;
 
   // ── Lifecycle ──────────────────────────────────────────────────────────
 
@@ -112,6 +121,17 @@ public class StreamPlayerService extends MediaSessionService {
         .setSessionActivity(openApp)
         .setCallback(new SessionCallback())
         .build();
+    // Media3 shows the media notification and keeps the service in the foreground only for an
+    // added session. A session is added when a media controller connects, and this app connects
+    // none, so add it here: without this the service runs in the background, where Android
+    // freezes the app and stops the service within minutes (the music stops).
+    addSession(session);
+    setListener(new MediaSessionService.Listener() {
+      @Override
+      public void onForegroundServiceStartNotAllowedException() {
+        StreamPlayerLog.add("Android did not allow the player to run in the foreground");
+      }
+    });
 
     PowerManager power = (PowerManager) getSystemService(Context.POWER_SERVICE);
     wakeLock = power.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "JukeANator:StreamToDevice");
@@ -153,6 +173,9 @@ public class StreamPlayerService extends MediaSessionService {
 
   @Override
   public void onDestroy() {
+    if (settings != null) {
+      StreamPlayerLog.add("player service ended by Android while streaming");
+    }
     instance = null;
     main.removeCallbacksAndMessages(null);
     http.shutdownNow();
@@ -180,6 +203,12 @@ public class StreamPlayerService extends MediaSessionService {
       token = newSettings.token;
       if (sameJukebox) {
         // The app came back to the front or started again: keep playing, just check now.
+        if (listenerPaused && pausedByAudioFocusLoss) {
+          StreamPlayerLog.add("back in the app after another app took the audio: resync");
+          listenerPaused = false;
+          pausedByAudioFocusLoss = false;
+          acquireWakeLock();
+        }
         pollNow();
         return;
       }
@@ -304,9 +333,16 @@ public class StreamPlayerService extends MediaSessionService {
         StreamPlayerLog.add("nothing playing on the jukebox: pausing");
       }
       setPlayWhenReady(false);
-      schedulePoll(POLL_MS);
+      // The jukebox stops for a moment between two songs: check often at first, so the next
+      // song is not joined several seconds late.
+      long now = SystemClock.elapsedRealtime();
+      if (jukeboxIdleSinceMs == 0) {
+        jukeboxIdleSinceMs = now;
+      }
+      schedulePoll(now - jukeboxIdleSinceMs < BETWEEN_SONGS_MS ? POLL_FAST_MS : POLL_MS);
       return;
     }
+    jukeboxIdleSinceMs = 0;
 
     long jukeboxMs = (elapsed != null ? elapsed * 1000 : 0) + (playing ? oneWayMs : 0);
     if (!key.equals(currentKey)) {
@@ -370,12 +406,15 @@ public class StreamPlayerService extends MediaSessionService {
         // The listener paused: notification, lock screen, headphones unplugged, or another app
         // took the audio (e.g. a call). Silence only this phone and stop polling until play.
         listenerPaused = true;
+        pausedByAudioFocusLoss =
+            reason == Player.PLAY_WHEN_READY_CHANGE_REASON_AUDIO_FOCUS_LOSS;
         StreamPlayerLog.add("paused on the phone (" + pauseReason(reason) + ")");
         main.removeCallbacks(pollRunnable);
         releaseWakeLock();
       } else {
         // Play pressed: catch up with the jukebox.
         listenerPaused = false;
+        pausedByAudioFocusLoss = false;
         StreamPlayerLog.add("play pressed on the phone: resync");
         acquireWakeLock();
         pollNow();

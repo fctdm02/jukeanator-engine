@@ -31,6 +31,7 @@ import com.djt.jukeanator_engine.domain.songqueue.dto.LoadPlaylistIntoQueueReque
 import com.djt.jukeanator_engine.domain.songqueue.dto.SongEligibilityDto;
 import com.djt.jukeanator_engine.domain.songqueue.dto.SongIdentifier;
 import com.djt.jukeanator_engine.domain.songqueue.dto.SongQueueEntryDto;
+import com.djt.jukeanator_engine.domain.songqueue.dto.SongQueueRulesDto;
 import com.djt.jukeanator_engine.domain.songqueue.event.SongAddedToQueueEvent;
 import com.djt.jukeanator_engine.domain.songqueue.exception.SongNotEligibleException;
 import com.djt.jukeanator_engine.domain.songqueue.service.SongQueueService;
@@ -169,6 +170,12 @@ public class SongQueueController {
         .map(SongQueueEntryDto::priority)
         .max(Integer::compare)
         .orElse(null);
+  }
+
+  /** The location's queue rules, shown by the web UI's Select Multiple screens. */
+  @GetMapping("/queueRules")
+  public SongQueueRulesDto getQueueRules(@PathVariable Integer locationId) {
+    return songQueueService.getQueueRules(locationId);
   }
 
   @GetMapping("/queuedSongs")

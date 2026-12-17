@@ -134,6 +134,8 @@ final class StreamPlayer: NSObject {
     private static let errorRetrySeconds = 2.0
     private static let nearEndSeconds: Int64 = 5
     private static let maxDriftSeconds = 2.0
+    /// After the jukebox stops, poll fast for this long: it is usually between two songs.
+    private static let betweenSongsSeconds = 20.0
 
     private let player = AVPlayer()
     private var settings: StreamSettings?
@@ -144,11 +146,16 @@ final class StreamPlayer: NSObject {
     private var endedKey: String?
     /// Paused on the phone (lock screen, Control Center, interruption, headphones).
     private var listenerPaused = false
+    /// The pause came from an audio interruption, not from the listener's own pause button: play
+    /// again when it ends, or when the app comes back to the front.
+    private var pausedByInterruption = false
     /// Whether the jukebox is playing, as of the last poll.
     private var shouldPlay = false
     private var pollWork: DispatchWorkItem?
     private var pollInFlight = false
     private var lastJukeboxStatus: String?
+    /// When the jukebox was first seen with nothing playing, or nil.
+    private var jukeboxIdleSince: Date?
     private var itemStatusObservation: NSKeyValueObservation?
     private var backgroundTask: UIBackgroundTaskIdentifier = .invalid
     private var nowPlaying: [String: Any] = [:]
@@ -182,7 +189,12 @@ final class StreamPlayer: NSObject {
         token = newSettings.token
         if sameJukebox {
             // The app came back to the front or started again: keep playing, just check now.
-            pollNow()
+            if listenerPaused && pausedByInterruption {
+                activateAudioSession()
+                playForListener(reason: "back in the app after an interruption")
+            } else {
+                pollNow()
+            }
             return
         }
         StreamPlayerLog.add("start: \(newSettings.serverUrl), location \(newSettings.locationId)")
@@ -298,13 +310,25 @@ final class StreamPlayer: NSObject {
             return
         }
         guard let songKey = key, playing || paused else {
-            if shouldPlay { StreamPlayerLog.add("nothing playing on the jukebox: pausing") }
+            if shouldPlay {
+                StreamPlayerLog.add("nothing playing on the jukebox: pausing")
+                // Usually the moment between two songs, when the jukebox stops before this phone
+                // has finished the song: keep running for the next one, since iOS suspends an app
+                // whose audio has stopped.
+                beginBackgroundTask()
+            }
             shouldPlay = false
             player.pause()
             updateNowPlayingRate()
-            schedulePoll(after: StreamPlayer.pollSeconds)
+            // Check often at first, so the next song is not joined several seconds late.
+            let now = Date()
+            if jukeboxIdleSince == nil { jukeboxIdleSince = now }
+            let betweenSongs = now.timeIntervalSince(jukeboxIdleSince ?? now)
+                < StreamPlayer.betweenSongsSeconds
+            schedulePoll(after: betweenSongs ? StreamPlayer.pollFastSeconds : StreamPlayer.pollSeconds)
             return
         }
+        jukeboxIdleSince = nil
 
         let jukeboxSeconds = Double(elapsed ?? 0) + (playing ? oneWay : 0)
         shouldPlay = playing
@@ -418,15 +442,57 @@ final class StreamPlayer: NSObject {
         guard let raw = note.userInfo?[AVAudioSessionInterruptionTypeKey] as? UInt,
               let type = AVAudioSession.InterruptionType(rawValue: raw) else { return }
         let optionsRaw = note.userInfo?[AVAudioSessionInterruptionOptionKey] as? UInt ?? 0
+        let reasonRaw = note.userInfo?[AVAudioSessionInterruptionReasonKey] as? UInt
         DispatchQueue.main.async {
             guard self.settings != nil else { return }
+            let details = self.interruptionDetails(reasonRaw: reasonRaw)
             if type == .began {
-                self.pauseForListener(reason: "interrupted, e.g. a call or another app's audio")
-            } else if AVAudioSession.InterruptionOptions(rawValue: optionsRaw).contains(.shouldResume)
-                        && self.listenerPaused {
-                try? AVAudioSession.sharedInstance().setActive(true)
+                // A deliberate pause stays a deliberate pause.
+                let alreadyPausedByListener = self.listenerPaused && !self.pausedByInterruption
+                self.pauseForListener(reason: "interrupted: \(details)")
+                self.pausedByInterruption = !alreadyPausedByListener
+                return
+            }
+            let shouldResume = AVAudioSession.InterruptionOptions(rawValue: optionsRaw)
+                .contains(.shouldResume)
+            StreamPlayerLog.add("interruption ended: \(details), should resume \(shouldResume)")
+            // Without "should resume" (e.g. a video app was paused or closed, the listener may
+            // still be in it), stay paused: coming back to this app plays again.
+            if shouldResume && self.listenerPaused && self.pausedByInterruption {
+                self.activateAudioSession()
                 self.playForListener(reason: "interruption ended")
             }
+        }
+    }
+
+    /// What iOS says about an interruption, for the Stream log.
+    private func interruptionDetails(reasonRaw: UInt?) -> String {
+        let reason: String
+        switch reasonRaw {
+        case .none: reason = "none given"
+        case .some(0): reason = "default"
+        case .some(1): reason = "app was suspended"
+        case .some(2): reason = "built-in mic muted"
+        case .some(4): reason = "route disconnected"
+        case .some(let other): reason = "\(other)"
+        }
+        let appState: String
+        switch UIApplication.shared.applicationState {
+        case .active: appState = "active"
+        case .inactive: appState = "inactive"
+        case .background: appState = "background"
+        @unknown default: appState = "unknown"
+        }
+        let session = AVAudioSession.sharedInstance()
+        return "reason \(reason), app \(appState), category \(session.category.rawValue), "
+            + "other audio \(session.isOtherAudioPlaying)"
+    }
+
+    private func activateAudioSession() {
+        do {
+            try AVAudioSession.sharedInstance().setActive(true)
+        } catch {
+            StreamPlayerLog.add("audio session error: \(error.localizedDescription)")
         }
     }
 
@@ -443,6 +509,7 @@ final class StreamPlayer: NSObject {
 
     private func pauseForListener(reason: String) {
         listenerPaused = true
+        pausedByInterruption = false
         StreamPlayerLog.add("paused on the phone (\(reason))")
         pollWork?.cancel()
         player.pause()
@@ -451,6 +518,7 @@ final class StreamPlayer: NSObject {
 
     private func playForListener(reason: String) {
         listenerPaused = false
+        pausedByInterruption = false
         StreamPlayerLog.add("\(reason): resync")
         pollNow()
         // Plays straight away if the jukebox is playing; the poll then corrects the position.
