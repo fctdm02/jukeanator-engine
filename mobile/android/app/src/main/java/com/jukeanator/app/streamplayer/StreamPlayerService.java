@@ -348,6 +348,9 @@ public class StreamPlayerService extends MediaSessionService {
     if (!key.equals(currentKey)) {
       loadSong(s, key, jukeboxMs);
     } else if (player.getPlaybackState() == Player.STATE_READY
+        // While another app holds the audio the position stands still: catching up with the
+        // jukebox then would only seek again every poll. It catches up when the audio is back.
+        && player.getPlaybackSuppressionReason() == Player.PLAYBACK_SUPPRESSION_REASON_NONE
         && Math.abs(player.getCurrentPosition() - jukeboxMs) > MAX_DRIFT_MS) {
       StreamPlayerLog.add("resync " + player.getCurrentPosition() / 1000 + "s to "
           + jukeboxMs / 1000 + "s");
@@ -421,6 +424,24 @@ public class StreamPlayerService extends MediaSessionService {
       }
     }
 
+    /**
+     * Another app holding the audio for a while (a call, a video, navigation directions, the
+     * voice assistant) keeps this player silent without pausing it, so
+     * onPlayWhenReadyChanged() does not see it.
+     */
+    @Override
+    public void onPlaybackSuppressionReasonChanged(int reason) {
+      if (settings == null) {
+        return;
+      }
+      if (reason == Player.PLAYBACK_SUPPRESSION_REASON_NONE) {
+        StreamPlayerLog.add("audio is back: resync");
+        pollNow();
+      } else {
+        StreamPlayerLog.add("silent: " + suppressionReason(reason));
+      }
+    }
+
     @Override
     public void onPlaybackStateChanged(int playbackState) {
       if (playbackState == Player.STATE_ENDED && settings != null) {
@@ -470,6 +491,17 @@ public class StreamPlayerService extends MediaSessionService {
         return "another app took the audio";
       case Player.PLAY_WHEN_READY_CHANGE_REASON_AUDIO_BECOMING_NOISY:
         return "headphones disconnected";
+      default:
+        return "reason " + reason;
+    }
+  }
+
+  private static String suppressionReason(int reason) {
+    switch (reason) {
+      case Player.PLAYBACK_SUPPRESSION_REASON_TRANSIENT_AUDIO_FOCUS_LOSS:
+        return "another app is using the audio";
+      case Player.PLAYBACK_SUPPRESSION_REASON_UNSUITABLE_AUDIO_OUTPUT:
+        return "no suitable audio output";
       default:
         return "reason " + reason;
     }

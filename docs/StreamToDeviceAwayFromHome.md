@@ -242,6 +242,12 @@ This appears only when the app runs on the jukebox computer itself. If it appear
 - **iPhone:** check that VPN On Demand is on.
 - **Both:** in the JukeANator app, open **Settings**, expand **Stream log** under Stream to Device, and tap **Send Log to Server**. The log is saved on the jukebox computer in the `stream-logs` folder under the jukebox's data directory, where it can be reviewed.
 
+### One song is silent on the phone, then the next song plays
+
+If the stream log shows `ERROR_CODE_PARSING_CONTAINER_UNSUPPORTED` for one song, again and again until the jukebox moves on, the phone could not read that song's file, although the jukebox plays it. The usual cause is an MP3 file whose ID3 tag (song name, artist, cover art) is damaged: the tag says it is shorter than it really is, so left-over tag data sits before the music. The jukebox's own player and many desktop players look past it; the phone's player does not.
+
+The jukebox works around this itself: when it sends such a file to a phone, it starts at the first piece of music and leaves out the tag and the left-over data. Nothing needs to be done to the music files. If a song still fails, save its tags again with a tag editor (for example Mp3tag), which writes a correct tag.
+
 ### Everything worked, then stopped after about six months
 
 The jukebox computer's Tailscale key expired. Sign in to Tailscale on the jukebox computer again, then follow "Disable key expiry" in Part 2 so it does not happen again.

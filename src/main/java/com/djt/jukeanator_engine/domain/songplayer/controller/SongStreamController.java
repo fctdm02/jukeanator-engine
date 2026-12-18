@@ -2,7 +2,11 @@ package com.djt.jukeanator_engine.domain.songplayer.controller;
 
 import static java.util.Objects.requireNonNull;
 import java.io.File;
+import java.io.IOException;
+import java.util.Locale;
 import java.util.Map;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.core.io.FileSystemResource;
 import org.springframework.core.io.Resource;
 import org.springframework.http.CacheControl;
@@ -19,6 +23,8 @@ import org.springframework.web.bind.annotation.RestController;
 import com.djt.jukeanator_engine.domain.common.security.JwtUtil;
 import com.djt.jukeanator_engine.domain.songplayer.dto.StreamStatusDto;
 import com.djt.jukeanator_engine.domain.songplayer.service.SongStreamService;
+import com.djt.jukeanator_engine.domain.songplayer.service.utils.FileTailResource;
+import com.djt.jukeanator_engine.domain.songplayer.service.utils.Mp3AudioStart;
 import jakarta.servlet.http.HttpServletRequest;
 
 /**
@@ -31,6 +37,8 @@ import jakarta.servlet.http.HttpServletRequest;
 @RestController
 @RequestMapping("/api/locations/{locationId}/song-player")
 public class SongStreamController {
+
+  private static final Logger log = LoggerFactory.getLogger(SongStreamController.class);
 
   private final SongStreamService songStreamService;
 
@@ -99,9 +107,36 @@ public class SongStreamController {
       return ResponseEntity.noContent().build();
     }
     Resource resource = new FileSystemResource(file);
+    long audioStart = mp3AudioStart(file);
+    if (audioStart > 0) {
+      resource = new FileTailResource(file, audioStart);
+    }
     MediaType mediaType =
         MediaTypeFactory.getMediaType(resource).orElse(MediaType.APPLICATION_OCTET_STREAM);
     return ResponseEntity.ok().contentType(mediaType).cacheControl(CacheControl.noStore())
         .body(resource);
+  }
+
+  /**
+   * For an MP3 file whose ID3 tag is followed by left-over tag data instead of audio, the offset
+   * of its first audio frame, so the phone's player (which gives up on such files) is sent the
+   * audio only; 0 for any other file, which is then sent whole as before. See
+   * {@link Mp3AudioStart}.
+   */
+  private static long mp3AudioStart(File file) {
+    if (!file.getName().toLowerCase(Locale.ROOT).endsWith(".mp3")) {
+      return 0;
+    }
+    try {
+      long start = Mp3AudioStart.find(file.toPath());
+      if (start > 0) {
+        log.debug("Streaming {} from byte {}, its first audio frame after the ID3 tag", file,
+            start);
+      }
+      return start;
+    } catch (IOException | RuntimeException e) {
+      log.warn("Could not find where the audio starts in {}; sending the whole file", file, e);
+      return 0;
+    }
   }
 }
