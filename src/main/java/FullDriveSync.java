@@ -243,20 +243,21 @@ public class FullDriveSync {
 
     /**
      * Matches directory names shaped like a recycle bin / trash folder:
-     * ".Trash", ".Trash-1000", "Trash-001", "Trashes", "Deleted",
-     * "Deleted Items", "$RECYCLE.BIN", "RECYCLER" - case-insensitive, with
-     * an optional leading dot. Deliberately narrower than "contains the word
-     * trash" so a legitimately-named folder (e.g. "Deleted Scenes") isn't
-     * swept up by accident.
+     * ".Trash", ".Trash-1000", ".Trashes", "Trash-001" (dash + digits even
+     * without a leading dot), "Deleted Items", "Deleted Files", "$RECYCLE.BIN",
+     * "RECYCLER". Deliberately requires a leading dot or a numeric/specific
+     * suffix rather than matching the bare word "Trash" or "Deleted" alone -
+     * a bare match once deleted a real Alice Cooper album folder named
+     * "Trash". No real album/show/project is named "Trash-001" or "Deleted
+     * Items", so those narrower forms are safe to auto-delete.
      */
     private static boolean isTrashLikeDirectory(Path dir) {
         String name = dir.getFileName().toString();
-        String normalized = name.startsWith(".") ? name.substring(1) : name;
-        String lower = normalized.toLowerCase();
-        return lower.matches("trash(es)?(-?\\d+)?")
-                || lower.matches("deleted([ _-](items|files))?")
-                || lower.equals("$recycle.bin")
-                || lower.equals("recycler");
+        return name.matches("(?i)\\.trash(es)?(-\\d+)?")
+                || name.matches("(?i)trash-\\d+")
+                || name.matches("(?i)deleted[ _-](items|files)")
+                || name.equalsIgnoreCase("$recycle.bin")
+                || name.equals("RECYCLER");
     }
 
     // ------------------------------------------------------------------
