@@ -216,9 +216,9 @@ license-server:   # master mode only: www.jukeanator.com license server and publ
   site-base-url: https://www.jukeanator.com   # canonical public site origin for legacy-page 301s; blank = relative redirects
 
 # Where /get-app (the address printed in the jukebox QR codes) sends each phone. Leave a store URL
-# blank until that app is published; those phones go to the store's own home page instead
-# (App Store / Google Play). Everyone else (desktop browsers, other phones, crawlers) goes to the
-# website's home page, never to the Web/Mobile UI at /app/.
+# blank until that app is published; those phones go to the Web/Mobile UI at /app/ instead (which
+# the phone can add to its home screen as an app). Everyone else (desktop browsers, other phones,
+# crawlers) goes to the website's home page, never to /app/.
 # TODO: once the apps are publicly available, set both URLs to the JukeANator listings in the
 # production application.yml.
 mobile-app:
@@ -260,3 +260,6 @@ user-interface:
   touch-indicator: false # JFC/Swing kiosk only: if true, shows a small translucent circle where the screen is touched, except on the Admin screen (for legacy serial touch screens with no Windows touch support)
   touch-indicator-diameter: 60 # JFC/Swing kiosk only: diameter of the touch indicator circle, in pixels
   touch-indicator-center-opacity: 35 # JFC/Swing kiosk only: opacity at the center of the touch indicator circle, as a percentage (0-100); fades to transparent at the edge
+  # QR CODE BANNER
+  show-qr-code-banner: false # JFC/Swing kiosk only: if true, the top-center JukeANator logo alternates with the phone-app QR code banner (logo first); tapping the logo shows the banner at once
+  qr-code-banner-interval-seconds: 60 # JFC/Swing kiosk only: seconds each of the logo and the QR code banner is shown

@@ -29,11 +29,11 @@ class GetAppControllerTest {
   }
 
   @Test
-  void unpublishedAppsSendPhonesToTheStoreHomePages() {
+  void unpublishedAppsSendPhonesToTheWebApp() {
     GetAppController controller = controller(null, "  ");
-    assertEquals(GetAppController.APP_STORE_HOME_URL, controller.destinationFor(IPHONE));
-    assertEquals(GetAppController.APP_STORE_HOME_URL, controller.destinationFor(IPAD));
-    assertEquals(GetAppController.GOOGLE_PLAY_HOME_URL, controller.destinationFor(ANDROID));
+    assertEquals("/app/", controller.destinationFor(IPHONE));
+    assertEquals("/app/", controller.destinationFor(IPAD));
+    assertEquals("/app/", controller.destinationFor(ANDROID));
   }
 
   @Test

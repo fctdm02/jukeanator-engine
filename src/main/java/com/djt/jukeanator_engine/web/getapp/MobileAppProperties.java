@@ -5,7 +5,7 @@ import org.springframework.boot.context.properties.ConfigurationProperties;
 /**
  * Where {@code /get-app} (the address printed in the jukebox QR codes) sends a phone, bound to the
  * {@code mobile-app:} YAML prefix. A blank store URL means that app is not published yet, so those
- * phones go to the store's own home page instead (see {@link GetAppController}).
+ * phones go to the Web/Mobile UI at /app/ instead (see {@link GetAppController}).
  */
 @ConfigurationProperties(prefix = "mobile-app")
 public class MobileAppProperties {

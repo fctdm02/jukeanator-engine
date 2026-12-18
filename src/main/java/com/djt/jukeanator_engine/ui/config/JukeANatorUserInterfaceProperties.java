@@ -83,6 +83,15 @@ public class JukeANatorUserInterfaceProperties {
   // from this value to fully transparent at the edge.
   private int touchIndicatorCenterOpacity = 35;
 
+  //
+  // QR CODE BANNER
+  //
+  // If true, the centre of the JFC/Swing top panel alternates the JukeANator logo with the
+  // phone-app QR code banner (logo first, each shown for qrCodeBannerIntervalSeconds). Tapping the
+  // logo shows the banner at once and restarts the interval.
+  private boolean showQrCodeBanner = false;
+  // How long each of the logo and the QR code banner is shown, in seconds.
+  private int qrCodeBannerIntervalSeconds = 15;
 
   
   public boolean isAlwaysOnTop() {
@@ -267,5 +276,21 @@ public class JukeANatorUserInterfaceProperties {
 
   public void setTouchIndicatorCenterOpacity(int touchIndicatorCenterOpacity) {
     this.touchIndicatorCenterOpacity = touchIndicatorCenterOpacity;
+  }
+
+  public boolean isShowQrCodeBanner() {
+    return showQrCodeBanner;
+  }
+
+  public void setShowQrCodeBanner(boolean showQrCodeBanner) {
+    this.showQrCodeBanner = showQrCodeBanner;
+  }
+
+  public int getQrCodeBannerIntervalSeconds() {
+    return qrCodeBannerIntervalSeconds;
+  }
+
+  public void setQrCodeBannerIntervalSeconds(int qrCodeBannerIntervalSeconds) {
+    this.qrCodeBannerIntervalSeconds = qrCodeBannerIntervalSeconds;
   }
 }

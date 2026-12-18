@@ -1518,8 +1518,9 @@ public class LayoutTheme {
   private static final int TOP_PANEL_H_PADDING = 0;
 
   /**
-   * Total top+bottom {@code EmptyBorder} padding on the top panel (px). Matches
-   * {@code new EmptyBorder(10, 20, 10, 20)} → top 10 + bottom 10 = 20.
+   * Total top+bottom {@code EmptyBorder} padding around the top panel's credits and Now Playing
+   * boxes (px): top 10 + bottom 10 = 20. Matches {@code JukeANatorFrame.TOP_PANEL_SIDE_PADDING}
+   * (the centre column has no padding, so the QR code banner can use the full height).
    */
   private static final int TOP_PANEL_V_PADDING = 20;
 

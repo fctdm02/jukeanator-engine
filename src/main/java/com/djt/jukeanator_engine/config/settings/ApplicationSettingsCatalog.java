@@ -282,6 +282,13 @@ public final class ApplicationSettingsCatalog {
     list.add(integer(USER_INTERFACE, "user-interface.touch-indicator-center-opacity",
         "Touch indicator opacity", "Opacity at the center, as a percentage", 0, 100, RESTART,
         touch));
+    list.add(bool(USER_INTERFACE, "user-interface.show-qr-code-banner", "Show QR code banner",
+        "Alternate the JukeANator logo with the phone-app QR code banner; tap the logo to show "
+            + "the banner",
+        LIVE));
+    list.add(integer(USER_INTERFACE, "user-interface.qr-code-banner-interval-seconds",
+        "QR code banner interval", "Seconds each of the logo and the banner is shown", 5, 600,
+        LIVE, isTrue("user-interface.show-qr-code-banner")));
 
     return List.copyOf(list);
   }

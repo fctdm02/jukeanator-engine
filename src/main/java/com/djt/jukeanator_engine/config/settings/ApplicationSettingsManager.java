@@ -197,6 +197,10 @@ public class ApplicationSettingsManager {
         v -> ui.setTouchIndicatorDiameter((Integer) v));
     bind("user-interface.touch-indicator-center-opacity", ui::getTouchIndicatorCenterOpacity,
         v -> ui.setTouchIndicatorCenterOpacity((Integer) v));
+    bind("user-interface.show-qr-code-banner", ui::isShowQrCodeBanner,
+        v -> ui.setShowQrCodeBanner((Boolean) v));
+    bind("user-interface.qr-code-banner-interval-seconds", ui::getQrCodeBannerIntervalSeconds,
+        v -> ui.setQrCodeBannerIntervalSeconds((Integer) v));
 
     for (SettingDefinition definition : ApplicationSettingsCatalog.all()) {
       if (!bindings.containsKey(definition.path())) {

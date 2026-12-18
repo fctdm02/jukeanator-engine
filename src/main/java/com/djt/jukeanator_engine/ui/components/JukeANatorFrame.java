@@ -23,6 +23,7 @@ import java.awt.event.ContainerEvent;
 import java.awt.event.MouseEvent;
 import java.awt.geom.Point2D;
 import java.util.List;
+import java.util.Map;
 import javax.swing.BorderFactory;
 import javax.swing.Box;
 import javax.swing.BoxLayout;
@@ -85,6 +86,14 @@ public class JukeANatorFrame extends JFrame {
   private JLabel creditsTitle;
   private JPanel nowPlayingPanel;
 
+  // CENTER BANNER: JukeANator logo, alternating with the QR code banner while
+  // user-interface.show-qr-code-banner is true (see applyQrCodeBanner). EDT only.
+  private JLabel bannerLabel;
+  private ImageIcon jukeANatorLogoIcon;
+  private ImageIcon qrBannerIcon; // null if JukeANatorQrCodeBanner.png could not be loaded
+  private javax.swing.Timer bannerTimer;
+  private boolean qrCodeBannerEnabled;
+
   // HOME TAB
   /**
    * Grid layout profile for the Home screen, computed once from the actual screen dimensions so
@@ -142,6 +151,8 @@ public class JukeANatorFrame extends JFrame {
   // applyGenreVisibility().
   private volatile boolean useGenreMode = true;
   private JPanel creditsPanel;
+  // Holds creditsPanel with the top bar's top/bottom padding; hidden with it in free play.
+  private JPanel creditsWrapper;
   private boolean playLimitShown;
   private javax.swing.JDialog subscriptionReminderDialog;
 
@@ -1386,7 +1397,9 @@ public class JukeANatorFrame extends JFrame {
 
     JPanel panel = new JPanel(new BorderLayout());
     panel.setOpaque(false);
-    panel.setBorder(new EmptyBorder(10, 0, 10, 0)); // edge-to-edge: was (10, 20, 10, 20)
+    // No border of its own: the 10 px top/bottom padding is on the two side boxes (see
+    // TOP_PANEL_SIDE_PADDING), so the centre column gets the top bar's full height for the QR code
+    // banner. Edge-to-edge: was (10, 20, 10, 20) on this panel.
 
     //
     // LEFT : CREDITS
@@ -1517,7 +1530,7 @@ public class JukeANatorFrame extends JFrame {
     JPanel bannerPanel = new JPanel(new GridBagLayout());
     bannerPanel.setOpaque(false);
 
-    JLabel bannerLabel = new JLabel();
+    bannerLabel = new JLabel();
     bannerLabel.setOpaque(false);
     bannerLabel.setHorizontalAlignment(SwingConstants.CENTER);
     bannerLabel.setVerticalAlignment(SwingConstants.CENTER);
@@ -1526,9 +1539,38 @@ public class JukeANatorFrame extends JFrame {
     ImageIcon icon = imageLoader.loadImage("JukeANatorLogo.png", topPanelProfile.logoH() * 3,
         topPanelProfile.logoH());
     Image transparentStrippedImage = ImageLoader.createTransparentImage(icon.getImage(), false, 15);
-    icon = new ImageIcon(transparentStrippedImage);
-    bannerLabel.setIcon(icon);
+    jukeANatorLogoIcon = new ImageIcon(transparentStrippedImage);
+    bannerLabel.setIcon(jukeANatorLogoIcon);
     bannerPanel.add(bannerLabel);
+
+    // QR code banner: drawn at the top bar's full height (taller than the logo and the credits /
+    // Now Playing boxes), its width following the image's own aspect ratio, and scaled down only
+    // if that is wider than the centre column. No transparency filter -- the banner's own dark
+    // background would be punched out.
+    qrBannerIcon = loadQrCodeBanner();
+    if (qrBannerIcon == null) {
+      log.warn("JukeANatorQrCodeBanner.png could not be loaded; the QR code banner is not shown");
+    } else {
+      // Sized for the larger of the two images, so swapping them never shifts the layout.
+      bannerLabel.setPreferredSize(new Dimension(
+          Math.max(jukeANatorLogoIcon.getIconWidth(), qrBannerIcon.getIconWidth()),
+          Math.max(jukeANatorLogoIcon.getIconHeight(), qrBannerIcon.getIconHeight())));
+    }
+
+    // Tapping the logo shows the QR code banner at once and restarts the interval, so it stays up
+    // a full interval before the alternation resumes. Tapping the banner does nothing.
+    bannerLabel.addMouseListener(new java.awt.event.MouseAdapter() {
+      @Override
+      public void mouseReleased(java.awt.event.MouseEvent e) {
+        if (TouchInput.isTap(e) && qrCodeBannerEnabled
+            && bannerLabel.getIcon() == jukeANatorLogoIcon) {
+          bannerLabel.setIcon(qrBannerIcon);
+          bannerTimer.restart();
+        }
+      }
+    });
+    applyQrCodeBanner(jukeANatorUserInterfaceProperties.isShowQrCodeBanner(),
+        jukeANatorUserInterfaceProperties.getQrCodeBannerIntervalSeconds());
 
     //
     // RIGHT : NOW PLAYING
@@ -1536,16 +1578,64 @@ public class JukeANatorFrame extends JFrame {
     nowPlayingPanel = buildNowPlayingPanel();
     JPanel nowPlayingWrapper = new JPanel(new BorderLayout());
     nowPlayingWrapper.setOpaque(false);
+    nowPlayingWrapper.setBorder(new EmptyBorder(TOP_PANEL_SIDE_PADDING, 0,
+        TOP_PANEL_SIDE_PADDING, 0));
     Dimension wrapperSize =
         new Dimension(topPanelProfile.nowPlayingWrapperW(), topPanelProfile.nowPlayingWrapperH());
     nowPlayingWrapper.setPreferredSize(wrapperSize);
     nowPlayingWrapper.add(nowPlayingPanel, BorderLayout.CENTER);
 
-    panel.add(creditsPanel, BorderLayout.WEST);
+    creditsWrapper = new JPanel(new BorderLayout());
+    creditsWrapper.setOpaque(false);
+    creditsWrapper.setBorder(new EmptyBorder(TOP_PANEL_SIDE_PADDING, 0,
+        TOP_PANEL_SIDE_PADDING, 0));
+    creditsWrapper.add(creditsPanel, BorderLayout.CENTER);
+
+    panel.add(creditsWrapper, BorderLayout.WEST);
     panel.add(bannerPanel, BorderLayout.CENTER);
     panel.add(nowPlayingWrapper, BorderLayout.EAST);
 
     return panel;
+  }
+
+  /**
+   * Top and bottom padding, in pixels, around the credits and Now Playing boxes (formerly the whole
+   * top panel's border). Must match LayoutTheme's TOP_PANEL_V_PADDING / 2, which sizes the boxes.
+   */
+  private static final int TOP_PANEL_SIDE_PADDING = 10;
+
+  /** Margin, in pixels, kept on each side of the QR code banner inside the centre column. */
+  private static final int QR_BANNER_SIDE_MARGIN = 8;
+
+  /**
+   * Loads {@code JukeANatorQrCodeBanner.png} at the top bar's full height ({@code topPanelHeight},
+   * 110 px), with the width that keeps the image's own aspect ratio; if that is wider than the top
+   * panel's centre column, both are scaled down to fit it. On 1920 x 1080 the centre column is 768
+   * px wide and the banner is drawn at 595 x 110, the PNG's own size, so it is not resampled.
+   *
+   * @return the scaled banner, or null if the image could not be read
+   */
+  private ImageIcon loadQrCodeBanner() {
+
+    java.net.URL url = getClass().getResource("JukeANatorQrCodeBanner.png");
+    if (url == null) {
+      return null;
+    }
+    ImageIcon nativeIcon = new ImageIcon(url);
+    int nativeW = nativeIcon.getIconWidth();
+    int nativeH = nativeIcon.getIconHeight();
+    if (nativeW <= 0 || nativeH <= 0) {
+      return null;
+    }
+    int centerW = screenWidth - 2 * topPanelProfile.creditsPanelW() - 2 * QR_BANNER_SIDE_MARGIN;
+    int height = LayoutTheme.get().topPanelHeight;
+    int width = (int) Math.round((double) height * nativeW / nativeH);
+    if (centerW > 0 && width > centerW) {
+      width = centerW;
+      height = (int) Math.round((double) width * nativeH / nativeW);
+    }
+    log.info("QR code banner sized {} x {} (centre column {} px)", width, height, centerW);
+    return imageLoader.loadImage("JukeANatorQrCodeBanner.png", width, height);
   }
 
   private String creditsLabelPrefix() {
@@ -2184,9 +2274,47 @@ public class JukeANatorFrame extends JFrame {
   /** Applies the saved settings that the frame itself can change without a restart. */
   private void applySavedUiSettings(SettingsSaveResult result) {
     if (settingsManager != null) {
-      Object onTop = settingsManager.currentValues().get("user-interface.always-on-top");
+      Map<String, Object> values = settingsManager.currentValues();
+      Object onTop = values.get("user-interface.always-on-top");
       applyAlwaysOnTop(Boolean.TRUE.equals(onTop));
+      Object interval = values.get("user-interface.qr-code-banner-interval-seconds");
+      applyQrCodeBanner(Boolean.TRUE.equals(values.get("user-interface.show-qr-code-banner")),
+          interval instanceof Number n ? n.intValue()
+              : jukeANatorUserInterfaceProperties.getQrCodeBannerIntervalSeconds());
     }
+  }
+
+  /**
+   * Starts or stops the alternation of the centre JukeANator logo with the QR code banner
+   * ({@code user-interface.show-qr-code-banner} and {@code qr-code-banner-interval-seconds}). Always
+   * shows the logo first; while enabled, the logo and the banner each stay up for one interval.
+   * Called when the top panel is built and when the Settings screen is saved. EDT only.
+   */
+  private void applyQrCodeBanner(boolean enabled, int intervalSeconds) {
+
+    if (bannerLabel == null) {
+      return;
+    }
+    if (bannerTimer != null) {
+      bannerTimer.stop();
+    }
+    qrCodeBannerEnabled = enabled && qrBannerIcon != null;
+    bannerLabel.setIcon(jukeANatorLogoIcon);
+    bannerLabel.setCursor(qrCodeBannerEnabled ? KioskCursors.hand() : null);
+    if (!qrCodeBannerEnabled) {
+      return;
+    }
+    int delayMs = Math.max(1, intervalSeconds) * 1000;
+    if (bannerTimer == null) {
+      bannerTimer = new javax.swing.Timer(delayMs,
+          e -> bannerLabel.setIcon(
+              bannerLabel.getIcon() == jukeANatorLogoIcon ? qrBannerIcon : jukeANatorLogoIcon));
+      bannerTimer.setRepeats(true);
+    }
+    bannerTimer.setDelay(delayMs);
+    bannerTimer.setInitialDelay(delayMs);
+    bannerTimer.start();
+    log.info("QR code banner alternating with the logo every {} seconds", intervalSeconds);
   }
 
   /**
@@ -2257,8 +2385,8 @@ public class JukeANatorFrame extends JFrame {
     creditManager.setFreePlay(freePlay);
     log.info("Jukebox mode: {}", freePlay ? "free play (non-commercial license)" : "commercial");
 
-    if (creditsPanel != null) {
-      creditsPanel.setVisible(!freePlay);
+    if (creditsWrapper != null) {
+      creditsWrapper.setVisible(!freePlay);
     }
 
     if (contentPanelTabs != null && contentPanelTabs.getTabCount() > 6) {
