@@ -17,6 +17,7 @@ import org.springframework.scheduling.annotation.EnableScheduling;
 import com.djt.jukeanator_engine.config.ExternalConfigInitializer;
 import com.djt.jukeanator_engine.config.ExternalConfigMerger;
 import com.djt.jukeanator_engine.config.LegacyInstallMigrator;
+import com.djt.jukeanator_engine.domain.common.utils.WindowsConsoleQuickEdit;
 
 /**
  * DataSource/JPA/Flyway autoconfiguration is excluded here and re-imported only on instances that
@@ -35,6 +36,10 @@ public class JukeANatorBackendApplication {
   private static final Logger log = LoggerFactory.getLogger(JukeANatorBackendApplication.class);
 
   public static void main(String[] args) {
+
+    // Before anything logs to the console: a click in a QuickEdit console window would otherwise
+    // pause all console output. Logged below once the log file is configured.
+    String quickEditOutcome = WindowsConsoleQuickEdit.disable();
 
     // Points Spring's config loading at the WAR-relative config/ dir explicitly -- its own
     // default ./config/ lookup is relative to the process's working directory, which won't match
@@ -72,6 +77,7 @@ public class JukeANatorBackendApplication {
       log.info("uiEnabled: {}", context.getEnvironment().getProperty("app.ui-enabled"));
       log.info("locationID: {}", context.getEnvironment().getProperty("app.location-id"));
       log.info("masterInstanceUrl: {}", context.getEnvironment().getProperty("app.master-instance-url"));
+      log.info(quickEditOutcome);
 
       if (context.getEnvironment().getProperty("app.ui-enabled", Boolean.class, false)) {
 

@@ -12,6 +12,7 @@ import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -60,6 +61,19 @@ class SongQueueServiceBatchWriteTest {
 
   @TempDir
   Path dataDir;
+
+  /** Every service a test created; see {@link #stopServices()}. */
+  private final List<SongQueueServiceImpl> services = new ArrayList<>();
+
+  /**
+   * Each queue change is saved on the service's background thread. Finish those saves before JUnit
+   * deletes {@link #dataDir}, or a late save writes the queue file into it during the cleanup. Runs
+   * after each test's own verification, so its extra final save does not affect the counts.
+   */
+  @AfterEach
+  void stopServices() {
+    services.forEach(SongQueueServiceImpl::storeSongQueue);
+  }
 
   private RootFolderEntity library;
   private SongLibraryService songLibraryService;
@@ -128,8 +142,10 @@ class SongQueueServiceBatchWriteTest {
     properties.setAllowExplicitSongsAtAllTimes(true);
 
     ApplicationEventPublisher publisher = event -> { /* not needed for these tests */ };
-    return new SongQueueServiceImpl(properties, songLibraryService, backgroundMusicService,
-        repository, publisher, Optional.empty());
+    SongQueueServiceImpl service = new SongQueueServiceImpl(properties, songLibraryService,
+        backgroundMusicService, repository, publisher, Optional.empty());
+    services.add(service);
+    return service;
   }
 
   private static AddMultipleSongsToQueueRequest multipleSongsRequest(int songCount) {

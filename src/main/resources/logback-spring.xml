@@ -10,6 +10,19 @@
         </encoder>
     </appender>
 
+    <!--
+      The console is written asynchronously and never blocks the caller. On Windows, a click in the
+      GO.CMD console window can put it in QuickEdit "Select" mode, which blocks every write to it
+      until the selection is cleared; a synchronous console appender then froze every thread that
+      logged (the song-queue thread stopped playing music, the Swing UI stopped responding). Now
+      such a console only drops lines: playback, the UI and the log file keep going.
+    -->
+    <appender name="ASYNC_CONSOLE" class="ch.qos.logback.classic.AsyncAppender">
+        <queueSize>1024</queueSize>
+        <neverBlock>true</neverBlock>
+        <appender-ref ref="CONSOLE" />
+    </appender>
+
     <appender name="FILE" class="ch.qos.logback.core.rolling.RollingFileAppender">
         <file>${LOG_FILE}</file>
         <append>false</append>
@@ -25,7 +38,7 @@
     </appender>
 
     <root level="WARN">
-        <appender-ref ref="CONSOLE" />
+        <appender-ref ref="ASYNC_CONSOLE" />
         <appender-ref ref="FILE" />
     </root>
 

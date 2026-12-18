@@ -6,8 +6,10 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
 import java.nio.file.Path;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -56,6 +58,18 @@ class SongQueueConsecutivePlayRuleTest {
 
   @TempDir
   Path dataDir;
+
+  /** Every service a test created; see {@link #stopServices()}. */
+  private final List<SongQueueServiceImpl> services = new ArrayList<>();
+
+  /**
+   * Each queue change is saved on the service's background thread. Finish those saves before JUnit
+   * deletes {@link #dataDir}, or a late save writes the queue file into it during the cleanup.
+   */
+  @AfterEach
+  void stopServices() {
+    services.forEach(SongQueueServiceImpl::storeSongQueue);
+  }
 
   private SongLibraryService songLibraryService;
 
@@ -191,10 +205,13 @@ class SongQueueConsecutivePlayRuleTest {
     SongQueueProperties properties = new SongQueueProperties();
     properties.setResetQueueAtStartup(true);
 
-    return new SongQueueServiceImpl(properties, songLibraryService, backgroundMusic,
+    SongQueueServiceImpl service = new SongQueueServiceImpl(properties, songLibraryService,
+        backgroundMusic,
         new SongQueueRepositoryFileSystemImpl(dataDir.toAbsolutePath().toString(),
             songLibraryService),
         mock(ApplicationEventPublisher.class), Optional.empty());
+    services.add(service);
+    return service;
   }
 
   private static void add(SongQueueServiceImpl queue, int albumId, int songId, int priority) {

@@ -172,6 +172,11 @@ class WebUiMasterConnectedSlaveLifecycleTest {
         session.disconnect();
       }
     }
+    // The slave's queue is saved on a background thread: finish those saves before JUnit deletes
+    // slaveDataDir, or a late save writes the queue file into it during the cleanup.
+    if (slave != null) {
+      slave.songQueue.storeSongQueue();
+    }
   }
 
   // ─────────────────────────────────────────────────────────────────────────

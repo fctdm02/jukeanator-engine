@@ -81,11 +81,15 @@ public class AbstractRepositoryFileSystemImpl {
    * <li>Properties that no longer exist on the target DTO (e.g. after a field is removed or split)
    * are skipped with a warning; the stale property is dropped the next time the file is
    * written.</li>
-   * <li>Properties the DTO expects but the file lacks (e.g. after a field is added) fail the read
-   * via {@link DeserializationFeature#FAIL_ON_MISSING_CREATOR_PROPERTIES}, so a partially
-   * populated aggregate is never loaded. All persisted DTOs are records and nulls are always
-   * written explicitly, so every expected property is present in a current-format file.
-   * {@link #readJson} and {@link #readJsonList} treat such a file as stale (see
+   * <li>Properties the DTO expects but the file lacks (e.g. a field added by a newer build) are
+   * read as {@code null} ({@code 0}/{@code false} for primitives) and written out the next time
+   * the file is saved. A newly added persisted field must therefore tolerate {@code null} in an
+   * older file. Failing the read instead -- as this mapper used to, via
+   * {@link DeserializationFeature#FAIL_ON_MISSING_CREATOR_PROPERTIES} -- quarantined the whole
+   * file on every such upgrade and started from empty, which wiped users (with their credits),
+   * locations (e.g. the location logo) and the financial ledger.</li>
+   * <li>A file that is otherwise not in the current shape (a value of the wrong type, an empty
+   * file) is still treated as stale by {@link #readJson} and {@link #readJsonList} (see
    * {@link #quarantineStaleFile}).</li>
    * </ul>
    */
@@ -94,7 +98,7 @@ public class AbstractRepositoryFileSystemImpl {
   private static ObjectMapper createFileSystemMapper() {
 
     ObjectMapper m = ObjectMappers.createNew();
-    m.enable(DeserializationFeature.FAIL_ON_MISSING_CREATOR_PROPERTIES);
+    m.disable(DeserializationFeature.FAIL_ON_MISSING_CREATOR_PROPERTIES);
     m.addHandler(new DeserializationProblemHandler() {
       @Override
       public boolean handleUnknownProperty(DeserializationContext ctxt, JsonParser p,
@@ -185,8 +189,9 @@ public class AbstractRepositoryFileSystemImpl {
   }
 
   /**
-   * Handles a file that is well-formed JSON but does not match the current DTO shape (an expected
-   * property is missing, a value has the wrong type, or the file is empty). Rather than load an
+   * Handles a file that is well-formed JSON but does not match the current DTO shape (a value has
+   * the wrong type, or the file is empty; a missing property is not a mismatch, see
+   * {@link #MAPPER}). Rather than load an
    * incomplete aggregate, the caller starts from empty; the stale file is first renamed to
    * {@code <name>.stale-<timestamp>} so its contents are preserved for manual recovery instead of
    * being overwritten by the next save. Syntactically malformed JSON (e.g. a truncated write) is

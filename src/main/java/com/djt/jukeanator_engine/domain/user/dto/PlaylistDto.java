@@ -12,6 +12,11 @@ import com.djt.jukeanator_engine.domain.songqueue.dto.SongIdentifier;
 public record PlaylistDto(Integer persistentIdentity, String name, List<SongIdentifier> songs)
     implements Serializable {
 
+  /** Empty, never null: a list absent from an older file is read as null. */
+  public List<SongIdentifier> songs() {
+    return songs == null ? List.of() : songs;
+  }
+
   @Override
   public boolean equals(Object obj) {
     if (this == obj)

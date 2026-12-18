@@ -13,4 +13,18 @@ public record FinancialLedgerRootDto(List<JukeboxSplitPeriodDto> splitPeriods,
     List<LocalTransactionDto> localCashTransactions,
     List<LocalTransactionDto> localCreditCardTransactions,
     List<LocationMobileCreditUsageDto> mobileCreditUsages) implements Serializable {
+
+  // Empty, never null: a list absent from an older file is read as null.
+
+  public List<JukeboxSplitPeriodDto> splitPeriods() {
+    return splitPeriods == null ? List.of() : splitPeriods;
+  }
+
+  public List<LocalTransactionDto> localCashTransactions() {
+    return localCashTransactions == null ? List.of() : localCashTransactions;
+  }
+
+  public List<LocalTransactionDto> localCreditCardTransactions() {
+    return localCreditCardTransactions == null ? List.of() : localCreditCardTransactions;
+  }
 }

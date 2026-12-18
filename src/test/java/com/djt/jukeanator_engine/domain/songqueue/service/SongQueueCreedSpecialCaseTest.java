@@ -6,6 +6,9 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
 import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.List;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -46,6 +49,18 @@ class SongQueueCreedSpecialCaseTest {
 
   @TempDir
   Path dataDir;
+
+  /** Every service a test created; see {@link #stopServices()}. */
+  private final List<SongQueueServiceImpl> services = new ArrayList<>();
+
+  /**
+   * Each queue change is saved on the service's background thread. Finish those saves before JUnit
+   * deletes {@link #dataDir}, or a late save writes the queue file into it during the cleanup.
+   */
+  @AfterEach
+  void stopServices() {
+    services.forEach(SongQueueServiceImpl::storeSongQueue);
+  }
 
   private RootFolderEntity library;
   private SongLibraryService songLibraryService;
@@ -112,8 +127,11 @@ class SongQueueCreedSpecialCaseTest {
     SongQueueProperties properties = new SongQueueProperties();
     properties.setResetQueueAtStartup(true);
 
-    return new SongQueueServiceImpl(properties, songLibraryService, backgroundMusic, repository(),
-        mock(ApplicationEventPublisher.class), java.util.Optional.empty());
+    SongQueueServiceImpl service = new SongQueueServiceImpl(properties, songLibraryService,
+        backgroundMusic, repository(), mock(ApplicationEventPublisher.class),
+        java.util.Optional.empty());
+    services.add(service);
+    return service;
   }
 
   private SongQueueRepositoryFileSystemImpl repository() {

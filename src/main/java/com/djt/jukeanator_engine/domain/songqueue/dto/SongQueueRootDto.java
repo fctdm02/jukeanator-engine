@@ -9,4 +9,9 @@ import java.util.List;
  */
 public record SongQueueRootDto(String rootPath, List<SongQueueEntryPersistenceDto> entries)
     implements Serializable {
+
+  /** Empty, never null: a list absent from an older file is read as null. */
+  public List<SongQueueEntryPersistenceDto> entries() {
+    return entries == null ? List.of() : entries;
+  }
 }

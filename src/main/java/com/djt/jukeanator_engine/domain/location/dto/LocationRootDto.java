@@ -8,4 +8,9 @@ import java.util.List;
  * the top-level shape written to and read from {@code LocationRootEntity.LOCATION_LIST_FILENAME}.
  */
 public record LocationRootDto(List<LocationDto> locations) implements Serializable {
+
+  /** Empty, never null: a list absent from an older file is read as null. */
+  public List<LocationDto> locations() {
+    return locations == null ? List.of() : locations;
+  }
 }

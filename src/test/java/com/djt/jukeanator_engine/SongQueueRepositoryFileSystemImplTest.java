@@ -96,6 +96,9 @@ class SongQueueRepositoryFileSystemImplTest {
     service1.addSongToQueue(LOCATION_ID,
         new com.djt.jukeanator_engine.domain.songqueue.dto.AddSongToQueueRequest(
             "real-user@example.com", ALBUM_ID, SONG_ID, 1, false));
+    // Shut down as the application does (SongQueueScheduler): finish the background save and
+    // write the final queue, so "process 2" never reads the file while it is being written.
+    service1.storeSongQueue();
 
     // "Process 2" boots fresh -- brand-new repository AND service instances, same dataDir,
     // exactly like AppConfig's @Bean factory methods construct on every application restart.
@@ -108,6 +111,9 @@ class SongQueueRepositoryFileSystemImplTest {
 
     assertEquals(1, reloadedQueue.size());
     assertEquals("real-user@example.com", reloadedQueue.get(0).username());
+
+    // Shut "process 2" down too, so no background save writes into dataDir while JUnit deletes it.
+    service2.storeSongQueue();
   }
 
   private RootFolderEntity buildOneAlbumRoot() throws EntityAlreadyExistsException {

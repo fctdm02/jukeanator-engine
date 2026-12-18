@@ -12,6 +12,7 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assertions.fail;
+import static org.mockito.Mockito.doReturn;
 
 import java.util.ArrayList;
 import java.util.HashSet;
@@ -32,11 +33,14 @@ import org.springframework.messaging.support.AbstractSubscribableChannel;
 import org.springframework.security.core.context.SecurityContext;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.test.context.ActiveProfiles;
+import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
+import org.springframework.test.util.AopTestUtils;
 import org.springframework.test.web.servlet.MockMvc;
 import com.djt.jukeanator_engine.FakePaymentGatewayConfiguration;
 import com.djt.jukeanator_engine.domain.common.security.JwtUtil;
 import com.djt.jukeanator_engine.domain.common.security.SystemPrincipal;
 import com.djt.jukeanator_engine.domain.common.security.UserRole;
+import com.djt.jukeanator_engine.domain.license.service.LicenseService;
 import com.djt.jukeanator_engine.domain.songlibrary.dto.AlbumDto;
 import com.djt.jukeanator_engine.domain.songlibrary.dto.ScanRequest;
 import com.djt.jukeanator_engine.domain.songlibrary.dto.SongDto;
@@ -65,6 +69,12 @@ import com.fasterxml.jackson.databind.JsonNode;
  * ({@link FakePaymentGatewayConfiguration}), since a standalone instance has no Braintree account.
  * What the UI's STOMP subscriptions would receive is captured at the broker
  * ({@link BrokerMessageCapture}).
+ *
+ * <p>The jukebox runs in commercial mode, as a bar's jukebox would: the test run is unlicensed,
+ * and an unlicensed standalone jukebox is free play, where Web/Mobile plays cost nothing (see
+ * {@code PricingServiceImpl}). {@link #setUp()} turns commercial mode on through a spy on the
+ * real {@link LicenseService}, so no license file or agreement is written to the shared test
+ * license directory.
  *
  * <p>The song queue is locked for the duration, so queued songs stay put instead of being played
  * out by {@code SongPlayerServiceImpl}'s background thread. Every patron is registered under an
@@ -107,6 +117,10 @@ class WebUiPatronLifecycleTest {
   private WebUiTestClient ui;
   private BrokerMessageCapture stomp;
 
+  /** Spied so the jukebox charges for plays; see the class javadoc. */
+  @MockitoSpyBean
+  private LicenseService licenseService;
+
   /** As the UI's boot sequence resolves it. */
   private Integer locationId;
   private JsonNode pricing;
@@ -116,6 +130,11 @@ class WebUiPatronLifecycleTest {
 
     ui = new WebUiTestClient(mockMvc);
     stomp = new BrokerMessageCapture(brokerChannel);
+
+    // Commercial mode, so plays are charged. The spy sits behind the service security proxy;
+    // stubbing goes to the spy itself.
+    LicenseService licenseSpy = AopTestUtils.getUltimateTargetObject(licenseService);
+    doReturn(true).when(licenseSpy).isCommercialModeEnabled();
 
     // The operator's one-time setup at the kiosk: scan the library, then hold the queue still.
     asSystem(() -> {
@@ -171,9 +190,11 @@ class WebUiPatronLifecycleTest {
     assertEquals(locationId.intValue(), ownLocation.path("locationId").asInt());
     assertFalse(ownLocation.path("name").asText("").isBlank());
 
-    Response picker = ui.get(null, "/api/locations");
-    assertEquals(404, picker.status(), "the location picker is master-only; app.js falls back to "
-        + "the own location on any failure: " + picker.body());
+    // Only master has a location picker list; a standalone jukebox answers with an empty one
+    // (NonMasterLocationListController), and app.js then falls back to the own location
+    JsonNode picker = ui.get(null, "/api/locations").expect(200).json();
+    assertTrue(picker.isArray() && picker.isEmpty(),
+        "a standalone jukebox has no location picker list: " + picker);
 
     assertEquals(pricing, ui.get(null, "/api/users/pricing-config").expect(200).json(),
         "without a locationId, pricing defaults to this jukebox's own");
