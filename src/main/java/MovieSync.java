@@ -1,12 +1,18 @@
 import java.io.IOException;
+import java.nio.file.FileVisitResult;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.Paths;
+import java.nio.file.SimpleFileVisitor;
+import java.nio.file.attribute.BasicFileAttributes;
 import java.nio.file.attribute.FileTime;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
+import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
 /**
@@ -16,8 +22,11 @@ import java.util.stream.Stream;
  * backup drive (B): the goal is for B to end up a clean, strict copy of A -
  * including removing old/superseded files from B. A is never deleted from.
  *
- * Pass 0 deletes macOS AppleDouble cruft ("._*" files and ".DS_Store") from
- * both A and B.
+ * Pass 0 deletes macOS AppleDouble cruft ("._*" files and ".DS_Store"), and
+ * recycle-bin/trash-idiom directories (".Trash-1000", "Trash-001", "Deleted
+ * Items", "$RECYCLE.BIN", etc. - see isTrashLikeDirectory), from both A and
+ * B. TDM_1 itself is otherwise flat and this is the only place either file
+ * looks at subdirectories at all.
  *
  * Pass 1 sanitizes filenames in place on both A and B wherever they contain
  * a character reserved on Windows-style (exFAT/NTFS) filesystems
@@ -52,7 +61,16 @@ public class MovieSync {
             return;
         }
 
-        System.out.println("=== Pass 0: deleting macOS cruft files ===");
+        System.out.println("=== Pass 0a: deleting trash/recycle-bin-idiom directories ===");
+        System.out.println();
+        System.out.println("-- NAS (A): " + NAS_MOVIES + " --");
+        List<String> trashA = deleteTrashDirectories(NAS_MOVIES);
+        System.out.println();
+        System.out.println("-- Backup (B): " + BACKUP_MOVIES + " --");
+        List<String> trashB = deleteTrashDirectories(BACKUP_MOVIES);
+
+        System.out.println();
+        System.out.println("=== Pass 0b: deleting macOS cruft files ===");
         System.out.println();
         System.out.println("-- NAS (A): " + NAS_MOVIES + " --");
         List<String> cruftA = deleteCruft(NAS_MOVIES);
@@ -85,9 +103,7 @@ public class MovieSync {
             List<Path> aFiles = entry.getValue();
             List<Path> bFiles = filesByBaseNameB.remove(baseName);
 
-            for (Path aFile : aFiles) {
-                reconcile(aFile, bFiles, newlyAdded, replaced, upToDateCount);
-            }
+            reconcileGroup(aFiles, bFiles, newlyAdded, replaced, upToDateCount);
         }
 
         // Anything left in filesByBaseNameB has no matching base name on A at all.
@@ -101,6 +117,8 @@ public class MovieSync {
         System.out.println("=====================================================");
         System.out.println("SUMMARY");
         System.out.println("=====================================================");
+        printSection("Trash/recycle-bin directories deleted on NAS (A)", trashA);
+        printSection("Trash/recycle-bin directories deleted on Backup (B)", trashB);
         printSection("Cruft deleted on NAS (A)", cruftA);
         printSection("Cruft deleted on Backup (B)", cruftB);
         printSection("Filenames sanitized on NAS (A)", renamedA);
@@ -114,46 +132,57 @@ public class MovieSync {
     }
 
     /**
-     * Reconciles a single file from A against whatever B has for the same
-     * base name (may be null/empty, one same-extension match, one or more
-     * different-extension matches, or a mix).
+     * Reconciles every A file sharing one base name against B's files for
+     * that same base name, as a single unit. Extensions present on A are
+     * computed up front, so a B file is only ever treated as "superseded by
+     * extension upgrade" if NONE of A's files for this base name share its
+     * extension - this is what lets A legitimately have two files with the
+     * same base name but different extensions (e.g. two different format
+     * encodes) without one deleting the other's B-side counterpart out from
+     * under it mid-loop.
      */
-    private static void reconcile(Path aFile, List<Path> bFiles, List<String> newlyAdded, List<String> replaced,
-            long[] upToDateCount) throws IOException {
-        String aExtension = extension(aFile);
+    private static void reconcileGroup(List<Path> aFiles, List<Path> bFiles, List<String> newlyAdded,
+            List<String> replaced, long[] upToDateCount) throws IOException {
+        Set<String> aExtensions = aFiles.stream().map(MovieSync::extension).collect(Collectors.toSet());
 
-        if (bFiles == null || bFiles.isEmpty()) {
-            copyFile(aFile, BACKUP_MOVIES.resolve(aFile.getFileName()), "Adding new movie (B<-A): ", newlyAdded);
-            return;
-        }
-
-        Path sameExtensionMatch = null;
-        for (Path bFile : bFiles) {
-            if (extension(bFile).equals(aExtension)) {
-                sameExtensionMatch = bFile;
-                break;
-            }
-        }
-
-        if (sameExtensionMatch == null) {
-            // Extension mismatch: A always wins - drop every B variant, copy A's file over.
+        if (bFiles != null) {
             for (Path bFile : bFiles) {
-                deleteFile(bFile, "Deleting superseded, extension upgrade (B): ", replaced);
+                if (!aExtensions.contains(extension(bFile))) {
+                    deleteFile(bFile, "Deleting superseded, extension upgrade (B): ", replaced);
+                }
             }
-            copyFile(aFile, BACKUP_MOVIES.resolve(aFile.getFileName()), "Adding upgraded movie (B<-A): ", replaced);
-            return;
         }
 
-        FileTime aModified = Files.getLastModifiedTime(aFile);
-        FileTime bModified = Files.getLastModifiedTime(sameExtensionMatch);
-
-        if (aModified.compareTo(bModified) > 0) {
-            for (Path bFile : bFiles) {
-                deleteFile(bFile, "Deleting superseded, older timestamp (B): ", replaced);
+        for (Path aFile : aFiles) {
+            String aExtension = extension(aFile);
+            Path sameExtensionMatch = null;
+            if (bFiles != null) {
+                for (Path bFile : bFiles) {
+                    if (extension(bFile).equals(aExtension)) {
+                        sameExtensionMatch = bFile;
+                        break;
+                    }
+                }
             }
-            copyFile(aFile, BACKUP_MOVIES.resolve(aFile.getFileName()), "Replacing with newer movie (B<-A): ", replaced);
-        } else {
-            upToDateCount[0]++;
+
+            if (sameExtensionMatch == null) {
+                boolean brandNew = bFiles == null || bFiles.isEmpty();
+                copyFile(aFile, BACKUP_MOVIES.resolve(aFile.getFileName()),
+                        brandNew ? "Adding new movie (B<-A): " : "Adding upgraded movie (B<-A): ",
+                        brandNew ? newlyAdded : replaced);
+                continue;
+            }
+
+            FileTime aModified = Files.getLastModifiedTime(aFile);
+            FileTime bModified = Files.getLastModifiedTime(sameExtensionMatch);
+
+            if (aModified.compareTo(bModified) > 0) {
+                deleteFile(sameExtensionMatch, "Deleting superseded, older timestamp (B): ", replaced);
+                copyFile(aFile, BACKUP_MOVIES.resolve(aFile.getFileName()), "Replacing with newer movie (B<-A): ",
+                        replaced);
+            } else {
+                upToDateCount[0]++;
+            }
         }
     }
 
@@ -236,6 +265,70 @@ public class MovieSync {
     private static boolean isCruft(Path file) {
         String name = file.getFileName().toString();
         return name.startsWith("._") || name.equals(".DS_Store");
+    }
+
+    /**
+     * Deletes a directory and everything under it (files logged
+     * individually with {@code logPrefix}, then the now-empty directories
+     * removed bottom-up).
+     */
+    private static void deleteDirectoryRecursively(Path dir, String logPrefix, List<String> record)
+            throws IOException {
+        try (Stream<Path> stream = Files.walk(dir)) {
+            List<Path> entries = stream.sorted(Comparator.reverseOrder()).toList();
+            for (Path entry : entries) {
+                if (Files.isRegularFile(entry)) {
+                    deleteFile(entry, logPrefix, record);
+                } else {
+                    try {
+                        Files.delete(entry);
+                    } catch (IOException e) {
+                        System.err.println("Failed to delete directory: " + entry + " (" + e.getMessage() + ")");
+                    }
+                }
+            }
+        }
+    }
+
+    /**
+     * Deletes every directory anywhere under {@code root} (root itself
+     * excluded) whose name fits a trash/recycle-bin idiom - the whole
+     * directory and everything in it. Matches are not descended into
+     * further once found.
+     */
+    private static List<String> deleteTrashDirectories(Path root) throws IOException {
+        List<String> deleted = new ArrayList<>();
+
+        Files.walkFileTree(root, new SimpleFileVisitor<Path>() {
+            @Override
+            public FileVisitResult preVisitDirectory(Path dir, BasicFileAttributes attrs) throws IOException {
+                if (!dir.equals(root) && isTrashLikeDirectory(dir)) {
+                    deleteDirectoryRecursively(dir, "Deleting trash directory: ", deleted);
+                    return FileVisitResult.SKIP_SUBTREE;
+                }
+                return FileVisitResult.CONTINUE;
+            }
+        });
+
+        return deleted;
+    }
+
+    /**
+     * Matches directory names shaped like a recycle bin / trash folder:
+     * ".Trash", ".Trash-1000", "Trash-001", "Trashes", "Deleted", "Deleted
+     * Items", "$RECYCLE.BIN", "RECYCLER" - case-insensitive, with an
+     * optional leading dot. Deliberately narrower than "contains the word
+     * trash" so a legitimately-named folder (e.g. "Deleted Scenes") isn't
+     * swept up by accident.
+     */
+    private static boolean isTrashLikeDirectory(Path dir) {
+        String name = dir.getFileName().toString();
+        String normalized = name.startsWith(".") ? name.substring(1) : name;
+        String lower = normalized.toLowerCase();
+        return lower.matches("trash(es)?(-?\\d+)?")
+                || lower.matches("deleted([ _-](items|files))?")
+                || lower.equals("$recycle.bin")
+                || lower.equals("recycler");
     }
 
     /**
