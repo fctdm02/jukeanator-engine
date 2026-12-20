@@ -16,8 +16,8 @@ public class SongPlayerProperties {
   private String winampExePath = "C:\\\\Program Files (x86)\\\\Winamp\\\\winamp.exe";
   private int winampIpcTimeoutMs = 2000;
   private int winampStallSeconds = 15;
-  private int playerVolume = 100;
-  private int masterVolume = 100;
+  private int playerVolume = 75;
+  private int masterVolume = 75;
 
   // LINE IN MUSIC (MUTUALLY EXCLUSIVE TO BACKGROUND MUSIC), WILL BE ON WHEN NOTHING IN THE QUEUE
   private boolean enableLineInOnSilence = false; // mutually exclusive with enable-background-music
@@ -25,10 +25,10 @@ public class SongPlayerProperties {
   private int lineInVolume = 75;
 
   // VLC-ONLY DSP EQUALIZER (10 fixed libVLC bands: 60/170/310/600/1K/3K/6K/12K/14K/16K Hz)
-  private boolean equalizerEnabled = false;
-  private double equalizerPreamp = 0.0;
-  private List<Double> equalizerBands = new ArrayList<>(
-      List.of(0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0));
+  // Defaults to the EqualizerPresets.DEFAULT curve (bass & treble boost)
+  private boolean equalizerEnabled = true;
+  private double equalizerPreamp = EqualizerPresets.DEFAULT.preamp();
+  private List<Double> equalizerBands = new ArrayList<>(EqualizerPresets.DEFAULT.bands());
 
   // VLC-ONLY VOLUME NORMALIZATION (libVLC's normvol audio filter)
   private boolean volumeNormalizationEnabled = false;

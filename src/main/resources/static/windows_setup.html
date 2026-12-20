@@ -95,6 +95,7 @@
 <li><a href="#kiosk-mode-settings">Kiosk Mode Settings</a></li>
 <li><a href="#auto-start-jukeanator-at-power-on">Auto-Start JukeANator at Power-On</a></li>
 <li><a href="#network-security">Network Security</a></li>
+<li><a href="#stream-to-device-away-from-home">Stream to Device Away from Home (Caddy)</a></li>
           </ol>
         </div>
 <h3 class="guide-section" id="prerequisite-java-21-or-later">Prerequisite: Java 21 or later <a class="top-link" href="#top">&uarr; top</a></h3>
@@ -156,9 +157,11 @@ where java</pre>
 <li><code>JWT_SECRET</code>: signing key for web login tokens, 32+ random characters (see &quot;Generate a JWT secret&quot; below). If unset, the app still runs but web logins do not survive a restart</li>
 </ul>
 <p>A variable only takes effect if the external <code>application.yml</code> (in <code>--app.config-dir</code>) keeps that property in its <code>${VARIABLE:default}</code> form. A literal value written there overrides it.</p>
+<p>The Discogs key and secret can also be entered on the kiosk itself, once the application is running: on the Admin screen, press <b>Settings</b>, open the <b>Song Library</b> tab, fill in <b>Discogs consumer key</b> and <b>Discogs consumer secret</b>, and press <b>Save</b>. They take effect right away, with no restart. The values are written to the external <code>application.yml</code> as literals, so they override <code>DISCOGS_CONSUMER_KEY</code> and <code>DISCOGS_CONSUMER_SECRET</code>.</p>
 <p><b>Generate a JWT secret.</b> Windows does not include <code>openssl</code>, so in a Command Prompt run:</p>
 <pre>powershell -Command &quot;$b = New-Object byte[] 48; [Security.Cryptography.RandomNumberGenerator]::Create().GetBytes($b); [Convert]::ToBase64String($b)&quot;</pre>
 <p>It prints a random 64-character value to use as <code>JWT_SECRET</code>.</p>
+<p>Instead of the environment variable, the JWT secret can also be set on the kiosk itself, once the application is running: on the Admin screen, press <b>Settings</b>, open the <b>Song Library</b> tab, press <b>Generate</b> next to <b>JWT secret</b>, then <b>Save</b> and restart JukeANator. The value is written to the external <code>application.yml</code> as a literal, so it overrides <code>JWT_SECRET</code>. Master and slave jukeboxes must use the same value.</p>
 <p>In a Command Prompt, run:</p>
 <pre>setx DISCOGS_CONSUMER_KEY &quot;INSERT_VALUE_HERE&quot;
 setx DISCOGS_CONSUMER_SECRET &quot;INSERT_VALUE_HERE&quot;
@@ -448,6 +451,7 @@ powercfg /query SCHEME_CURRENT SUB_SLEEP STANDBYIDLE</pre>
   address: 127.0.0.1</pre>
 <p>Never add a second <code>server:</code> line to the file: the application then fails to start, reporting a duplicate key.</p>
 <p>The jukebox screen talks to the application inside the same program, so nothing else needs port 8080. Leave the <code>address</code> line out only for a standalone jukebox whose Web Interface must be opened from phones or computers on the local network.</p>
+<p>Stream to Device needs those connections, so turning it on in the Settings screen replaces <code>address: 127.0.0.1</code> with <code>address: 0.0.0.0</code> (every network connection), effective after a restart. The result screen then explains how to let the local network through Windows Firewall.</p>
 <h4 id="network-security-step-3-make-mysql-local-only-only-if-mysql-is-installed">Step 3: Make MySQL local-only (only if MySQL is installed)</h4>
 <p>The MySQL installer listens on every network connection and adds firewall rules (<code>Port 3306</code> and <code>Port 33060</code>) that allow incoming connections on all networks, including public ones. Skip this step if the application stores its data as files (no MySQL).</p>
 <p>Open the MySQL settings file in Notepad as Administrator. It is <code>my.ini</code> in <code>C:\ProgramData\MySQL\MySQL Server 8.4</code> (or <code>MySQL Server 8.0</code> for an older install; <code>C:\ProgramData</code> is hidden, so type the path into the address bar). Under the <code>[mysqld]</code> line, add:</p>
@@ -482,6 +486,133 @@ Get-NetFirewallRule -DisplayName &quot;Port 3306&quot;, &quot;Port 33060&quot; -
 <p>With the application running, run this in a Command Prompt:</p>
 <pre>netstat -ano | findstr LISTENING | findstr &quot;:8080 :3306 :33060&quot;</pre>
 <p>Every line must show <code>127.0.0.1</code> (or <code>[::1]</code>) as the local address, never <code>0.0.0.0</code> or <code>[::]</code>.</p>
+<h3 class="guide-section" id="stream-to-device-away-from-home">Stream to Device Away from Home (Caddy) <a class="top-link" href="#top">&uarr; top</a></h3>
+<p>This section is for a non-commercial (Professional license) jukebox at home whose music is played on phones and computers with <b>Stream to Device</b>, both on the home Wi-Fi and away from home (for example at a coffee shop or in the car). It does not apply to a jukebox at a bar, which must accept no connections at all (see &quot;Network Security&quot;). It can also make a Jellyfin media server on the same PC reachable.</p>
+<p>How it works:</p>
+<ul>
+<li><b>Caddy</b> is a small web server that runs on the jukebox PC. It receives secure HTTPS connections from the internet and passes them to the jukebox (port 8095 in the examples below) and Jellyfin (port 8096) inside the PC.</li>
+<li><b>The router</b> forwards port 443 (HTTPS), and optionally port 80 (HTTP), to the jukebox PC. Ports 8095 and 8096 are never opened to the internet.</li>
+<li><b>DuckDNS</b> gives the home a free name, such as <code>myjukebox.duckdns.org</code>, which follows the home's internet address when the internet provider changes it.</li>
+<li><b>Let's Encrypt</b> certificates make the connection secure. Caddy obtains and renews them by itself. Before issuing one, Let's Encrypt connects back to the home to check that the name is really yours; it can do that through port 443 alone, or through port 80.</li>
+</ul>
+<p>Port 80 is optional. Forwarding it gives Let's Encrypt a second way to check the name, and sends anyone who types an <code>http://</code> address to the <code>https://</code> one. The JukeANator and Jellyfin apps use the <code>https://</code> address directly, so they work without it.</p>
+<p>This makes the jukebox and Jellyfin reachable by anyone on the internet who finds the address, so their sign-in pages are the only protection. Use strong passwords for every JukeANator and Jellyfin account, administrators especially, keep Caddy, Jellyfin and the jukebox up to date, and remove accounts that are no longer used.</p>
+<p>The examples use <code>myjukebox</code> as the DuckDNS name, an AT&amp;T gateway as the router, and <code>192.168.1.226</code> as the jukebox PC's home address. Replace them with your own. The PowerShell commands below must be run in an <b>Administrator</b> PowerShell (right-click the Start button, then <b>Terminal (Admin)</b>).</p>
+<h4 id="stream-to-device-away-from-home-step-1-turn-on-stream-to-device">Step 1: Turn on Stream to Device</h4>
+<p>On the Admin screen, press <b>Settings</b>. Tick <b>Enable Stream to Device</b>, set <b>Maximum concurrent streams</b> (for example 2) and <b>Server port</b> (for example 8095), then press <b>Save</b>. Saving makes the changes the application can make itself, in the external <code>application.yml</code>:</p>
+<ul>
+<li>it replaces <code>address: 127.0.0.1</code> (if present) with <code>address: 0.0.0.0</code>, so phones and computers on the home network can connect;</li>
+<li>it adds <code>forward-headers-strategy: native</code>, so the jukebox sees each phone's real address through Caddy. Without it, every phone shows that Stream to Device is &quot;Not available here&quot;.</li>
+</ul>
+<p>If Stream to Device was already on before these changes existed, turn it off, save, turn it on and save again. Then restart JukeANator. The <code>server:</code> section should then read:</p>
+<pre>server:
+  port: 8095
+  address: 0.0.0.0
+  forward-headers-strategy: native
+  compression:
+    enabled: true
+    mime-types: application/json,text/html,text/css,text/javascript,application/javascript
+    min-response-size: 2KB</pre>
+<p>Check that the jukebox accepts network connections with <code>netstat -ano | findstr LISTENING | findstr :8095</code> in a Command Prompt, which must show <code>0.0.0.0:8095</code>.</p>
+<p>With a Professional license, new Web UI accounts sign in at once, without email verification, so no mail server is needed.</p>
+<h4 id="stream-to-device-away-from-home-step-2-let-the-home-network-through-windows-firewall">Step 2: Let the home network through Windows Firewall</h4>
+<p>Set the home Wi-Fi's <b>Network profile type</b> to <b>Private network</b> (<b>Settings</b>, then <b>Network &amp; internet</b>, then <b>Wi-Fi</b>, then the network's properties); &quot;Network Security&quot;, Step 1 is for a bar's network. If Windows asks whether Java may use private networks, click <b>Allow</b>. Then allow the jukebox and Jellyfin ports from the home network only. The Settings result screen in Step 1 shows the first command with this PC's own port:</p>
+<pre>New-NetFirewallRule -DisplayName &quot;JukeANator Stream to Device (home network)&quot; -Direction Inbound -Protocol TCP -LocalPort 8095 -RemoteAddress LocalSubnet -Action Allow
+New-NetFirewallRule -DisplayName &quot;Jellyfin (home network)&quot; -Direction Inbound -Protocol TCP -LocalPort 8096 -RemoteAddress LocalSubnet -Action Allow</pre>
+<p>Test it from another computer on the home Wi-Fi: <code>http://192.168.1.226:8095/app/</code> should load the Web UI. Up to here, Stream to Device works at home; the steps below add access from anywhere.</p>
+<h4 id="stream-to-device-away-from-home-step-3-check-that-the-home-has-a-public-address">Step 3: Check that the home has a public address</h4>
+<p>Port forwarding only works when the router has a public internet address of its own. Some providers share one address among many customers, which makes it impossible.</p>
+<ol>
+<li>Open the router's settings (for AT&amp;T gateways, <code>http://192.168.1.254</code>) and find its broadband or WAN IP address. On AT&amp;T gateways, it is under <b>Broadband</b>, then <b>Status</b>.</li>
+<li>On a computer at home, open <a href="https://www.whatismyip.com">https://www.whatismyip.com</a>.</li>
+<li>If both addresses are the same, port forwarding will work. If they differ, and the router's address starts with <code>100.64</code> to <code>100.127</code>, or <code>10.</code>, the provider shares addresses: ask the provider for a public address, or use Tailscale instead (see <code>docs/StreamToDeviceAwayFromHome.md</code>).</li>
+</ol>
+<h4 id="stream-to-device-away-from-home-step-4-give-the-pc-a-fixed-home-address">Step 4: Give the PC a fixed home address</h4>
+<p>The router must always forward to the same PC, so its home address must not change. On AT&amp;T gateways:</p>
+<ol>
+<li>Open <code>http://192.168.1.254</code>. When asked, enter the <b>Device Access Code</b> printed on the gateway's label.</li>
+<li>Open <b>Home Network</b>, then <b>IP Allocation</b>.</li>
+<li>Find the jukebox PC (<code>ipconfig</code> on the PC shows its current <b>IPv4 Address</b>), choose <b>Allocate</b>, pick a fixed address (for example <code>192.168.1.226</code>), and save.</li>
+</ol>
+<p>On other routers, look for <b>DHCP reservation</b> or <b>static lease</b>.</p>
+<h4 id="stream-to-device-away-from-home-step-5-forward-port-443-and-optionally-port-80">Step 5: Forward port 443, and optionally port 80</h4>
+<p>AT&amp;T gateways set up a forward in two stages, on two different pages. The <b>Custom Services</b> page only defines a service (a name and a port); it has no field for a computer. The main <b>NAT/Gaming</b> page then assigns that service to a computer. Both ports go to Caddy, which passes each request on to the jukebox (8095) or Jellyfin (8096), so never forward 8095 or 8096 themselves.</p>
+<ol>
+<li>Open <b>Firewall</b>, then <b>NAT/Gaming</b>. Enter the Device Access Code from the gateway's label if asked. This main page has a <b>Service</b> list, a <b>Needed by Device</b> list, an <b>Add</b> button, and a <b>Hosted Applications</b> table.</li>
+<li>If <b>Hosted Applications</b> lists an old direct forward of 8095 or 8096 (for example a Jellyfin service), click <b>Remove</b> next to it. A service can only be deleted on the Custom Services page once it is no longer hosted; otherwise the gateway reports &quot;You cannot remove an application while it is being hosted.&quot;</li>
+<li>Click <b>Custom Services</b>. Under <b>Service Entry</b>, add a service named <code>Caddy HTTPS</code>: Global Port Range 443 to 443, Base Host Port 443, Protocol TCP/UDP. Click <b>Add</b>.</li>
+<li>Optionally, add a service named <code>Caddy HTTP</code>: Global Port Range 80 to 80, Base Host Port 80, Protocol TCP. Click <b>Add</b>.</li>
+<li>Click the <b>NAT/Gaming</b> tab to return to the main page. Under <b>Service</b>, choose <b>Caddy HTTPS</b>; under <b>Needed by Device</b>, choose the jukebox PC; click <b>Add</b>.</li>
+<li>If you added <b>Caddy HTTP</b>, assign it the same way.</li>
+<li>Check that <b>Hosted Applications</b> lists only these services, all for the jukebox PC, and nothing for 8095 or 8096.</li>
+</ol>
+<p>When a service is added, the gateway may warn that &quot;the change you are attempting to make may cause AT&amp;T U-verse TV to stop working properly&quot;. The warning concerns only the set-top boxes of AT&amp;T's former U-verse TV service, which used some of these ports. Without such a box (DIRECTV and streaming apps do not count), click <b>Confirm</b>. With one, click <b>Cancel</b> for port 80 and forward port 443 only.</p>
+<p>On other routers, look for <b>Port Forwarding</b> or <b>Virtual Servers</b>, and forward TCP port 443 (and optionally port 80) to the jukebox PC's fixed address.</p>
+<h4 id="stream-to-device-away-from-home-step-6-create-a-duckdns-name">Step 6: Create a DuckDNS name</h4>
+<ol>
+<li>Open <a href="https://www.duckdns.org">https://www.duckdns.org</a> and sign in with a Google, GitHub, Reddit or X account.</li>
+<li>Under <b>domains</b>, enter a name, for example <code>myjukebox</code>, and click <b>add domain</b>. DuckDNS fills in the home's current address.</li>
+<li>Note the <b>token</b> shown at the top of the page. Keep it private: anyone with it can point your name elsewhere.</li>
+</ol>
+<p>One DuckDNS name covers both the jukebox and Jellyfin. Every name beneath it points to the same home address, and Caddy tells the services apart by the first part of the name (Step 10): <code>jukebox.myjukebox.duckdns.org</code> reaches the jukebox and <code>jellyfin.myjukebox.duckdns.org</code> reaches Jellyfin. The name <code>myjukebox</code> is only an example; choose any name, and do not create a second one for Jellyfin.</p>
+<h4 id="stream-to-device-away-from-home-step-7-keep-the-duckdns-name-up-to-date">Step 7: Keep the DuckDNS name up to date</h4>
+<p>The internet provider may change the home's address at any time. A scheduled task tells DuckDNS the current address every 5 minutes, whether or not anyone is signed in to Windows. In an Administrator PowerShell, run the following, replacing <code>myjukebox</code> and <code>YOUR-TOKEN</code> with your own:</p>
+<pre>$action = New-ScheduledTaskAction -Execute 'powershell.exe' -Argument '-NoProfile -WindowStyle Hidden -Command &quot;Invoke-RestMethod ''https://www.duckdns.org/update?domains=myjukebox&amp;token=YOUR-TOKEN''&quot;'
+$trigger = New-ScheduledTaskTrigger -Once -At (Get-Date) -RepetitionInterval (New-TimeSpan -Minutes 5)
+Register-ScheduledTask -TaskName 'DuckDNS update' -Action $action -Trigger $trigger -User 'SYSTEM' -RunLevel Highest</pre>
+<p>To check it, open <b>Task Scheduler</b>, find <b>DuckDNS update</b>, and confirm that <b>Last Run Result</b> shows that the operation completed successfully.</p>
+<h4 id="stream-to-device-away-from-home-step-8-install-caddy">Step 8: Install Caddy</h4>
+<ol>
+<li>Download Caddy for Windows (amd64) from <a href="https://caddyserver.com/download">https://caddyserver.com/download</a>.</li>
+<li>Create the folder <code>C:\caddy</code>, and save the downloaded file in it as <code>caddy.exe</code>.</li>
+</ol>
+<h4 id="stream-to-device-away-from-home-step-9-allow-caddys-ports-through-windows-firewall">Step 9: Allow Caddy's ports through Windows Firewall</h4>
+<p>Do this before configuring Caddy in Step 10: Caddy cannot obtain its certificates while the firewall blocks port 443. In an Administrator PowerShell, run the following. If port 80 is not forwarded on the router, use <code>-LocalPort 443</code> instead.</p>
+<pre>New-NetFirewallRule -DisplayName &quot;Caddy HTTP and HTTPS&quot; -Direction Inbound -Protocol TCP -LocalPort 80,443 -Action Allow</pre>
+<p>Never allow 8095 or 8096 from everywhere; away from home, only Caddy reaches them, from inside the PC. The home network rules from Step 2 stay as they are.</p>
+<h4 id="stream-to-device-away-from-home-step-10-configure-caddy">Step 10: Configure Caddy</h4>
+<p>In <code>C:\caddy</code>, create a text file named <code>Caddyfile</code>, with no extension, containing the text below. Use your own DuckDNS name and the jukebox's port. Leave out the Jellyfin part if Jellyfin is not used.</p>
+<pre>jukebox.myjukebox.duckdns.org {
+    reverse_proxy 127.0.0.1:8095
+}
+
+jellyfin.myjukebox.duckdns.org {
+    reverse_proxy 127.0.0.1:8096
+}</pre>
+<p>Test it once from an Administrator PowerShell. Caddy prints its progress, including obtaining the certificates. When it reports that certificates were obtained, stop it with <code>Ctrl+C</code>.</p>
+<pre>C:\caddy\caddy.exe run --config C:\caddy\Caddyfile</pre>
+<p>Then install Caddy as a Windows service that starts with Windows, and start it:</p>
+<pre>sc.exe create caddy start= auto binPath= &quot;C:\caddy\caddy.exe run --config C:\caddy\Caddyfile&quot;
+sc.exe start caddy</pre>
+<p>After changing the Caddyfile later, restart the service with <code>sc.exe stop caddy</code> followed by <code>sc.exe start caddy</code>.</p>
+<h4 id="stream-to-device-away-from-home-step-11-tell-jellyfin-it-is-behind-caddy">Step 11: Tell Jellyfin it is behind Caddy (only if Jellyfin is used)</h4>
+<p>In the Jellyfin <b>Dashboard</b>, open <b>Networking</b>, add <code>127.0.0.1</code> to <b>Known proxies</b>, save, and restart Jellyfin. Jellyfin then records the real address of each phone instead of Caddy's. <b>Allow remote connections to this server</b> must stay on.</p>
+<h4 id="stream-to-device-away-from-home-step-12-keep-the-pc-awake">Step 12: Keep the PC awake</h4>
+<p>In <b>Settings</b>, open <b>System</b>, then <b>Power</b> (or <b>Power &amp; battery</b>), then <b>Screen and sleep</b>, and set <b>When plugged in, put my device to sleep after</b> to <b>Never</b>. Turning off the screen is fine.</p>
+<h4 id="stream-to-device-away-from-home-step-13-connect-the-apps">Step 13: Connect the apps</h4>
+<p>With the phone's Wi-Fi turned off:</p>
+<ol>
+<li>In the phone's web browser, open <code>https://jukebox.myjukebox.duckdns.org/app/</code>. The jukebox's Web UI should load, with a padlock in the address bar.</li>
+<li>In the JukeANator app, open <b>Settings</b>, set <b>Private Server URL</b> to <code>https://jukebox.myjukebox.duckdns.org</code>, tap <b>Test Connection</b>, then <b>Save</b>. Sign in again, then turn on <b>Stream to Device</b>.</li>
+<li>In the Jellyfin app or Finamp, add the server <code>https://jellyfin.myjukebox.duckdns.org</code> and sign in.</li>
+</ol>
+<p>Some routers cannot route a connection to their own public address back into the home network. If the HTTPS addresses work on cellular but not on the home Wi-Fi, use the direct addresses at home instead: <code>http://192.168.1.226:8095/app/</code> for the jukebox and <code>http://192.168.1.226:8096</code> for Jellyfin. AT&amp;T gateways usually handle this correctly.</p>
+<h4 id="stream-to-device-away-from-home-verify">Verify</h4>
+<p>Restart the PC, then check that:</p>
+<ul>
+<li><code>Get-Service caddy</code> in PowerShell shows <code>Running</code>;</li>
+<li><code>netstat -ano | findstr LISTENING | findstr :8095</code> shows <code>0.0.0.0:8095</code> once JukeANator has started;</li>
+<li>the HTTPS addresses load on a phone with Wi-Fi off, and the direct address loads from another computer at home.</li>
+</ul>
+<h4 id="stream-to-device-away-from-home-troubleshooting">Troubleshooting</h4>
+<ul>
+<li><b>Another computer at home gets &quot;connection refused&quot;:</b> the <code>server:</code> section still has <code>address: 127.0.0.1</code>, or JukeANator was not restarted after Step 1. A firewall block shows as a timeout instead; check Step 2.</li>
+<li><b>To see Caddy's messages:</b> stop the service with <code>sc.exe stop caddy</code>, run Caddy in an Administrator PowerShell as in Step 10, and read its output. Start the service again afterwards with <code>sc.exe start caddy</code>.</li>
+<li><b>Caddy reports that it cannot obtain certificates:</b> check that port 443 (and port 80, if used) is forwarded and allowed through Windows Firewall, and that the DuckDNS page shows the home's current address. Check also that no other program uses port 80 or 443: <code>netstat -ano | findstr LISTENING | findstr &quot;:80 :443&quot;</code> should list only Caddy's process.</li>
+<li><b>The DuckDNS name shows an old address:</b> in <b>Task Scheduler</b>, right-click <b>DuckDNS update</b>, choose <b>Run</b>, and check <b>Last Run Result</b>.</li>
+<li><b>Stream to Device shows &quot;Not available here&quot; on a phone:</b> <code>forward-headers-strategy: native</code> is missing from the <code>server:</code> section (Step 1), or JukeANator was not restarted afterwards.</li>
+<li><b>To stop using Caddy:</b> remove Caddy's services from <b>Hosted Applications</b> on the router, then run <code>sc.exe stop caddy</code> followed by <code>sc.exe delete caddy</code>.</li>
+</ul>
         <p class="guide-back"><a href="/download.html">&laquo; Back to Download</a> &nbsp;|&nbsp; <a href="#top">&uarr; Back to top</a></p>
       </div>
     </div>

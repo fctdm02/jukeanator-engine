@@ -188,8 +188,20 @@ public class UserServiceImpl implements UserService, AggregateRootService<UserRo
 
   @Override
   public AuthResponse register(RegisterRequest request, String requestBaseUrl) {
-    return registerWithRole(request, UserRole.ROLE_USER, emailVerificationPolicy.required(),
+    return registerWithRole(request, UserRole.ROLE_USER, isEmailVerificationRequired(),
         requestBaseUrl);
+  }
+
+  /**
+   * Whether a new Web/Mobile account must verify its email address. Never in free play (a
+   * standalone jukebox not in commercial mode, e.g. a Professional license; see
+   * {@code PricingServiceImpl}), whatever {@code email.verification-required} says: such a jukebox
+   * usually runs on a home computer that cannot send email, and nothing is charged there. Read on
+   * every call, so a license change applies at once.
+   */
+  private boolean isEmailVerificationRequired() {
+    return emailVerificationPolicy.required()
+        && !pricingService.resolvePricingConfig(null).freePlay();
   }
 
   @Override
@@ -215,7 +227,9 @@ public class UserServiceImpl implements UserService, AggregateRootService<UserRo
     AccountValidator.requireValidPassword(request.password());
 
     UserEntity existing = userRoot.getUserByEmailAddressNullIfNotExists(emailAddress);
-    if (existing != null && existing.isPending()) {
+    // Without verification, signing in activates a PENDING account (see login), so the message
+    // below, about the emailed link, would be wrong.
+    if (existing != null && existing.isPending() && requireVerification) {
       throw new EmailAlreadyRegisteredException("An account for " + emailAddress
           + " is waiting for email verification. Please use the link we emailed you, or sign in "
           + "to have a new link sent.");
@@ -480,6 +494,14 @@ public class UserServiceImpl implements UserService, AggregateRootService<UserRo
       throw new InvalidCredentialsException("Invalid credentials");
     }
     // Checked only after the password, so this never reveals that an email is registered.
+    // An account created while verification applied (e.g. before the license changed to free
+    // play) would otherwise stay locked out on a jukebox that can no longer send its link.
+    if (user.isPending() && !isEmailVerificationRequired()) {
+      user.markVerified();
+      this.userRepository.storeAggregateRoot(this.userRoot);
+      log.info("Activated account {} at sign-in: email verification does not apply here",
+          user.getEmailAddress());
+    }
     if (user.isPending()) {
       throw new AccountNotVerifiedException("Please verify your email address before signing in. "
           + "Check your inbox for the link we sent to " + user.getEmailAddress() + ".");

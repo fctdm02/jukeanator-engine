@@ -67,7 +67,12 @@ each is a separate host, there's no port clash to avoid:
   master assigns the slave its id when it connects.
 - [ ] Set the **same** `JWT_SECRET` environment variable (32+ characters) on both machines, and in
   the environment `GeneratePostmanJwtToken` runs in. The sample configs read `app.jwt.secret` from
-  it; if it is unset, each instance signs with its own random per-run key.
+  it; if it is unset, each instance signs with its own random per-run key. Alternatively, on a
+  machine running with the kiosk screen, generate it on the Admin screen (**Settings**, **Song
+  Library** tab, **Generate** next to **JWT secret**, then **Save** and restart) and enter that
+  same value on the other machine. A value saved there is written to the external
+  `application.yml` and overrides `JWT_SECRET`, so `GeneratePostmanJwtToken` still needs it set
+  as `JWT_SECRET`.
 
 Launch each on its own machine, e.g.:
 ```bash

@@ -212,7 +212,9 @@
                 <a href="https://www.discogs.com/settings/developers" target="_blank" rel="noopener">discogs.com/settings/developers</a>
                 to get a consumer key and secret, and set them as the <code>DISCOGS_CONSUMER_KEY</code> and
                 <code>DISCOGS_CONSUMER_SECRET</code> environment variables on the jukebox computer. Restart JukeANator
-                afterwards. The setup guides show how, step by step:</p>
+                afterwards. Or, once JukeANator is running, enter them on the Admin screen: press <b>Settings</b>, open
+                the <b>Song Library</b> tab, fill in <b>Discogs consumer key</b> and <b>Discogs consumer secret</b>, and
+                press <b>Save</b> (no restart needed). The setup guides show the environment variables step by step:</p>
               <p><a class="btn" href="/windows_setup.html#install-jukeanator-step-2-set-the-environment-variables-once">Windows: Set the Environment Variables &raquo;</a></p>
               <p><a class="btn" href="/linux_setup.html#install-jukeanator-step-2-set-the-environment-variables-once">Linux: Set the Environment Variables &raquo;</a></p>
             </div>
@@ -305,7 +307,9 @@
             <tr><td><code>app.jwt.secret</code></td><td>blank</td>
               <td>Secret key (32 or more characters) used to sign Web Interface sign-ins, normally set through the
                 <code>JWT_SECRET</code> environment variable. When blank, a new key is made at each start, so everyone
-                signed in to the Web Interface must sign in again after JukeANator restarts.</td></tr>
+                signed in to the Web Interface must sign in again after JukeANator restarts. It can also be set on the
+                Admin screen: press <b>Settings</b>, open the <b>Song Library</b> tab, press <b>Generate</b> next to
+                <b>JWT secret</b>, then <b>Save</b> and restart JukeANator.</td></tr>
             <tr><td><code>app.jwt.expiration-ms</code></td><td><code>86400000</code></td>
               <td>How long a Web Interface sign-in lasts, in milliseconds (86400000 is 24 hours).</td></tr>
             <tr><td><code>app.logging.file-path</code></td><td><code>logs/jukeanator-service.log</code></td>
@@ -342,8 +346,8 @@
             <tr><td><code>discogs.consumer-key</code><br><code>discogs.consumer-secret</code></td><td><code>dummy</code></td>
               <td>Your own key and secret for the Discogs music database, used to look up album information.
                 <code>dummy</code> means not set. Normally set through the <code>DISCOGS_CONSUMER_KEY</code> and
-                <code>DISCOGS_CONSUMER_SECRET</code> environment variables; see
-                <a href="#discogs">Discogs album lookups</a>.</td></tr>
+                <code>DISCOGS_CONSUMER_SECRET</code> environment variables, or on the Admin screen under
+                <b>Settings</b>, <b>Song Library</b> tab; see <a href="#discogs">Discogs album lookups</a>.</td></tr>
             <tr><td><code>accepted-song-file-extensions</code></td><td><code>.mp3</code>, <code>.flac</code>, <code>.wav</code></td>
               <td>Files with these extensions are added to the library when it is scanned, one per line. Other formats
                 such as <code>.m4a</code>, <code>.ogg</code> or <code>.wma</code> can be added if your media player

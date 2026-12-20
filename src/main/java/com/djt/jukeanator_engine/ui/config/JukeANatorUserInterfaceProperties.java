@@ -8,7 +8,7 @@ import org.springframework.validation.annotation.Validated;
 @ConfigurationProperties(prefix = "user-interface")
 public class JukeANatorUserInterfaceProperties {
 
-  private boolean alwaysOnTop = true;
+  private boolean alwaysOnTop = false;
   
   //
   // SCREEN SAVER

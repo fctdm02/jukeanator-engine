@@ -2361,9 +2361,10 @@
 
   // ── Sub-screen: My Account ──────────────────────────────────────────────
 
-  // The Help row's version text. On the web: the UI version (js/version.js), e.g. "1.0.0.38". In
-  // the native app only the store version, from the @capacitor/app plugin -- e.g. "1.0.10"
-  // (versionName on Android, CFBundleShortVersionString on iOS).
+  // The version text in the Settings header and on the Help screen. On the web: the UI version
+  // (js/version.js), e.g. "1.0.0.38". In the native app only the store version, from the
+  // @capacitor/app plugin -- e.g. "1.0.10" (versionName on Android, CFBundleShortVersionString on
+  // iOS).
   const APP_PLUGIN = 'App';
   let nativeAppInfoPromise = null;
 
@@ -2376,7 +2377,7 @@
     return nativeAppInfoPromise;
   }
 
-  function helpVersionText(appInfo) {
+  function versionText(appInfo) {
     const version = appInfo && appInfo.version ? appInfo.version : window.JUKEANATOR_UI_VERSION;
     return version ? ` (${version})` : '';
   }
@@ -2433,7 +2434,7 @@
       <div class="menu-list">
         <button class="menu-row" id="helpBtn">
           <span class="menu-row-icon">&#10067;</span>
-          <span class="menu-row-label" id="helpLabel">Help${escHtml(helpVersionText(null))}</span>
+          <span class="menu-row-label">Help</span>
           <span class="menu-row-arrow">&#8250;</span>
         </button>
         <button class="menu-row" id="termsBtn">
@@ -2459,11 +2460,6 @@
     document.getElementById('manageAccountBtn').addEventListener('click', () => navigateSub('manage-account', { profile }));
     document.getElementById('transactionHistoryBtn')?.addEventListener('click', () => navigateSub('transaction-history'));
     document.getElementById('helpBtn').addEventListener('click', () => navigateSub('help'));
-    // Native app: add the store version once the plugin answers (the label may be gone by then).
-    nativeAppInfo().then((appInfo) => {
-      const label = document.getElementById('helpLabel');
-      if (appInfo && label) label.textContent = 'Help' + helpVersionText(appInfo);
-    });
     document.getElementById('termsBtn').addEventListener('click', () => navigateSub('terms'));
     document.getElementById('privacyBtn').addEventListener('click', () => navigateSub('privacy'));
     document.getElementById('simulateLocationBtn')?.addEventListener('click', showSimulateLocationDialog);
@@ -2755,7 +2751,8 @@
     // recently, so choosing Private Server URL is enough to switch back to it.
     const privateServer = usingPrivate ? currentServer : (serverUrlHistory()[0] || '');
     // Free play: nothing is ever spent, so there is nothing to confirm.
-    contentPanel.innerHTML = subScreenShell('Settings', `
+    // The version is in the header so anyone can see it, without having to sign in.
+    contentPanel.innerHTML = subScreenShell(`Settings<span id="settingsVersion">${escHtml(versionText(null))}</span>`, `
       ${freePlay() ? '' : `
       <div class="menu-list settings-list">
         <label class="settings-row" for="confirmPurchaseToggle">
@@ -3087,6 +3084,11 @@
 
     refreshForm();
     updateServerConnStatus();
+    // Native app: show the store version once the plugin answers (the header may be gone by then).
+    nativeAppInfo().then((appInfo) => {
+      const el = document.getElementById('settingsVersion');
+      if (appInfo && el) el.textContent = versionText(appInfo);
+    });
     if (serverUnreachable) {
       // Opened from the "Can't reach" screen: the app has nothing else to go back to yet.
       document.querySelector('.bottom-tabs')?.remove();
@@ -3524,7 +3526,7 @@
           <ol>${toc}</ol>
         </nav>
         ${sections}
-        <div class="help-version" id="helpVersion">JukeANator${escHtml(helpVersionText(null))}</div>
+        <div class="help-version" id="helpVersion">JukeANator${escHtml(versionText(null))}</div>
         <button class="help-top-btn" id="helpTopBtn" aria-label="Back to top" hidden>&#8593;</button>
       </div>`);
     wireBackBtn();
@@ -3559,7 +3561,7 @@
 
     nativeAppInfo().then((appInfo) => {
       const el = document.getElementById('helpVersion');
-      if (appInfo && el) el.textContent = 'JukeANator' + helpVersionText(appInfo);
+      if (appInfo && el) el.textContent = 'JukeANator' + versionText(appInfo);
     });
   }
 

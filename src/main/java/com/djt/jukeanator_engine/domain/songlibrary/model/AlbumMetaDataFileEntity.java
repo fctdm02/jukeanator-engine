@@ -15,6 +15,9 @@ public class AlbumMetaDataFileEntity extends AbstractFileEntity implements Seria
 
   private static final long serialVersionUID = 1L;
 
+  private static final org.slf4j.Logger log =
+      org.slf4j.LoggerFactory.getLogger(AlbumMetaDataFileEntity.class);
+
   private String genre = "";
   private String coverArtUrl = "";
   private String recordLabel = "";
@@ -136,7 +139,14 @@ public class AlbumMetaDataFileEntity extends AbstractFileEntity implements Seria
     readKeyValueMetadata(legacyPath, StandardCharsets.ISO_8859_1);
     isLoaded = true;
 
-    writeMetadataToFileSystem();
+    // Migrating to metadata.txt is best-effort: in a read-only folder the legacy values are still
+    // used from memory (HasExplicit in particular must not be lost).
+    try {
+      writeMetadataToFileSystem();
+    } catch (SongLibraryServiceException e) {
+      log.warn("Could not migrate legacy metadata to [{}]; using it from memory: {}",
+          getNaturalIdentity(), e.getCause() != null ? e.getCause().toString() : e.toString());
+    }
 
     return true;
   }
@@ -179,7 +189,11 @@ public class AlbumMetaDataFileEntity extends AbstractFileEntity implements Seria
     writeMetadataToFileSystem(metadata);
   }
 
-  public void writeMetadataToFileSystem(AlbumMetadataDto metadata) {
+  /**
+   * Sets the in-memory values only, without touching the file system (e.g. when the album folder
+   * is read-only). They then take precedence over any metadata.txt on disk.
+   */
+  public void setMetadata(AlbumMetadataDto metadata) {
 
     // Populate fields safely
     this.genre = safe(metadata.genre());
@@ -187,6 +201,17 @@ public class AlbumMetaDataFileEntity extends AbstractFileEntity implements Seria
     this.recordLabel = safe(metadata.recordLabel());
     this.releaseDate = safe(metadata.releaseDate());
     this.hasExplicit = metadata.hasExplicit();
+    this.isLoaded = true;
+  }
+
+  /**
+   * Sets the in-memory values, then writes them to metadata.txt. If the write fails, the
+   * in-memory values are kept (a later getter does not re-read the stale file) and a
+   * {@link SongLibraryServiceException} is thrown.
+   */
+  public void writeMetadataToFileSystem(AlbumMetadataDto metadata) {
+
+    setMetadata(metadata);
 
     Path path = Path.of(getNaturalIdentity());
 
@@ -209,8 +234,6 @@ public class AlbumMetaDataFileEntity extends AbstractFileEntity implements Seria
         writer.write("HasExplicit=" + hasExplicit);
         writer.newLine();
       }
-
-      isLoaded = true;
 
     } catch (IOException e) {
       throw new SongLibraryServiceException("Could not write metadata: " + path, e);

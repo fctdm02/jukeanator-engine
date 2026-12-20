@@ -1,4 +1,4 @@
-// The Web/Mobile UI version (major.minor.patch.build), shown on My Account as "Help (version)".
+// The Web/Mobile UI version (major.minor.patch.build), shown in the Settings header as "Settings (version)".
 // This is the single source for it: the website serves this file as is, and mobile/scripts/
 // sync-web.mjs copies it into the iOS and Android apps.
 //
@@ -7,4 +7,4 @@
 // profile. The app's own store version (versionName / MARKETING_VERSION) is separate and is shown
 // next to this number in the native apps. Commit this file with the deployed changes, so the next
 // Codemagic build of the mobile apps shows the same version as the website.
-window.JUKEANATOR_UI_VERSION = '1.0.0.42';
+window.JUKEANATOR_UI_VERSION = '1.0.0.44';

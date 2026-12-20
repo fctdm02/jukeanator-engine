@@ -952,21 +952,28 @@ public class AdminPanel extends JPanel {
       int songCount = progress != null ? progress.songsFound() : 0;
       String counts = String.format("%,d albums (%,d songs)",
           albumCount != null ? albumCount : 0, songCount);
+      // What changed compared with the library before the scan (everything, on a first scan).
+      ScanProgressMonitor.LibraryDelta delta = monitor.getLibraryDelta();
+      String changes = delta == null ? ""
+          : String.format(" Albums: %,d added, %,d removed. Songs: %,d added, %,d removed.",
+              delta.albumsAdded(), delta.albumsRemoved(), delta.songsAdded(),
+              delta.songsRemoved());
 
       if (monitor.isCancelRequested()) {
         showOverlayMessage("Scan Complete",
-            "The scan finished saving before it could be cancelled. Loaded " + counts + ".",
+            "The scan finished saving before it could be cancelled. Loaded " + counts + "."
+                + changes,
             ColorTheme.get().accentOrange);
       } else if (monitor.isStopRequested()) {
         showOverlayMessage("Scan Stopped", "Kept the " + counts + " found before the scan was "
-            + "stopped. Cover art and album info that were not looked up can be filled in by a "
-            + "later rescan.", ColorTheme.get().accentOrange);
+            + "stopped." + changes + " Cover art and album info that were not looked up can be "
+            + "filled in by a later rescan.", ColorTheme.get().accentOrange);
       } else if (monitor.getLicenseLimitNotice() != null) {
         showOverlayMessage("Scan Complete - License Limit Reached",
-            "Loaded " + counts + ". " + monitor.getLicenseLimitNotice(),
+            "Loaded " + counts + "." + changes + " " + monitor.getLicenseLimitNotice(),
             ColorTheme.get().accentOrange);
       } else {
-        showOverlayMessage("Scan Complete", "Loaded " + counts + ".",
+        showOverlayMessage("Scan Complete", "Loaded " + counts + "." + changes,
             ColorTheme.get().accentGreen);
       }
 

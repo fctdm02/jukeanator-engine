@@ -40,8 +40,9 @@
         <button type="button" id="newCustomerBtn">New customer</button>
       </div>
       <p class="error" id="adminError"></p>
-      <p class="hint">This page manages commercial-subscription customers only (license type
-        R = subscription/remote, A = subscription/standalone). A subscription machine is valid
+      <p class="hint">This page manages commercial-subscription, Professional and Lite customers
+        (license type R = subscription/remote, A = subscription/standalone, P = Professional,
+        L = Lite). A subscription machine is valid
         through its paid-through quarter; clients reject quarters more than four quarters
         ahead.</p>
       <div id="results"></div>
@@ -59,6 +60,8 @@
         <select id="cType">
           <option value="A">A - Subscription (standalone)</option>
           <option value="R">R - Subscription (remote)</option>
+          <option value="P">P - Professional</option>
+          <option value="L">L - Lite</option>
         </select>
       </label>
       <label>Available licenses <input id="cLicenses" type="number" min="0" value="1"></label>

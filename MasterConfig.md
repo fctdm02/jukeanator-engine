@@ -146,6 +146,8 @@ The database variables apply whenever `app.repository-type` is `jpa`. The Braint
 
 A variable only takes effect if the external `application.yml` (in `--app.config-dir`) keeps that property in its `${VARIABLE:default}` form. A literal value written there overrides it.
 
+A master that runs with the kiosk screen can instead enter the Discogs key and secret on the Admin screen: press **Settings**, open the **Song Library** tab, fill in **Discogs consumer key** and **Discogs consumer secret**, and press **Save**. They take effect right away, with no restart. The values are written to the external `application.yml` as literals, so they override `DISCOGS_CONSUMER_KEY` and `DISCOGS_CONSUMER_SECRET`. A master run without the kiosk screen (headless) has no Settings screen and uses the environment variables.
+
 **Generate a JWT secret.** On Linux:
 
 ```
@@ -159,6 +161,8 @@ powershell -Command "$b = New-Object byte[] 48; [Security.Cryptography.RandomNum
 ```
 
 Both print a random 64-character value to use as `JWT_SECRET`.
+
+A master that runs with the kiosk screen can instead set it on the Admin screen: press **Settings**, open the **Song Library** tab, press **Generate** next to **JWT secret**, then **Save** and restart JukeANator. The value is written to the external `application.yml` as a literal, so it overrides `JWT_SECRET`. Every slave must then be given the same value. A master run without the kiosk screen (headless) has no Settings screen and uses the environment variable.
 
 Windows example (one `setx` per variable, then open a new Command Prompt):
 

@@ -139,11 +139,17 @@
     results.replaceChildren(...[...customers].sort(compareCustomers).map(renderCustomer));
   }
 
+  // Paid-through quarters and their controls apply only to the subscription tiers (A/R); Lite and
+  // Professional licenses are perpetual.
+  function isSubscription(c) {
+    return c.licenseType === 'A' || c.licenseType === 'R';
+  }
+
   function summary(c) {
     const m = latestMachine(c);
     const heartbeat = m
       ? ['last heartbeat ' + fmt(m.lastHeartbeatAt),
-        'paid through ' + (m.lastPaidQuarter || '(perpetual)'),
+        ...(isSubscription(c) ? ['paid through ' + (m.lastPaidQuarter || '(perpetual)')] : []),
         Number(m.heartbeatCount || 0).toLocaleString() + ' heartbeats']
       : ['no heartbeat in the last two years'];
     return [...heartbeat, c.email, typeDescription(c.licenseType),
@@ -156,6 +162,7 @@
     // collapsed behind the "+" toggle until expanded; expansion survives the re-render that
     // follows every action.
     const expanded = expandedCustomers.has(c.id);
+    const sub = isSubscription(c);
     const toggle = el('button', { type: 'button', class: 'toggle',
       'aria-expanded': String(expanded),
       title: expanded ? 'Hide computers' : 'Show computers' }, expanded ? '−' : '+');
@@ -171,8 +178,8 @@
       el('div', { class: 'customer-actions' },
         el('button', { type: 'button', onclick: () => openCustomerDialog(c) }, 'Edit'),
         el('button', { type: 'button', onclick: () => addLicenses(c) }, 'Add licenses'),
-        el('button', { type: 'button', onclick: () => setCustomerQuarter(c) },
-          'Set quarter for all machines'),
+        sub ? el('button', { type: 'button', onclick: () => setCustomerQuarter(c) },
+          'Set quarter for all machines') : null,
         el('button', { type: 'button', class: c.revoked ? '' : 'danger',
           onclick: () => setRevoked(c) }, c.revoked ? 'Unrevoke' : 'Revoke')));
 
@@ -183,12 +190,13 @@
       machines = el('p', { class: 'hint' },
         'No computers active in the last two years.');
     } else {
-      const header = el('tr', {}, ...['Serial number', 'Paid through', 'Location', 'Client',
-        'Last heartbeat', 'Heartbeats', 'License issued', ''].map((h) => el('th', {}, h)));
+      const header = el('tr', {}, ...['Serial number', ...(sub ? ['Paid through'] : []),
+        'Location', 'Client', 'Last heartbeat', 'Heartbeats', 'License issued', '']
+        .map((h) => el('th', {}, h)));
       const rows = c.machines.map((m) => el('tr', {},
         el('td', {}, m.serialNumber, m.revoked ? el('span', { class: 'badge revoked' }, 'revoked')
           : null),
-        el('td', {}, m.lastPaidQuarter || '(perpetual)'),
+        sub ? el('td', {}, m.lastPaidQuarter || '(perpetual)') : null,
         el('td', {}, m.locationName || ''),
         el('td', {}, m.clientKind + (m.appVersion ? ' ' + m.appVersion : '')
           + (m.appMode ? ' (' + m.appMode + ')' : '') + (m.buildDate ? ' build ' + m.buildDate
@@ -197,8 +205,9 @@
         el('td', {}, m.heartbeatCount),
         el('td', {}, fmt(m.lastLicenseIssuedAt)),
         el('td', { class: 'actions' },
-          el('button', { type: 'button', onclick: () => extend(m) }, '+1 year'),
-          el('button', { type: 'button', onclick: () => setQuarter(m) }, 'Set quarter'),
+          sub ? el('button', { type: 'button', onclick: () => extend(m) }, '+1 year') : null,
+          sub ? el('button', { type: 'button', onclick: () => setQuarter(m) }, 'Set quarter')
+            : null,
           el('button', { type: 'button', onclick: () => moveMachine(m) }, 'Move'),
           el('button', { type: 'button', class: m.revoked ? '' : 'danger',
             onclick: () => setMachineRevoked(m) }, m.revoked ? 'Unrevoke' : 'Revoke'))));

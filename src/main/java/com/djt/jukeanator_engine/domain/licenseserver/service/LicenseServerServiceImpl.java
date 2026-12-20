@@ -319,14 +319,16 @@ public class LicenseServerServiceImpl implements LicenseServerService {
   // ================================================================ administration
 
   /**
-   * The license administration page only manages commercial-subscription customers (tiers
-   * {@link LicenseTier#CR}/{@link LicenseTier#CD}, database letters R/A); other tiers are managed
-   * elsewhere.
+   * The license administration page manages commercial-subscription customers (tiers
+   * {@link LicenseTier#CR}/{@link LicenseTier#CD}, database letters R/A) plus Professional
+   * ({@link LicenseTier#NC}, P) and Lite ({@link LicenseTier#L}, L) customers; perpetual
+   * commercial customers are managed elsewhere.
    */
   @Override
   public List<CustomerDto> searchCustomers(String q) {
     return repository.searchCustomers(q, SEARCH_LIMIT).stream()
-        .filter(c -> LicenseTier.fromLetter(c.getLicenseType()).map(LicenseTier::isSubscription)
+        .filter(c -> LicenseTier.fromLetter(c.getLicenseType())
+            .map(t -> t.isSubscription() || t == LicenseTier.NC || t == LicenseTier.L)
             .orElse(false))
         .map(this::toDto).toList();
   }

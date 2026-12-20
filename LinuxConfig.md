@@ -51,7 +51,7 @@ Then run `java -version` again.
 
 The application needs a media player installed before it can play songs. It is chosen with `song-player.player-type` in the external `application.yml`. On Linux the player is VLC media player (`vlc`): the application drives VLC through its libraries (vlcj), so VLC 3.x must be installed with the same bitness as the JDK (64-bit). `detached-vlc` (a name carried over from older installs) behaves exactly like `vlc`.
 
-The bundled default is `winamp`, which is Windows only. On Linux the `winamp` setting is ignored and VLC is used, so VLC must be installed; set `player-type: vlc` anyway so the configuration matches what actually runs.
+The bundled default is `winamp`, which is Windows only. On Linux the application changes `player-type: winamp` to `player-type: vlc` by itself at startup, in the external `application.yml` too, so VLC must be installed.
 
 Install VLC from the Mint repositories (not the Flatpak or Snap version: those are sandboxed and their libraries cannot be loaded by the application):
 
@@ -60,12 +60,14 @@ sudo apt update
 sudo apt install vlc
 ```
 
-Check it with `vlc --version` (it should report 3.x). Then, in `application.yml`, set:
+Check it with `vlc --version` (it should report 3.x). After the first start, the `song-player:` section of `application.yml` reads:
 
 ```
 song-player:
   player-type: vlc
 ```
+
+`video-vlc` can be chosen instead in the Settings screen; it is never changed.
 
 ## Install JukeANator
 
@@ -91,6 +93,8 @@ Standalone and slave installs need these variables (master mode needs more; see 
 
 A variable only takes effect if the external `application.yml` (in `--app.config-dir`) keeps that property in its `${VARIABLE:default}` form. A literal value written there overrides it.
 
+The Discogs key and secret can also be entered on the kiosk itself, once the application is running: on the Admin screen, press **Settings**, open the **Song Library** tab, fill in **Discogs consumer key** and **Discogs consumer secret**, and press **Save**. They take effect right away, with no restart. The values are written to the external `application.yml` as literals, so they override `DISCOGS_CONSUMER_KEY` and `DISCOGS_CONSUMER_SECRET`.
+
 **Generate a JWT secret.**
 
 ```
@@ -98,6 +102,8 @@ openssl rand -base64 48
 ```
 
 It prints a random 64-character value to use as `JWT_SECRET`.
+
+Instead of the environment variable, the JWT secret can also be set on the kiosk itself, once the application is running: on the Admin screen, press **Settings**, open the **Song Library** tab, press **Generate** next to **JWT secret**, then **Save** and restart JukeANator. The value is written to the external `application.yml` as a literal, so it overrides `JWT_SECRET`. Master and slave jukeboxes must use the same value.
 
 Open `~/.profile` in a text editor (`nano ~/.profile`) and add at the end:
 
@@ -727,7 +733,7 @@ So the PC also starts when the cabinet's power is switched on or comes back afte
 
 ### Step 2: Keep the jukebox window on top
 
-The application already fills the screen in full-screen mode, and by default it also keeps other windows from appearing over it. That is controlled by this setting, which is `true` by default. Check that the external `application.yml` (in `--app.config-dir`) does not set it to `false`, which can be the case in a copy seeded by an older version:
+The application already fills the screen in full-screen mode. To also keep other windows from appearing over it, set this setting to `true` in the external `application.yml` (in `--app.config-dir`), or set **Always on top** to `true` on the User Interface tab of the Settings screen. It is `false` by default:
 
 ```
 user-interface:
@@ -807,6 +813,8 @@ server:
 Never add a second `server:` line to the file: the application then fails to start, reporting a duplicate key.
 
 The jukebox screen talks to the application inside the same program, so nothing else needs port 8080. The templates [docs/application-slave-mode.yml](docs/application-slave-mode.yml) and [docs/application-standalone-mode.yml](docs/application-standalone-mode.yml) already contain these lines. Leave them out only for a standalone jukebox whose Web Interface must be opened from phones or computers on the local network.
+
+Stream to Device needs those connections, so turning it on in the Settings screen replaces `address: 127.0.0.1` with `address: 0.0.0.0` (every network connection), effective after a restart. The result screen then shows the firewall command that lets the local network in. See [docs/StreamToDeviceAwayFromHome.md](docs/StreamToDeviceAwayFromHome.md).
 
 ### Step 3: Check that MySQL is local-only (only if MySQL is installed)
 

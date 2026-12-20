@@ -3,7 +3,9 @@ package com.djt.jukeanator_engine.config.settings;
 import java.io.IOException;
 import java.math.BigDecimal;
 import java.nio.file.Path;
+import java.security.SecureRandom;
 import java.util.ArrayList;
+import java.util.Base64;
 import java.util.Collection;
 import java.util.EnumMap;
 import java.util.HashMap;
@@ -13,12 +15,14 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.function.Consumer;
+import java.util.function.Function;
 import java.util.function.Supplier;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.core.env.Environment;
 import org.springframework.stereotype.Component;
+import com.djt.jukeanator_engine.config.AppProperties;
 import com.djt.jukeanator_engine.config.ExternalConfigUpdater;
 import com.djt.jukeanator_engine.config.settings.SettingDefinition.ApplyMode;
 import com.djt.jukeanator_engine.config.settings.SettingDefinition.Control;
@@ -51,10 +55,33 @@ public class ApplicationSettingsManager {
   private final ApplicationEventPublisher eventPublisher;
   private final Map<String, Binding> bindings = new HashMap<>();
 
+  /** Spring Boot setting a reverse proxy in front of Stream to Device needs. */
+  private static final String FORWARD_HEADERS_STRATEGY = "server.forward-headers-strategy";
+  private static final String FORWARD_HEADERS_STRATEGY_VALUE = "native";
+  private static final String FORWARD_HEADERS_LABEL = "Stream to Device proxy headers";
+
+  /**
+   * The configured {@code server.port}: the running port until a new one is saved, which then
+   * takes effect on the next restart.
+   */
+  private int serverPort;
+
+  /** {@code server.forward-headers-strategy} was written during this run (it applies on restart). */
+  private boolean forwardHeadersWritten;
+
+  private static final String STREAM_TO_DEVICE = "song-player.enable-stream-to-device";
+
+  /** {@code server.address} was opened during this run (it applies on restart). */
+  private boolean serverAddressWritten;
+
+  /** The firewall and address notes for a port; replaced in unit tests. */
+  private Function<Integer, List<String>> networkNotes =
+      StreamToDeviceNetworkAccess::notesForThisComputer;
+
   public ApplicationSettingsManager(Environment environment,
       ApplicationEventPublisher eventPublisher, SongLibraryProperties library,
       SongQueueProperties queue, BackgroundMusicProperties background, SongPlayerProperties player,
-      JukeANatorUserInterfaceProperties ui) {
+      JukeANatorUserInterfaceProperties ui, AppProperties app) {
 
     this.environment = environment;
     this.eventPublisher = eventPublisher;
@@ -71,6 +98,8 @@ public class ApplicationSettingsManager {
         v -> library.getDiscogs().setConsumerKey((String) v));
     bind("song-library.discogs.consumer-secret", () -> library.getDiscogs().getConsumerSecret(),
         v -> library.getDiscogs().setConsumerSecret((String) v));
+    bind(ApplicationSettingsCatalog.JWT_SECRET, () -> app.getJwt().getSecret(),
+        v -> app.getJwt().setSecret((String) v));
     bind("song-library.accepted-song-file-extensions",
         () -> library.getAcceptedSongFileExtensions() == null ? List.of()
             : List.copyOf(library.getAcceptedSongFileExtensions()),
@@ -150,6 +179,12 @@ public class ApplicationSettingsManager {
         v -> player.setEnableStreamToDevice((Boolean) v));
     bind("song-player.max-concurrent-streams", player::getMaxConcurrentStreams,
         v -> player.setMaxConcurrentStreams((Integer) v));
+
+    // ── server ──
+    serverPort = environment.getProperty(ApplicationSettingsCatalog.SERVER_PORT, Integer.class,
+        ApplicationSettingsCatalog.DEFAULT_SERVER_PORT);
+    bind(ApplicationSettingsCatalog.SERVER_PORT, () -> serverPort,
+        v -> serverPort = (Integer) v);
 
     // ── user-interface ──
     bind("user-interface.always-on-top", ui::isAlwaysOnTop, v -> ui.setAlwaysOnTop((Boolean) v));
@@ -272,6 +307,11 @@ public class ApplicationSettingsManager {
     return save(changed, true);
   }
 
+  /** Unit tests only: notes that do not depend on this computer's network and operating system. */
+  void setNetworkNotes(Function<Integer, List<String>> networkNotes) {
+    this.networkNotes = networkNotes;
+  }
+
   private SettingsSaveResult save(Map<String, Object> changed, boolean tolerateWriteFailure) {
 
     Map<String, Object> current = currentValues();
@@ -292,15 +332,57 @@ public class ApplicationSettingsManager {
     merged.putAll(diff);
     validate(merged, diff);
 
+    // Stream to Device behind a reverse proxy (Caddy/Tailscale) needs the visitor's real address
+    // from the forwarded headers, and the home network and the proxy need the jukebox to accept
+    // connections at all: a loopback-only server.address (the Network Security step for a bar's
+    // jukebox) refuses every other computer. Both are written alongside the settings (they are not
+    // settings themselves) and never put back when Stream to Device is turned off.
+    Map<String, Object> toPersist = new LinkedHashMap<>(diff);
+    boolean streamToDeviceOn = Boolean.TRUE.equals(merged.get(STREAM_TO_DEVICE));
+    boolean addForwardHeaders = streamToDeviceOn
+        && !FORWARD_HEADERS_STRATEGY_VALUE.equalsIgnoreCase(
+            environment.getProperty(FORWARD_HEADERS_STRATEGY))
+        && !forwardHeadersWritten;
+    if (addForwardHeaders) {
+      toPersist.put(FORWARD_HEADERS_STRATEGY, FORWARD_HEADERS_STRATEGY_VALUE);
+    }
+    boolean openServerAddress = streamToDeviceOn
+        && StreamToDeviceNetworkAccess.isLoopbackOnly(
+            environment.getProperty(StreamToDeviceNetworkAccess.SERVER_ADDRESS))
+        && !serverAddressWritten;
+    if (openServerAddress) {
+      toPersist.put(StreamToDeviceNetworkAccess.SERVER_ADDRESS,
+          StreamToDeviceNetworkAccess.ALL_ADDRESSES);
+    }
+
+    List<String> restartExtras = new ArrayList<>();
+    if (addForwardHeaders) {
+      restartExtras.add(FORWARD_HEADERS_LABEL);
+    }
+    if (openServerAddress) {
+      restartExtras.add(StreamToDeviceNetworkAccess.SERVER_ADDRESS_LABEL);
+    }
+    // Turning Stream to Device on (or opening the address) is when the operator needs to hear
+    // about the firewall, which the application cannot open itself.
+    List<String> notes = Boolean.TRUE.equals(diff.get(STREAM_TO_DEVICE)) || openServerAddress
+        ? networkNotes.apply((Integer) merged.get(ApplicationSettingsCatalog.SERVER_PORT))
+        : List.of();
+
     Path configFile = ExternalConfigUpdater.resolveExternalConfigFile(environment);
     try {
-      ExternalConfigUpdater.persistValues(configFile, diff);
+      ExternalConfigUpdater.persistValues(configFile, toPersist);
+      if (addForwardHeaders) {
+        forwardHeadersWritten = true;
+      }
+      if (openServerAddress) {
+        serverAddressWritten = true;
+      }
     } catch (IOException e) {
       if (tolerateWriteFailure) {
         log.warn("Unable to save settings {} to {} ({}); applying them for this run only",
             diff.keySet(), configFile != null ? configFile : "the external application.yml",
             e.getMessage());
-        return applyInMemory(diff, false);
+        return applyInMemory(diff, false, List.of(), notes);
       }
       log.error("Unable to save settings {} to {}", diff.keySet(), configFile, e);
       throw new IllegalStateException("The settings could not be saved to "
@@ -308,12 +390,19 @@ public class ApplicationSettingsManager {
           + e.getMessage(), e);
     }
 
-    log.info("Settings saved to {}: {}", configFile, diff.keySet());
-    return applyInMemory(diff, true);
+    log.info("Settings saved to {}: {}", configFile, toPersist.keySet());
+    return applyInMemory(diff, true, restartExtras, notes);
   }
 
-  /** Updates the properties beans and publishes the change; {@code diff} is already validated. */
-  private SettingsSaveResult applyInMemory(Map<String, Object> diff, boolean persisted) {
+  /**
+   * Updates the properties beans and publishes the change; {@code diff} is already validated.
+   *
+   * @param restartExtras labels of what was written alongside the settings (e.g.
+   *        {@code server.forward-headers-strategy}); each needs a restart
+   * @param notes steps the operator must take outside the jukebox; see {@link SettingsSaveResult}
+   */
+  private SettingsSaveResult applyInMemory(Map<String, Object> diff, boolean persisted,
+      List<String> restartExtras, List<String> notes) {
 
     diff.forEach((path, value) -> bindings.get(path).setter().accept(value));
 
@@ -334,7 +423,11 @@ public class ApplicationSettingsManager {
       labelsByMode.computeIfAbsent(definition.applyMode(), mode -> new ArrayList<>())
           .add(definition.label());
     }
-    return new SettingsSaveResult(labelsByMode, applyWarning);
+    if (!restartExtras.isEmpty()) {
+      labelsByMode.computeIfAbsent(ApplyMode.RESTART, mode -> new ArrayList<>())
+          .addAll(restartExtras);
+    }
+    return new SettingsSaveResult(labelsByMode, applyWarning, notes);
   }
 
   private static void validate(Map<String, Object> merged, Map<String, Object> diff) {
@@ -400,6 +493,16 @@ public class ApplicationSettingsManager {
             }
           }
         }
+        case GENERATED_SECRET -> {
+          // A short key would make JwtUtil (Keys.hmacShaKeyFor) refuse to start the application.
+          String text = value == null ? "" : value.toString();
+          if (!text.isEmpty()
+              && text.length() < ApplicationSettingsCatalog.JWT_SECRET_MIN_LENGTH) {
+            throw new IllegalArgumentException(definition.label() + " must be blank or at least "
+                + ApplicationSettingsCatalog.JWT_SECRET_MIN_LENGTH
+                + " characters. Press Generate to create one.");
+          }
+        }
         default -> {
           // BOOLEAN, CHOICE, CHAR, SECRET: any value the control offers is valid
         }
@@ -407,12 +510,24 @@ public class ApplicationSettingsManager {
     }
   }
 
+  private static final SecureRandom SECURE_RANDOM = new SecureRandom();
+
+  /**
+   * A new random JWT signing secret: 48 random bytes, Base64-encoded (64 characters), the same as
+   * the PowerShell/openssl commands in WindowsConfig.md and LinuxConfig.md produce.
+   */
+  public static String generateJwtSecret() {
+    byte[] bytes = new byte[48];
+    SECURE_RANDOM.nextBytes(bytes);
+    return Base64.getEncoder().encodeToString(bytes);
+  }
+
   /** Converts a value to the Java type of the setting's control. */
   private static Object normalize(SettingDefinition definition, Object value) {
 
     if (value == null) {
       return switch (definition.control()) {
-        case TEXT, SECRET -> "";
+        case TEXT, SECRET, GENERATED_SECRET -> "";
         case EXTENSIONS -> List.of();
         default -> null;
       };

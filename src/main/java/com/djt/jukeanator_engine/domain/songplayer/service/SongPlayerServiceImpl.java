@@ -2,10 +2,12 @@ package com.djt.jukeanator_engine.domain.songplayer.service;
 
 import static java.util.Objects.requireNonNull;
 import java.io.File;
+import java.io.IOException;
 import java.nio.file.Path;
 import java.util.ArrayDeque;
 import java.util.Deque;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ExecutorService;
@@ -227,15 +229,16 @@ public class SongPlayerServiceImpl implements SongPlayerService {
    * {@code winamp-exe-path} to the external config so subsequent startups use Winamp directly.
    *
    * <p>
-   * Winamp is Windows-only, so on Linux {@code player-type: winamp} is ignored in favor of VLC (see
-   * {@code osType == OSType.WINDOWS} below); if VLC itself then fails to load, that is a fatal
+   * Winamp is Windows-only, so on Linux {@code player-type: winamp} is switched to VLC and saved
+   * (see {@link #switchWinampToVlcOffWindows}); if VLC itself then fails to load, that is a fatal
    * error -- see {@link #reportFatalVlcMissingAndExit}.
    */
   private Player createPlayer(SongPlayerProperties songPlayerProperties, Path externalConfigFile,
       boolean uiEnabled) {
 
-    String configuredPlayerType = songPlayerProperties.getPlayerType();
     OSType osType = OperatingSystemDetector.getOperatingSystem();
+    switchWinampToVlcOffWindows(songPlayerProperties, externalConfigFile, osType);
+    String configuredPlayerType = songPlayerProperties.getPlayerType();
     if (configuredPlayerType.equals("winamp") && osType == OSType.WINDOWS) {
 
       String winampPath = songPlayerProperties.getWinampExePath();
@@ -278,6 +281,30 @@ public class SongPlayerServiceImpl implements SongPlayerService {
       ExternalConfigUpdater.persistWinampFallback(externalConfigFile, winampPath);
 
       return winampPlayer;
+    }
+  }
+
+  /**
+   * Winamp is Windows-only, so off Windows {@code player-type: winamp} (the bundled default) is
+   * switched to {@code vlc}, in memory and in the external config. The Settings screen, which
+   * reads the same properties, then shows VLC from the first start, and the file says what is
+   * actually used. A file that cannot be written is logged; VLC is still used for this run.
+   */
+  static void switchWinampToVlcOffWindows(SongPlayerProperties songPlayerProperties,
+      Path externalConfigFile, OSType osType) {
+
+    if (osType == OSType.WINDOWS || !"winamp".equals(songPlayerProperties.getPlayerType())) {
+      return;
+    }
+    log.info("player-type: winamp is Windows-only; switching to vlc on {}", osType);
+    songPlayerProperties.setPlayerType("vlc");
+    try {
+      ExternalConfigUpdater.persistValues(externalConfigFile,
+          Map.of("song-player.player-type", "vlc"));
+    } catch (IOException e) {
+      log.warn("Unable to save song-player.player-type: vlc to {}; VLC is used for this run",
+          externalConfigFile != null ? externalConfigFile : "the external application.yml",
+          e.getMessage());
     }
   }
 

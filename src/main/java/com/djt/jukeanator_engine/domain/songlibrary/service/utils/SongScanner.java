@@ -26,6 +26,8 @@ import com.djt.jukeanator_engine.domain.songlibrary.service.ScanProgressMonitor.
  */
 public final class SongScanner {
 
+  private static final org.slf4j.Logger log = org.slf4j.LoggerFactory.getLogger(SongScanner.class);
+
   private static final String IGNORE_MARKER_FILENAME = "ignore.me";
 
   private RootFolderEntity rootFolder;
@@ -267,6 +269,12 @@ public final class SongScanner {
         hasValidMetadata = album.hasValidMetadata();
       }
 
+      // Cover art and metadata files written into the album folder only cache what was found
+      // (tags, internet lookups); a read-only folder (e.g. a NAS share mounted without write
+      // access) must not fail the whole scan. After the first failed write to this folder, skip
+      // the remaining ones -- they would fail the same way.
+      boolean albumFolderWritable = true;
+
       // First, see if we can retrieve any of this information from tags embedded in the song file
       List<SongFileEntity> songList = album.getChildSongs();
       for (int j = 0; j < songList.size(); j++) {
@@ -304,9 +312,10 @@ public final class SongScanner {
           song.setTrackNumber(Integer.valueOf(j + 1));
         }
 
-        if (!hasValidCoverArt && !skipSlowLookups) {
+        if (!hasValidCoverArt && !skipSlowLookups && albumFolderWritable) {
 
-          this.jAudioTaggerClient.extractCoverArt(coverArtPath, songPathname);
+          albumFolderWritable = tryAlbumFolderWrite(albumPath,
+              () -> this.jAudioTaggerClient.extractCoverArt(coverArtPath, songPathname));
           hasValidCoverArt = album.hasValidCoverArt();
         }
 
@@ -328,7 +337,13 @@ public final class SongScanner {
 
             if (!metadata.isEmpty()) {
 
-              album.getMetaData().writeMetadataToFileSystem(metadata);
+              // Kept in memory for this scan even if the file cannot be written.
+              if (albumFolderWritable) {
+                albumFolderWritable = tryAlbumFolderWrite(albumPath,
+                    () -> album.getMetaData().writeMetadataToFileSystem(metadata));
+              } else {
+                album.getMetaData().setMetadata(metadata);
+              }
               hasValidMetadata = album.hasValidMetadata();
             }
 
@@ -353,17 +368,23 @@ public final class SongScanner {
 
         List<AlbumMetadataDto> albumMetadataResults = searchInternetForAlbumMetadata(album);
 
-        if (!hasValidCoverArt && !albumMetadataResults.isEmpty()) {
+        if (!hasValidCoverArt && !albumMetadataResults.isEmpty() && albumFolderWritable) {
 
           AlbumMetadataDto albumMetadataResult = albumMetadataResults.get(0);
           String coverArtUrl = albumMetadataResult.coverArtUrl();
-          downloadCoverArt(coverArtPath, coverArtUrl);
+          albumFolderWritable = tryAlbumFolderWrite(albumPath,
+              () -> downloadCoverArt(coverArtPath, coverArtUrl));
         }
 
         if (!hasValidMetadata && !albumMetadataResults.isEmpty()) {
 
           AlbumMetadataDto albumMetadataResult = albumMetadataResults.get(0);
-          album.getMetaData().writeMetadataToFileSystem(albumMetadataResult);
+          if (albumFolderWritable) {
+            albumFolderWritable = tryAlbumFolderWrite(albumPath,
+                () -> album.getMetaData().writeMetadataToFileSystem(albumMetadataResult));
+          } else {
+            album.getMetaData().setMetadata(albumMetadataResult);
+          }
         }
       }
 
@@ -373,6 +394,24 @@ public final class SongScanner {
     monitor.report(new Progress(Phase.PROCESSING, albums.size(), songsFound, albums.size(), ""));
 
     return rootFolder;
+  }
+
+  /**
+   * Runs a write of cover art or metadata into an album folder. A failure (typically no write
+   * permission on the folder) is logged and the scan carries on without the cached file.
+   *
+   * @return false if the write failed, so the caller can skip further writes to that folder
+   */
+  private static boolean tryAlbumFolderWrite(String albumPath, Runnable write) {
+    try {
+      write.run();
+      return true;
+    } catch (SongLibraryServiceException e) {
+      Throwable cause = e.getCause() != null ? e.getCause() : e;
+      log.warn("Could not write cover art / metadata into album folder [{}]; continuing the scan "
+          + "without it: {}", albumPath, cause.toString());
+      return false;
+    }
   }
 
   public void downloadCoverArt(String coverArtPath, String coverArtUrl) {

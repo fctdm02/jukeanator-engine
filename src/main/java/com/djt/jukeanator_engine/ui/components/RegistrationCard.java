@@ -83,6 +83,8 @@ public class RegistrationCard extends JPanel {
   private JButton submitButton;
   private final JPanel center = new JPanel(new GridBagLayout());
   private JPanel formPanel;
+  /** On-screen keyboard; hidden once Register is pressed, shown again when a field is tapped. */
+  private KeyboardPanel keyboard;
 
   // Only while the form (not the embedded file chooser, which takes keys itself) is showing.
   private final PhysicalKeyboardInput physicalKeyboard = new PhysicalKeyboardInput(this,
@@ -139,7 +141,7 @@ public class RegistrationCard extends JPanel {
     center.add(formPanel);
     add(center, BorderLayout.CENTER);
 
-    KeyboardPanel keyboard = new KeyboardPanel(new KeyboardPanel.KeyboardListener() {
+    keyboard = new KeyboardPanel(new KeyboardPanel.KeyboardListener() {
       @Override
       public void onCharacter(String ch) {
         append(ch);
@@ -320,6 +322,7 @@ public class RegistrationCard extends JPanel {
         }
         activeField = field;
         syncLabels();
+        setKeyboardVisible(true);
       }
     });
 
@@ -381,6 +384,9 @@ public class RegistrationCard extends JPanel {
       return;
     }
     submitButton.setEnabled(false);
+    // Hide the on-screen keyboard so the result message and the Try / Later button are visible;
+    // tapping a field brings it back.
+    setKeyboardVisible(false);
     showMessage(detailsOnly ? "Saving..." : "Contacting the license server...", true);
     SwingSecurityUtil.runAsync(() -> {
       try {
@@ -407,6 +413,7 @@ public class RegistrationCard extends JPanel {
     if (!status.isTrial() && !status.registrationNeeded()) {
       // The card stays up until the operator closes it, so the result can be read.
       log.info("Registration screen: licensed ({})", status.describe());
+      setKeyboardVisible(false); // also after Import File, which does not go through submit()
       showMessage("Licensed: " + status.describe() + ". Click "
           + (detailsOnly ? "Later" : "Try") + " to start the jukebox.", true);
     } else {
@@ -463,6 +470,15 @@ public class RegistrationCard extends JPanel {
     }
     physicalKeyboard.uninstall();
     onDone.run();
+  }
+
+  private void setKeyboardVisible(boolean visible) {
+    if (keyboard == null || keyboard.isVisible() == visible) {
+      return;
+    }
+    keyboard.setVisible(visible);
+    revalidate();
+    repaint();
   }
 
   private void moveField(int delta) {

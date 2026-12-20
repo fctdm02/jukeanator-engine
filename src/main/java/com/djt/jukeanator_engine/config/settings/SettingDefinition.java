@@ -74,6 +74,8 @@ public record SettingDefinition(String path, Tab tab, String label, String help,
     TEXT,
     /** Masked free text; {@link String}. */
     SECRET,
+    /** Free text with a Generate button that fills in a random value; {@link String}. */
+    GENERATED_SECRET,
     /** Song file extensions: check boxes plus an "add" field; {@code List<String>}. */
     EXTENSIONS,
     /**

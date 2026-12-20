@@ -17,6 +17,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.HashSet;
 import java.util.Set;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
@@ -1227,6 +1228,11 @@ public class SongLibraryServiceImpl
 
     try {
 
+      // What the library held before, to report what the scan added and removed.
+      Set<String> albumPathsBefore = new HashSet<>();
+      Set<String> songPathsBefore = new HashSet<>();
+      collectLibraryPaths(this.ownRoot, albumPathsBefore, songPathsBefore);
+
       // Scan the file system for songs
       this.ownRoot.storeSongStatistics(this.dataDir);
 
@@ -1302,6 +1308,17 @@ public class SongLibraryServiceImpl
       // Re-derive ownRoot/ownLocation from persisted state, same discovery path as startup.
       initialize();
 
+      Set<String> albumPathsAfter = new HashSet<>();
+      Set<String> songPathsAfter = new HashSet<>();
+      collectLibraryPaths(this.ownRoot, albumPathsAfter, songPathsAfter);
+      ScanProgressMonitor.LibraryDelta delta = new ScanProgressMonitor.LibraryDelta(
+          countMissing(albumPathsAfter, albumPathsBefore),
+          countMissing(albumPathsBefore, albumPathsAfter),
+          countMissing(songPathsAfter, songPathsBefore),
+          countMissing(songPathsBefore, songPathsAfter));
+      monitor.setLibraryDelta(delta);
+      log.info("Scan of [{}] changed the library: {}", scanPath, delta);
+
       // Publish the event
       eventPublisher.publishEvent(new ScanFileSystemForSongsEvent(
           scanPath, 
@@ -1317,6 +1334,34 @@ public class SongLibraryServiceImpl
               + " with acceptedSongFileExtensions: " + songScanner.getAcceptedSongFileExtensions(),
           e);
     }
+  }
+
+  /**
+   * Adds the path of every album folder and song file in {@code root} to the given sets. Walks the
+   * folder tree rather than the album/song maps, which an empty or uninitialized root lacks.
+   */
+  private static void collectLibraryPaths(RootFolderEntity root, Set<String> albumPaths,
+      Set<String> songPaths) {
+    if (root == null) {
+      return;
+    }
+    for (AlbumFolderEntity album : root.getAllAlbums()) {
+      albumPaths.add(album.getNaturalIdentity());
+      for (SongFileEntity song : album.getChildSongs()) {
+        songPaths.add(song.getNaturalIdentity());
+      }
+    }
+  }
+
+  /** Number of entries of {@code from} that are not in {@code other}. */
+  private static int countMissing(Set<String> from, Set<String> other) {
+    int count = 0;
+    for (String path : from) {
+      if (!other.contains(path)) {
+        count++;
+      }
+    }
+    return count;
   }
 
   /**

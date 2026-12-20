@@ -58,6 +58,18 @@ public final class ApplicationSettingsCatalog {
   public static final double EQUALIZER_MIN_DB = -20.0;
   public static final double EQUALIZER_MAX_DB = 20.0;
 
+  /** Spring Boot's own {@code server.port}; edited here only while Stream to Device is on. */
+  public static final String SERVER_PORT = "server.port";
+
+  /** Signing key for login tokens ({@code JwtUtil}); read once, at startup. */
+  public static final String JWT_SECRET = "app.jwt.secret";
+
+  /** Shortest JWT secret {@code JwtUtil} accepts (HS256 needs at least 256 bits). */
+  public static final int JWT_SECRET_MIN_LENGTH = 32;
+
+  /** Port Spring Boot listens on when {@code server.port} is not set. */
+  public static final int DEFAULT_SERVER_PORT = 8080;
+
   private static final List<SettingDefinition> ALL = build();
 
   private ApplicationSettingsCatalog() {
@@ -98,6 +110,13 @@ public final class ApplicationSettingsCatalog {
         "Discogs API key for album metadata lookups ('dummy' = not set)", Control.TEXT, LIVE));
     list.add(def(SONG_LIBRARY, "song-library.discogs.consumer-secret", "Discogs consumer secret",
         "Discogs API secret ('dummy' = not set)", Control.SECRET, LIVE));
+    list.add(def(SONG_LIBRARY, JWT_SECRET, "JWT secret",
+        "Signs web and mobile app logins. Press Generate to create one, or enter 32 or more random"
+            + " characters. Blank = a new random key at each start, which signs everyone out on"
+            + " restart. Master and slave jukeboxes must use the same value. A value saved here"
+            + " overrides the JWT_SECRET environment variable; changing it takes effect after a"
+            + " restart and invalidates current login tokens",
+        Control.GENERATED_SECRET, RESTART));
     list.add(def(SONG_LIBRARY, "song-library.accepted-song-file-extensions",
         "Accepted song file extensions",
         "Files with these extensions are added to the library (album tags are read where the format"
@@ -216,7 +235,8 @@ public final class ApplicationSettingsCatalog {
         LIVE, vlcActive, vlcActive));
     list.add(equalizer(SONG_PLAYER, "song-player.equalizer-bands", "Volume / Equalizer",
         "Master, player and line-in volume (always available), plus, for vlc/video-vlc, a preamp "
-            + "and 10 equalizer bands in dB; drag a slider up to boost, down to cut",
+            + "and 10 equalizer bands in dB; pick a preset or drag a slider up to boost, down to "
+            + "cut",
         EQUALIZER_MIN_DB, EQUALIZER_MAX_DB, LIVE, equalizerOn, vlcActive));
     list.add(bool(SONG_PLAYER, "song-player.enable-stream-to-device", "Enable Stream to Device",
         "Professional license only: signed-in phones and browsers may play the song the jukebox "
@@ -225,6 +245,14 @@ public final class ApplicationSettingsCatalog {
     list.add(integer(SONG_PLAYER, "song-player.max-concurrent-streams",
         "Maximum concurrent streams",
         "How many devices (not users) may use Stream to Device at the same time", 1, 20, LIVE,
+        isTrue("song-player.enable-stream-to-device")));
+    // Saving with Stream to Device on also writes server.forward-headers-strategy: native, which a
+    // reverse proxy (Caddy/Tailscale) needs, and replaces a loopback-only server.address with
+    // 0.0.0.0 so the home network and the proxy can connect (see ApplicationSettingsManager#save).
+    list.add(integer(SONG_PLAYER, SERVER_PORT, "Server port",
+        "Port that browsers, the mobile app and a reverse proxy (Caddy/Tailscale) connect to; "
+            + "changing it changes the LAN address to http://<this computer>:<port>",
+        1024, 65535, RESTART, isTrue("song-player.enable-stream-to-device"),
         isTrue("song-player.enable-stream-to-device")));
 
     // ── user-interface ────────────────────────────────────────────────────
@@ -341,8 +369,14 @@ public final class ApplicationSettingsCatalog {
 
   private static SettingDefinition integer(Tab tab, String path, String label, String help,
       int min, int max, ApplyMode mode, Predicate<Function<String, Object>> enabledWhen) {
+    return integer(tab, path, label, help, min, max, mode, enabledWhen, null);
+  }
+
+  private static SettingDefinition integer(Tab tab, String path, String label, String help,
+      int min, int max, ApplyMode mode, Predicate<Function<String, Object>> enabledWhen,
+      Predicate<Function<String, Object>> visibleWhen) {
     return new SettingDefinition(path, tab, label, help, Control.INT, min, max, 1, List.of(), mode,
-        enabledWhen, null);
+        enabledWhen, visibleWhen);
   }
 
   private static SettingDefinition decimal(Tab tab, String path, String label, String help,

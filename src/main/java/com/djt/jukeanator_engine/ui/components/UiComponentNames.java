@@ -148,6 +148,7 @@ public final class UiComponentNames {
   public static final String SETTINGS_OK_BUTTON = "SettingsCard.okButton";
   public static final String SETTINGS_STATUS_LABEL = "SettingsCard.statusLabel";
   public static final String SETTINGS_RESULT_TEXT = "SettingsCard.resultText";
+  public static final String SETTINGS_JWT_GENERATE_BUTTON = "SettingsCard.jwtGenerateButton";
 
   // ── AdminPanel: lists ───────────────────────────────────────────────────────
   public static final String ADMIN_ALBUM_LIST = "AdminPanel.albumList";

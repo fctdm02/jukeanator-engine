@@ -524,6 +524,60 @@ public class UserServiceTest extends AbstractServiceIntegrationTest {
         new RegisterRequest("New", "Patron", "new@example.com", "password123"), "http://x"));
   }
 
+  /** Puts the jukebox in free play, as an unlicensed or Professional standalone jukebox is. */
+  private void freePlay() {
+    when(pricingService.resolvePricingConfig(any()))
+        .thenReturn(new PricingConfig(2, 3, 3, 10, 2, false, true));
+  }
+
+  @Test
+  void register_inFreePlay_logsStraightInEvenWhenVerificationIsConfigured() {
+
+    when(jwtUtil.generateToken(anyString(), anyString())).thenReturn("token");
+    freePlay();
+    UserServiceImpl service = verifyingService(java.time.Duration.ofHours(24));
+
+    clearInvocations(eventPublisher);
+    AuthResponse response = service.register(
+        new RegisterRequest("New", "Patron", "new@example.com", "password123"), "http://x");
+
+    assertEquals("token", response.token(), "a home jukebox cannot send the verification email");
+    assertEquals(UserStatus.ACTIVE,
+        userRoot.getUserByEmailAddressNullIfNotExists("new@example.com").getStatus());
+    verify(eventPublisher, never()).publishEvent(any(VerificationEmailRequestedEvent.class));
+  }
+
+  @Test
+  void login_inFreePlay_activatesAnAccountLeftPendingFromBefore() throws Exception {
+
+    when(passwordEncoder.encode(anyString())).thenReturn("hash");
+    when(passwordEncoder.matches("password123", "hash")).thenReturn(true);
+    when(jwtUtil.generateToken(anyString(), anyString())).thenReturn("token");
+    UserServiceImpl service = verifyingService(java.time.Duration.ofHours(24));
+    registerPending(service, "new@example.com");
+
+    // The license changes to one without commercial mode: free play
+    freePlay();
+
+    assertEquals("token",
+        service.login(new LoginRequest("new@example.com", "password123")).token());
+    assertEquals(UserStatus.ACTIVE,
+        userRoot.getUserByEmailAddressNullIfNotExists("new@example.com").getStatus());
+  }
+
+  @Test
+  void register_inFreePlay_pendingEmailAgainIsToldToSignIn() {
+
+    UserServiceImpl service = verifyingService(java.time.Duration.ofHours(24));
+    registerPending(service, "new@example.com");
+    freePlay();
+
+    EmailAlreadyRegisteredException ex = assertThrows(EmailAlreadyRegisteredException.class,
+        () -> service.register(
+            new RegisterRequest("New", "Patron", "new@example.com", "password123"), "http://x"));
+    assertTrue(ex.getMessage().contains("Please sign in"), ex.getMessage());
+  }
+
   @Test
   void addAdminUser_isActiveEvenWhenVerificationIsRequired() {
 

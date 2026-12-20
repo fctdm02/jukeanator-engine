@@ -46,10 +46,19 @@ public class ScanProgressMonitor {
       String currentItem) {
   }
 
+  /**
+   * How a completed scan changed the library, compared by album folder / song file path. On a
+   * first-time scan everything is added; scanning a different folder removes the old library.
+   */
+  public record LibraryDelta(int albumsAdded, int albumsRemoved, int songsAdded,
+      int songsRemoved) {
+  }
+
   private final Consumer<Progress> listener;
   private volatile boolean stopRequested;
   private volatile boolean cancelRequested;
   private volatile String licenseLimitNotice;
+  private volatile LibraryDelta libraryDelta;
 
   /** A monitor nobody listens to or stops -- used by the plain scan entry points. */
   public ScanProgressMonitor() {
@@ -102,6 +111,15 @@ public class ScanProgressMonitor {
 
   public void setLicenseLimitNotice(String licenseLimitNotice) {
     this.licenseLimitNotice = licenseLimitNotice;
+  }
+
+  /** Set once the scanned library has been saved; null until then (or if the scan failed). */
+  public LibraryDelta getLibraryDelta() {
+    return this.libraryDelta;
+  }
+
+  public void setLibraryDelta(LibraryDelta libraryDelta) {
+    this.libraryDelta = libraryDelta;
   }
 
   @Override

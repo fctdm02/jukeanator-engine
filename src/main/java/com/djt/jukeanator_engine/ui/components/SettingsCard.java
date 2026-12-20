@@ -62,6 +62,7 @@ import com.djt.jukeanator_engine.config.settings.SettingDefinition;
 import com.djt.jukeanator_engine.config.settings.SettingDefinition.ApplyMode;
 import com.djt.jukeanator_engine.config.settings.SettingDefinition.Tab;
 import com.djt.jukeanator_engine.config.settings.SettingsSaveResult;
+import com.djt.jukeanator_engine.domain.songplayer.config.EqualizerPresets;
 import com.djt.jukeanator_engine.ui.security.SwingSecurityUtil;
 
 /**
@@ -543,6 +544,12 @@ public class SettingsCard extends JPanel {
     if (result.applyWarning() != null) {
       text.append(result.applyWarning()).append('\n');
     }
+    if (!result.notes().isEmpty()) {
+      text.append('\n').append("Also needed:").append('\n');
+      for (String note : result.notes()) {
+        text.append("    • ").append(note).append('\n');
+      }
+    }
     txtResult.setText(text.toString().strip());
     txtResult.setCaretPosition(0);
 
@@ -606,6 +613,7 @@ public class SettingsCard extends JPanel {
       case CHAR -> new CharEditor();
       case TEXT -> new TextEditor(new JTextField(28));
       case SECRET -> new TextEditor(new JPasswordField(28));
+      case GENERATED_SECRET -> new GeneratedSecretEditor();
       case EXTENSIONS -> new ExtensionsEditor();
       case EQUALIZER -> new EqualizerEditor(definition.min().doubleValue(),
           definition.max().doubleValue(), ApplicationSettingsCatalog.EQUALIZER_BAND_LABELS,
@@ -932,6 +940,55 @@ public class SettingsCard extends JPanel {
   }
 
   /**
+   * A text field plus a "Generate" button that fills it with a new random secret (see
+   * {@link ApplicationSettingsManager#generateJwtSecret}). Not masked, so the value can be copied
+   * to the other jukeboxes of a master/slave setup.
+   */
+  private final class GeneratedSecretEditor implements Editor {
+    private final JPanel panel = new JPanel(new BorderLayout(8, 0));
+    private final TextEditor text = new TextEditor(new JTextField(28));
+    private final JButton generateButton;
+
+    GeneratedSecretEditor() {
+      panel.setOpaque(false);
+      generateButton = createStyledButton("Generate", e -> {
+        text.setValue(ApplicationSettingsManager.generateJwtSecret());
+        setStatus("New JWT secret generated. Press Save to keep it; it takes effect after a"
+            + " restart.", ColorTheme.get().editAlbumStatusInfo);
+      });
+      generateButton.setName(UiComponentNames.SETTINGS_JWT_GENERATE_BUTTON);
+      generateButton.setPreferredSize(new Dimension(120, 34));
+      panel.add(text.component(), BorderLayout.CENTER);
+      panel.add(generateButton, BorderLayout.EAST);
+    }
+
+    public JComponent component() {
+      return panel;
+    }
+
+    public Object getValue() {
+      return text.getValue();
+    }
+
+    public void setValue(Object value) {
+      text.setValue(value);
+    }
+
+    public void setEnabled(boolean enabled) {
+      text.setEnabled(enabled);
+      generateButton.setEnabled(enabled);
+    }
+
+    public void onChange(Runnable listener) {
+      text.onChange(listener);
+    }
+
+    public boolean fillsWidth() {
+      return true;
+    }
+  }
+
+  /**
    * Check boxes for the common audio formats plus any other configured extension, and a field to
    * add any other extension the media player can play.
    */
@@ -1136,6 +1193,15 @@ public class SettingsCard extends JPanel {
     private final JLabel[] valueLabels;
     private final List<Runnable> listeners = new ArrayList<>();
 
+    /** Shown when the sliders match no built-in preset; selecting it changes nothing. */
+    private static final String CUSTOM_PRESET = "Custom";
+
+    private final JComboBox<String> presetCombo;
+    /** True while a preset sets the sliders, so each slider change does not re-sync the combo. */
+    private boolean applyingPreset;
+    /** True while the combo selection is set from the sliders, so it does not apply a preset. */
+    private boolean syncingPresetSelection;
+
     EqualizerEditor(double minDb, double maxDb, List<String> bandLabels,
         IntSliderEditor masterVolume, IntSliderEditor playerVolume, IntSliderEditor lineInVolume) {
 
@@ -1177,6 +1243,9 @@ public class SettingsCard extends JPanel {
         valueLabel.setForeground(ColorTheme.get().editAlbumSearchStatusFg);
         slider.addChangeListener(e -> {
           valueLabel.setText(formatDb(slider.getValue()));
+          if (!applyingPreset) {
+            syncPresetSelection();
+          }
           listeners.forEach(Runnable::run);
         });
         sliders[index] = slider;
@@ -1198,15 +1267,25 @@ public class SettingsCard extends JPanel {
         columns.add(column);
       }
 
-      JButton flatButton = createStyledButton("Flat", e -> {
-        for (JSlider slider : sliders) {
-          slider.setValue(0);
+      List<String> presetNames = new ArrayList<>();
+      EqualizerPresets.ALL.forEach(preset -> presetNames.add(preset.name()));
+      presetNames.add(CUSTOM_PRESET);
+      presetCombo = comboBox(presetNames);
+      presetCombo.setMaximumRowCount(presetNames.size());
+      presetCombo.addActionListener(e -> {
+        if (!syncingPresetSelection) {
+          EqualizerPresets.byName((String) presetCombo.getSelectedItem())
+              .ifPresent(this::applyPreset);
         }
       });
-      flatButton.setPreferredSize(new Dimension(90, 34));
-      JPanel south = new JPanel(new FlowLayout(FlowLayout.LEFT, 0, 6));
+      JLabel presetLabel = new JLabel("Preset:");
+      presetLabel.setFont(fieldFont());
+      presetLabel.setForeground(ColorTheme.get().editAlbumTextLight);
+      JPanel south = new JPanel(new FlowLayout(FlowLayout.LEFT, 8, 6));
       south.setOpaque(false);
-      south.add(flatButton);
+      south.add(presetLabel);
+      south.add(presetCombo);
+      syncPresetSelection();
 
       eqWrapper.setOpaque(false);
       eqWrapper.add(columns, BorderLayout.CENTER);
@@ -1230,6 +1309,41 @@ public class SettingsCard extends JPanel {
     void setEqSectionVisible(boolean visible) {
       divider.setVisible(visible);
       eqWrapper.setVisible(visible);
+    }
+
+    /** Moves the preamp and band sliders to {@code preset}; the row's listeners fire as usual. */
+    private void applyPreset(EqualizerPresets.EqualizerPreset preset) {
+      applyingPreset = true;
+      try {
+        sliders[0].setValue((int) Math.round(preset.preamp() * STEPS_PER_DB));
+        for (int i = 1; i < sliders.length && i - 1 < preset.bands().size(); i++) {
+          sliders[i].setValue((int) Math.round(preset.bands().get(i - 1) * STEPS_PER_DB));
+        }
+      } finally {
+        applyingPreset = false;
+      }
+      syncPresetSelection();
+    }
+
+    /** Selects the preset matching the sliders, or "Custom" if none does. */
+    private void syncPresetSelection() {
+      if (presetCombo == null) {
+        return; // still being constructed
+      }
+      List<Double> bands = new ArrayList<>();
+      for (int i = 1; i < sliders.length; i++) {
+        bands.add(sliders[i].getValue() / (double) STEPS_PER_DB);
+      }
+      String name = EqualizerPresets.match(sliders[0].getValue() / (double) STEPS_PER_DB, bands)
+          .map(EqualizerPresets.EqualizerPreset::name).orElse(CUSTOM_PRESET);
+      if (!name.equals(presetCombo.getSelectedItem())) {
+        syncingPresetSelection = true;
+        try {
+          presetCombo.setSelectedItem(name);
+        } finally {
+          syncingPresetSelection = false;
+        }
+      }
     }
 
     private static String formatDb(int sliderValue) {
@@ -1266,6 +1380,7 @@ public class SettingsCard extends JPanel {
       for (JSlider slider : sliders) {
         slider.setEnabled(enabled);
       }
+      presetCombo.setEnabled(enabled);
     }
 
     public void onChange(Runnable listener) {
