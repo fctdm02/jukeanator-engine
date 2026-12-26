@@ -3195,7 +3195,12 @@ public class AdminPanel extends JPanel {
     header.setOpaque(false);
     header.setBorder(new EmptyBorder(6, 10, 6, 10));
 
-    JLabel lbl = new JLabel("Queue:");
+    String queueLabelDescription = "Queue:";
+    int numQueuedSongs = this.songQueueService.getQueuedSongs(this.songQueueService.getOwnLocationId()).size();
+    if (numQueuedSongs > 0) {
+      queueLabelDescription = queueLabelDescription + " (" + numQueuedSongs + ")"; 
+    }
+    JLabel lbl = new JLabel(queueLabelDescription);
     lbl.setForeground(accent);
     lbl.setFont(new Font(Font.SANS_SERIF, Font.BOLD, LayoutTheme.get().fontSizeAdminSection));
 
@@ -3233,7 +3238,8 @@ public class AdminPanel extends JPanel {
     header.setOpaque(false);
     header.setBorder(new EmptyBorder(6, 10, 6, 10));
 
-    JLabel lbl = new JLabel("Albums:");
+    String albumListingDescription = "Albums: (" + this.songLibraryService.getAlbums(this.songLibraryService.getOwnLocationId()).size() + ")"; 
+    JLabel lbl = new JLabel(albumListingDescription);
     lbl.setForeground(ColorTheme.get().accentBlue);
     lbl.setFont(new Font(Font.SANS_SERIF, Font.BOLD, LayoutTheme.get().fontSizeAdminSection));
     header.add(lbl, BorderLayout.WEST);
