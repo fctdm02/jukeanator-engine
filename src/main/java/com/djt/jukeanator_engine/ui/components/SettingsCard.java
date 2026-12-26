@@ -53,7 +53,6 @@ import javax.swing.SwingUtilities;
 import javax.swing.border.EmptyBorder;
 import javax.swing.event.DocumentEvent;
 import javax.swing.event.DocumentListener;
-import javax.swing.plaf.basic.BasicTabbedPaneUI;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import com.djt.jukeanator_engine.config.settings.ApplicationSettingsCatalog;
@@ -187,7 +186,7 @@ public class SettingsCard extends JPanel {
 
     // Body: a tabbed pane (tabs on top, one scrollable form per section), or the save result
     tabbedPane.setName(UiComponentNames.SETTINGS_TABBED_PANE);
-    tabbedPane.setUI(new SettingsTabbedPaneUI());
+    tabbedPane.setUI(new FolderTabbedPaneUI());
     tabbedPane.setOpaque(false);
     tabbedPane.setFont(new Font(Font.SANS_SERIF, Font.BOLD, LayoutTheme.get().fontSizeAdminSection));
     tabbedPane.setFocusable(false);
@@ -1395,70 +1394,6 @@ public class SettingsCard extends JPanel {
   // ─────────────────────────────────────────────────────────────────────────
   // BUTTONS (same look as EditAlbumCard's)
   // ─────────────────────────────────────────────────────────────────────────
-
-  /**
-   * Draws the Settings tabs as dark folder tabs (selected one in accent blue) over a filled content
-   * area. Needed because the frame sets the look-and-feel's tab backgrounds to transparent
-   * globally (see JukeANatorFrame#buildContentPanelTabs), which would leave the tab text
-   * unreadable on this dark card.
-   */
-  private static final class SettingsTabbedPaneUI extends BasicTabbedPaneUI {
-
-    @Override
-    protected void installDefaults() {
-      super.installDefaults();
-      tabInsets = new Insets(10, 22, 10, 22);
-      selectedTabPadInsets = new Insets(0, 0, 0, 0);
-      tabAreaInsets = new Insets(0, 0, 0, 0);
-      contentBorderInsets = new Insets(1, 1, 1, 1);
-    }
-
-    @Override
-    protected void paintTabBackground(Graphics g, int tabPlacement, int tabIndex, int x, int y,
-        int w, int h, boolean isSelected) {
-      Graphics2D g2 = (Graphics2D) g.create();
-      g2.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
-      Color top = isSelected ? ColorTheme.get().editAlbumAccentBlue
-          : ColorTheme.get().editAlbumGradTop;
-      Color bottom = isSelected ? ColorTheme.get().editAlbumAccentBlue.darker()
-          : ColorTheme.get().editAlbumGradBottom;
-      g2.setPaint(new GradientPaint(x, y, top, x, y + h, bottom));
-      // Rounded top corners only: extend the rounded rect below the tab and clip it.
-      g2.clipRect(x, y, w, h);
-      g2.fillRoundRect(x, y, w - 2, h + 10, 10, 10);
-      g2.dispose();
-    }
-
-    @Override
-    protected void paintTabBorder(Graphics g, int tabPlacement, int tabIndex, int x, int y, int w,
-        int h, boolean isSelected) {
-      Graphics2D g2 = (Graphics2D) g.create();
-      g2.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
-      g2.setColor(ColorTheme.get().editAlbumAccentBlue);
-      g2.clipRect(x, y, w, h);
-      g2.drawRoundRect(x, y, w - 2, h + 10, 10, 10);
-      g2.dispose();
-    }
-
-    @Override
-    protected void paintFocusIndicator(Graphics g, int tabPlacement, Rectangle[] rects,
-        int tabIndex, Rectangle iconRect, Rectangle textRect, boolean isSelected) {
-      // No dotted focus rectangle
-    }
-
-    @Override
-    protected void paintContentBorder(Graphics g, int tabPlacement, int selectedIndex) {
-      Insets insets = tabPane.getInsets();
-      int x = insets.left;
-      int y = insets.top + calculateTabAreaHeight(tabPlacement, runCount, maxTabHeight);
-      int w = tabPane.getWidth() - insets.left - insets.right;
-      int h = tabPane.getHeight() - insets.bottom - y;
-      g.setColor(ColorTheme.get().editAlbumCardBg);
-      g.fillRect(x, y, w, h);
-      g.setColor(ColorTheme.get().editAlbumAccentBlue);
-      g.drawRect(x, y, w - 1, h - 1);
-    }
-  }
 
   private static JButton createStyledButton(String text, java.awt.event.ActionListener action) {
     JButton btn = new JButton(text) {

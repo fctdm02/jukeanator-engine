@@ -213,7 +213,17 @@ public class AlbumMetaDataFileEntity extends AbstractFileEntity implements Seria
 
     setMetadata(metadata);
 
-    Path path = Path.of(getNaturalIdentity());
+    writeMetadataFile(Path.of(getNaturalIdentity()), genre, coverArtUrl, releaseDate, recordLabel,
+        hasExplicit);
+  }
+
+  /**
+   * Writes a metadata.txt for an album folder that need not be in the library yet.
+   *
+   * @throws SongLibraryServiceException if the file cannot be written
+   */
+  public static void writeMetadataFile(Path path, String genre, String coverArtUrl,
+      String releaseDate, String recordLabel, boolean hasExplicit) {
 
     try {
       // Ensure directory exists
@@ -223,13 +233,13 @@ public class AlbumMetaDataFileEntity extends AbstractFileEntity implements Seria
 
       try (BufferedWriter writer = Files.newBufferedWriter(path, StandardCharsets.UTF_8)) {
 
-        writer.write("Genre=" + genre);
+        writer.write("Genre=" + safe(genre));
         writer.newLine();
-        writer.write("CoverArtURL=" + coverArtUrl);
+        writer.write("CoverArtURL=" + safe(coverArtUrl));
         writer.newLine();
-        writer.write("ReleaseDate=" + releaseDate);
+        writer.write("ReleaseDate=" + safe(releaseDate));
         writer.newLine();
-        writer.write("RecordLabel=" + recordLabel);
+        writer.write("RecordLabel=" + safe(recordLabel));
         writer.newLine();
         writer.write("HasExplicit=" + hasExplicit);
         writer.newLine();
@@ -240,7 +250,7 @@ public class AlbumMetaDataFileEntity extends AbstractFileEntity implements Seria
     }
   }
 
-  private String safe(String value) {
+  private static String safe(String value) {
     return value == null ? "" : value;
   }
 }

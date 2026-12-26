@@ -169,6 +169,7 @@ public final class UiComponentNames {
   public static final String ADMIN_UNLOCK_QUEUE_BUTTON = "AdminPanel.unlockQueueButton";
   public static final String ADMIN_EDIT_ALBUM_BUTTON = "AdminPanel.editAlbumButton";
   public static final String ADMIN_RESET_STATS_BUTTON = "AdminPanel.resetStatsButton";
+  public static final String ADMIN_RIP_CD_BUTTON = "AdminPanel.ripCdButton";
   public static final String ADMIN_RESCAN_LIBRARY_BUTTON = "AdminPanel.rescanLibraryButton";
   public static final String ADMIN_SETTINGS_BUTTON = "AdminPanel.settingsButton";
   public static final String ADMIN_LOCATION_BUTTON = "AdminPanel.locationButton";
@@ -217,6 +218,10 @@ public final class UiComponentNames {
   public static final String ADMIN_EDIT_GENRES_DOWNLOAD_BUTTON =
       "AdminPanel.editGenres.downloadButton";
   public static final String ADMIN_EDIT_GENRES_CLOSE_BUTTON = "AdminPanel.editGenres.closeButton";
+  public static final String ADMIN_EDIT_GENRES_IGNORE_BUTTON = "AdminPanel.editGenres.ignoreButton";
+  public static final String ADMIN_EDIT_GENRES_IGNORED_LIST = "AdminPanel.editGenres.ignoredList";
+  public static final String ADMIN_EDIT_GENRES_UNIGNORE_BUTTON =
+      "AdminPanel.editGenres.unignoreButton";
 
   // ── EditAlbumCard ───────────────────────────────────────────────────────────
   public static final String EDIT_ALBUM_HEADER_LABEL = "EditAlbumCard.headerLabel";
@@ -224,4 +229,18 @@ public final class UiComponentNames {
   public static final String EDIT_ALBUM_NEXT_ALBUM_BUTTON = "EditAlbumCard.nextAlbumButton";
   public static final String EDIT_ALBUM_SEARCH_ALBUM_FIELD = "EditAlbumCard.searchAlbumField";
   public static final String EDIT_ALBUM_CANCEL_BUTTON = "EditAlbumCard.cancelButton";
+
+  // ── RipCdCard ───────────────────────────────────────────────────────────────
+  public static final String RIP_CD_TABBED_PANE = "RipCdCard.tabbedPane";
+  public static final String RIP_CD_STATUS_LABEL = "RipCdCard.statusLabel";
+  public static final String RIP_CD_DRIVE_COMBO = "RipCdCard.driveCombo";
+  public static final String RIP_CD_RIGHTS_CHECK_BOX = "RipCdCard.rightsCheckBox";
+  public static final String RIP_CD_RELEASE_TABLE = "RipCdCard.releaseTable";
+  public static final String RIP_CD_TRACK_TABLE = "RipCdCard.trackTable";
+  public static final String RIP_CD_START_BUTTON = "RipCdCard.startButton";
+  public static final String RIP_CD_SEARCH_ALBUM_FIELD = "RipCdCard.searchAlbumField";
+  public static final String RIP_CD_ADD_BUTTON = "RipCdCard.addButton";
+  public static final String RIP_CD_BACK_BUTTON = "RipCdCard.backButton";
+  public static final String RIP_CD_NEXT_BUTTON = "RipCdCard.nextButton";
+  public static final String RIP_CD_CANCEL_BUTTON = "RipCdCard.cancelButton";
 }

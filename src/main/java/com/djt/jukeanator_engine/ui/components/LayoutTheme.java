@@ -289,6 +289,7 @@ public class LayoutTheme {
     // ── Derived Dimension fields ───────────────────────────────────────────────
     // Must be initialised after the primitives they depend on.
     navBtnSize = new Dimension(navBtnW, navBtnH);
+    adminBtnH = 42;
     adminBtnSize = new Dimension(adminBtnW, adminBtnH);
     detailHeaderImageSize = new Dimension(detailHeaderImageW, detailHeaderImageH);
 
@@ -772,6 +773,9 @@ public class LayoutTheme {
       fontSizeQueueBtn = 13;
       fontSizeQueueCancelBtn = 13;
     }
+
+    // The left-hand Admin column has 15 buttons and about 606px of height on 1024 × 768.
+    adminBtnH = orientation == Orientation.SMALL_LANDSCAPE ? 38 : 42;
 
     // Derived Dimension fields — always computed last from the primitives set above.
     navBtnSize = new Dimension(navBtnW, navBtnH);
@@ -2177,7 +2181,7 @@ public class LayoutTheme {
   public final int adminBtnW = 84;
 
   /** Fixed height of every sidebar button in AdminPanel. */
-  public final int adminBtnH = 42;
+  public final int adminBtnH;
 
   /** Fixed preferred and maximum {@link Dimension} for AdminPanel sidebar buttons (derived). */
   public final Dimension adminBtnSize;
@@ -2227,6 +2231,15 @@ public class LayoutTheme {
 
   /** Preferred height of the EditAlbumCard main panel. */
   public final int editAlbumCardH = 660;
+
+  /** Preferred width of the Rip CD wizard; less when the screen is too small for it. */
+  public final int ripCdCardW = 1000;
+
+  /** Preferred height of the Rip CD wizard; less when the screen is too small for it. */
+  public final int ripCdCardH = 700;
+
+  /** Square size of the cover art on the Rip CD wizard's Album Info tab. */
+  public final int ripCdCoverSize = 180;
 
   /** Square size of the current cover-art and search-result cover-art labels. */
   public final int editAlbumCoverSize = 250;

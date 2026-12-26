@@ -156,6 +156,40 @@ public final class JAudioTaggerClient {
 		return false;
 	}	
 	
+	/**
+	 * Writes the basic tags of a newly ripped song. Blank values are left out.
+	 *
+	 * @throws SongLibraryServiceException if the file cannot be tagged
+	 */
+	public void writeTags(String songFile, String artistName, String albumName, int trackNumber,
+			String songName, String genre, String releaseDate, String recordLabel) {
+
+		try {
+
+			AudioFile audioFile = AudioFileIO.read(new File(songFile));
+			Tag tag = audioFile.getTagOrCreateAndSetDefault();
+
+			setTag(tag, FieldKey.ARTIST, artistName);
+			setTag(tag, FieldKey.ALBUM, albumName);
+			setTag(tag, FieldKey.TRACK, String.valueOf(trackNumber));
+			setTag(tag, FieldKey.TITLE, songName);
+			setTag(tag, FieldKey.GENRE, genre);
+			setTag(tag, FieldKey.YEAR, releaseDate);
+			setTag(tag, FieldKey.RECORD_LABEL, recordLabel);
+
+			audioFile.commit();
+
+		} catch (Exception e) {
+			throw new SongLibraryServiceException("Could not write audio tags to: " + songFile + ", error: " + e.getMessage(), e);
+		}
+	}
+
+	private static void setTag(Tag tag, FieldKey key, String value) throws Exception {
+		if (value != null && !value.isBlank()) {
+			tag.setField(key, value.strip());
+		}
+	}
+
 	public boolean hasCoverArt(String songFile) {
 
 		try {

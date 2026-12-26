@@ -43,6 +43,7 @@ import com.djt.jukeanator_engine.domain.common.service.query.model.QueryResponse
 import com.djt.jukeanator_engine.domain.songlibrary.event.ScanFileSystemForSongsEvent;
 import com.djt.jukeanator_engine.domain.songlibrary.exception.SongLibraryServiceException;
 import com.djt.jukeanator_engine.domain.songlibrary.model.AlbumFolderEntity;
+import com.djt.jukeanator_engine.domain.songlibrary.model.IgnoredFolders;
 import com.djt.jukeanator_engine.domain.songlibrary.model.RootFolderEntity;
 import com.djt.jukeanator_engine.domain.songlibrary.model.SongFileEntity;
 import com.djt.jukeanator_engine.domain.songlibrary.service.SongLibraryService;
@@ -1461,7 +1462,43 @@ public class SongQueueServiceImpl
 
     // SongLibraryServiceImpl has already re-initialized RootFolderEntity in response
     // to this same event; grab the new shared instance rather than loading from disk again.
-    this.songLibraryRoot = this.songLibraryService.getSongLibraryRoot(this.songLibraryService.getOwnLocationId());
+    RootFolderEntity newRoot =
+        this.songLibraryService.getSongLibraryRoot(this.songLibraryService.getOwnLocationId());
+    List<SongQueueEntryDto> queuedSongs;
+    synchronized (this) {
+      this.songLibraryRoot = newRoot;
+      if (songQueueRoot.isQueueEmpty()) {
+        return;
+      }
+      updateQueueAfterScan(newRoot);
+      persistQueue();
+      queuedSongs = SongQueueMapper.toDto(songQueueRoot.getSongs());
+    }
+    eventPublisher.publishEvent(new SongQueueChangedEvent(queuedSongs));
+  }
+
+  /**
+   * A scan gives albums and songs new ids, so every entry is pointed at its song in the new library;
+   * otherwise moving or removing it would look up the wrong song. Songs in a folder that is now
+   * ignored leave the queue. Songs missing for any other reason stay, e.g. after a stopped scan.
+   */
+  private void updateQueueAfterScan(RootFolderEntity newRoot) {
+
+    IgnoredFolders ignoredFolders = new IgnoredFolders(newRoot.getRootPath());
+    int before = songQueueRoot.getSongs().size();
+    songQueueRoot.getSongs().removeIf(entry -> {
+      String songPath = entry.getSong().getNaturalIdentity();
+      try {
+        entry.setSong(newRoot.getSongByPath(songPath));
+        return false;
+      } catch (EntityDoesNotExistException e) {
+        return ignoredFolders.contains(songPath);
+      }
+    });
+    int removed = before - songQueueRoot.getSongs().size();
+    if (removed > 0) {
+      log.info("Removed {} queued songs that are in an ignored folder", removed);
+    }
   }
 
   /**

@@ -115,10 +115,12 @@ public class AdminPanel extends JPanel {
   // ── Album list ────────────────────────────────────────────────────────────
   private final DefaultListModel<AlbumDto> albumListModel = new DefaultListModel<>();
   private final JList<AlbumDto> albumList = new JList<>(albumListModel);
+  private final JLabel albumCountLabel = new JLabel("Albums:");
 
   // ── Queue list ────────────────────────────────────────────────────────────
   private final DefaultListModel<SongQueueEntryDto> queueListModel = new DefaultListModel<>();
   private final JList<SongQueueEntryDto> queueList = new JList<>(queueListModel);
+  private final JLabel queueCountLabel = new JLabel("Queue:");
 
   // ── Popularity thresholds (passed through to the queue cell renderer) ─────
   private int popularityT1 = 1;
@@ -470,6 +472,7 @@ public class AdminPanel extends JPanel {
     strip.add(sideButton(UiComponentNames.ADMIN_EDIT_GENRES_BUTTON, "Edit\nGenres", ColorTheme.get().accentViolet, e -> doEditGenres()));
     strip.add(sideButton(UiComponentNames.ADMIN_EDIT_ALBUM_BUTTON, "Edit\nAlbum", ColorTheme.get().accentViolet, e -> doEditAlbum()));
     strip.add(sideButton(UiComponentNames.ADMIN_RESET_STATS_BUTTON, "Reset\nStats", ColorTheme.get().accentViolet, e -> doResetStats()));
+    strip.add(sideButton(UiComponentNames.ADMIN_RIP_CD_BUTTON, "Rip\nCD", ColorTheme.get().accentViolet, e -> doRipCd()));
     strip.add(sideButton(UiComponentNames.ADMIN_RESCAN_LIBRARY_BUTTON, "Rescan\nLibrary", ColorTheme.get().accentViolet, e -> doRescan()));
     strip.add(Box.createVerticalGlue());
     strip.add(sideButton(UiComponentNames.ADMIN_SETTINGS_BUTTON, "⚙\nSettings", ColorTheme.get().accentBlue, e -> doSettings()));
@@ -618,6 +621,24 @@ public class AdminPanel extends JPanel {
     }
   }
 
+  /** Opens the Rip CD wizard, which adds an audio CD to the song library. */
+  private void doRipCd() {
+
+    String libraryFolder = songLibraryService.getOwnLibraryRootPath();
+    if (libraryFolder == null || libraryFolder.isBlank()) {
+      showOverlayMessage("Rip CD",
+          "Use Rescan Library to choose the music folder first; ripped CDs are saved there.",
+          ColorTheme.get().accentOrange);
+      return;
+    }
+
+    if (ownerFrame instanceof JukeANatorFrame frame
+        && !frame.showRipCdCard(this::refreshAlbumList)) {
+      showOverlayMessage("Rip CD", "Ripping CDs is not available on this instance.",
+          ColorTheme.get().accentOrange);
+    }
+  }
+
   /** Opens the Settings screen (application.yml settings, one tab per section). */
   private void doSettings() {
 
@@ -755,12 +776,19 @@ public class AdminPanel extends JPanel {
    */
   private class ScanProgressForm {
 
+    /** Runs the scan and returns the number of albums in the library. */
+    @FunctionalInterface
+    interface Scan {
+      Integer run(ScanProgressMonitor monitor) throws Exception;
+    }
+
     private static final int REFRESH_INTERVAL_MILLIS = 200;
     private static final int MAX_CURRENT_ITEM_CHARS = 70;
 
     /** null means rescan this instance's current library root. */
     private final String scanPath;
     private final boolean firstTimeUse;
+    private final Scan scan;
 
     // Written by the scan thread, read by the EDT timer below -- discovery can report thousands
     // of updates per second, so only the latest snapshot is kept and painted a few times a second.
@@ -779,9 +807,21 @@ public class AdminPanel extends JPanel {
     private final JPanel content = new JPanel(new BorderLayout(0, 16));
 
     ScanProgressForm(String scanPath, boolean firstTimeUse) {
+      this(scanPath, firstTimeUse,
+          monitor -> scanPath == null ? songLibraryService.scanFileSystemForSongs(monitor)
+              : songLibraryService.scanFileSystemForSongs(new ScanRequest(scanPath), monitor));
+    }
+
+    /** For another operation that ends in a scan of the current library root. */
+    ScanProgressForm(Scan scan) {
+      this(null, false, scan);
+    }
+
+    private ScanProgressForm(String scanPath, boolean firstTimeUse, Scan scan) {
 
       this.scanPath = scanPath;
       this.firstTimeUse = firstTimeUse;
+      this.scan = scan;
 
       content.setOpaque(false);
 
@@ -810,9 +850,7 @@ public class AdminPanel extends JPanel {
 
       SwingSecurityUtil.runAsync(() -> {
         try {
-          Integer albumCount = scanPath == null
-              ? songLibraryService.scanFileSystemForSongs(monitor)
-              : songLibraryService.scanFileSystemForSongs(new ScanRequest(scanPath), monitor);
+          Integer albumCount = scan.run(monitor);
           SwingUtilities.invokeLater(() -> onScanSucceeded(albumCount));
 
         } catch (SongScanCancelledException ex) {
@@ -2219,7 +2257,10 @@ public class AdminPanel extends JPanel {
     SwingSecurityUtil.runAsync(() -> {
       try {
         List<GenreDto> genres = songLibraryService.getGenres(songLibraryService.getOwnLocationId());
-        SwingUtilities.invokeLater(() -> new EditGenresForm(genres).show());
+        List<String> ignoredFolders = songLibraryService.getIgnoredGenreFolders();
+        boolean useGenre = songLibraryService.isUseGenre();
+        SwingUtilities.invokeLater(
+            () -> new EditGenresForm(genres, ignoredFolders, useGenre).show());
       } catch (Exception ex) {
         ex.printStackTrace();
         SwingUtilities.invokeLater(() -> showOverlayMessage("Error",
@@ -2250,10 +2291,27 @@ public class AdminPanel extends JPanel {
    * {@link EditGenresForm#cancelAndRevert() cancelAndRevert}).
    *
    * <p>
+   * Genres can also be ignored and un-ignored, e.g. for seasonal music. Those changes are only
+   * collected here; Close then becomes Apply and Rescan, which makes them all with a single scan.
+   *
+   * <p>
    * Shown via {@link #showOverlayForm} rather than a separate {@code JDialog} window -- see
    * {@link #overlayCard}.
    */
   private class EditGenresForm {
+
+    /**
+     * A row of the ignored list.
+     *
+     * @param genre the genre in the library, or null if it was ignored before the dialog opened
+     * @param folder its folder below the music folder, or null if it is still in the library
+     */
+    private record IgnoredGenre(String name, GenreDto genre, String folder) {
+      @Override
+      public String toString() {
+        return name;
+      }
+    }
 
     private static final int PREVIEW_SIZE = 160;
     private static final int MAX_DOWNLOAD_DIMENSION = 1600;
@@ -2264,6 +2322,14 @@ public class AdminPanel extends JPanel {
     private final JTextField urlField = new JTextField(22);
     private final JLabel statusLabel = new JLabel(" ");
     private final JPanel content = new JPanel(new BorderLayout(0, 16));
+    private final boolean useGenre;
+    private final javax.swing.DefaultListModel<IgnoredGenre> ignoredModel =
+        new javax.swing.DefaultListModel<>();
+    private final JList<IgnoredGenre> ignoredList = new JList<>(ignoredModel);
+    private final JButton closeBtn = overlayButton("Close");
+
+    /** Folders of the genres moved out of the ignored list, by their stand-in in the combo box. */
+    private final Map<GenreDto, String> unignoredFolders = new HashMap<>();
 
     /**
      * Per genre, the override file's bytes exactly as they were before this dialog session first
@@ -2274,7 +2340,11 @@ public class AdminPanel extends JPanel {
      */
     private final Map<String, byte[]> baselineBytes = new HashMap<>();
 
-    EditGenresForm(List<GenreDto> genres) {
+    EditGenresForm(List<GenreDto> genres, List<String> ignoredFolders, boolean useGenre) {
+
+      this.useGenre = useGenre;
+      ignoredFolders
+          .forEach(folder -> ignoredModel.addElement(new IgnoredGenre(folder, null, folder)));
 
       genreCombo = new JComboBox<>(genres.toArray(new GenreDto[0]));
       genreCombo.setName(UiComponentNames.ADMIN_EDIT_GENRES_GENRE_COMBO);
@@ -2334,7 +2404,16 @@ public class AdminPanel extends JPanel {
       c.anchor = GridBagConstraints.WEST;
 
       int row = 0;
-      addComponentRow(fields, c, row++, "Genre:", genreCombo);
+      JButton ignoreBtn = overlayButton("Ignore this genre");
+      ignoreBtn.setName(UiComponentNames.ADMIN_EDIT_GENRES_IGNORE_BUTTON);
+      ignoreBtn.setVisible(useGenre);
+      ignoreBtn.addActionListener(e -> ignoreSelectedGenre());
+      JPanel genreRow = new JPanel(new java.awt.FlowLayout(java.awt.FlowLayout.LEFT, 0, 0));
+      genreRow.setOpaque(false);
+      genreRow.add(genreCombo);
+      genreRow.add(Box.createHorizontalStrut(10));
+      genreRow.add(ignoreBtn);
+      addComponentRow(fields, c, row++, "Genre:", genreRow);
 
       JButton chooseBtn = overlayButton("Choose File...");
       chooseBtn.setName(UiComponentNames.ADMIN_EDIT_GENRES_CHOOSE_BUTTON);
@@ -2350,6 +2429,10 @@ public class AdminPanel extends JPanel {
       urlRow.add(downloadBtn);
       addComponentRow(fields, c, row++, "URL:", urlRow);
 
+      if (useGenre) {
+        addComponentRow(fields, c, row++, "Ignored genres:", buildIgnoredRow());
+      }
+
       c.gridx = 0;
       c.gridy = row;
       c.gridwidth = 2;
@@ -2358,6 +2441,113 @@ public class AdminPanel extends JPanel {
       fields.add(statusLabel, c);
 
       return fields;
+    }
+
+    private JPanel buildIgnoredRow() {
+
+      ignoredList.setName(UiComponentNames.ADMIN_EDIT_GENRES_IGNORED_LIST);
+      ignoredList.setSelectionMode(ListSelectionModel.SINGLE_SELECTION);
+      ignoredList.setFont(new Font(Font.SANS_SERIF, Font.PLAIN, LayoutTheme.get().fontSizeAdminAlbum));
+      ignoredList.setBackground(ColorTheme.get().bgFieldDark);
+      ignoredList.setForeground(ColorTheme.get().textPrimary);
+      ignoredList.setSelectionBackground(ColorTheme.get().bgListSelected);
+      ignoredList.setSelectionForeground(ColorTheme.get().textPrimary);
+      ignoredList.setFixedCellHeight(26);
+      JScrollPane scrollPane = darkScrollPane(ignoredList);
+      scrollPane.setBorder(BorderFactory.createLineBorder(ColorTheme.get().colorAdminSeparator, 1));
+      scrollPane.setPreferredSize(new Dimension(250, 4 * 26 + 2));
+
+      JButton unignoreBtn = overlayButton("Un-ignore");
+      unignoreBtn.setName(UiComponentNames.ADMIN_EDIT_GENRES_UNIGNORE_BUTTON);
+      unignoreBtn.addActionListener(e -> unignoreSelectedGenre());
+
+      JPanel row = new JPanel(new java.awt.FlowLayout(java.awt.FlowLayout.LEFT, 0, 0));
+      row.setOpaque(false);
+      row.add(scrollPane);
+      row.add(Box.createHorizontalStrut(10));
+      row.add(unignoreBtn);
+      return row;
+    }
+
+    // ── Ignored genres ────────────────────────────────────────────────────
+
+    private void ignoreSelectedGenre() {
+
+      GenreDto genre = selectedGenre();
+      if (genre == null) {
+        return;
+      }
+      if (genreCombo.getItemCount() == 1) {
+        showError("At least one genre must remain.");
+        return;
+      }
+      String folder = unignoredFolders.remove(genre);
+      genreCombo.removeItem(genre);
+      IgnoredGenre ignored = new IgnoredGenre(folder != null ? folder : genre.genreName(),
+          folder != null ? null : genre, folder);
+      int index = 0;
+      while (index < ignoredModel.size()
+          && ignoredModel.get(index).name().compareToIgnoreCase(ignored.name()) < 0) {
+        index++;
+      }
+      ignoredModel.add(index, ignored);
+      ignoredList.setSelectedIndex(index);
+      ignoredList.ensureIndexIsVisible(index);
+      showPendingChanges();
+    }
+
+    private void unignoreSelectedGenre() {
+
+      IgnoredGenre ignored = ignoredList.getSelectedValue();
+      if (ignored == null) {
+        showError("Select an ignored genre first.");
+        return;
+      }
+      GenreDto genre = ignored.genre();
+      if (genre == null) {
+        // Not in the library yet, so this stands in for it: the image needs the name, and the id
+        // only tells two genres of the same name apart.
+        genre = new GenreDto(ignored.folder().hashCode(),
+            ignored.folder().substring(ignored.folder().lastIndexOf('/') + 1), List.of(), 0);
+        unignoredFolders.put(genre, ignored.folder());
+      }
+      ignoredModel.removeElement(ignored);
+      int index = 0;
+      while (index < genreCombo.getItemCount() && genreCombo.getItemAt(index).genreName()
+          .compareToIgnoreCase(genre.genreName()) < 0) {
+        index++;
+      }
+      genreCombo.insertItemAt(genre, index);
+      genreCombo.setSelectedIndex(index);
+      showPendingChanges();
+    }
+
+    private List<GenreDto> genresToIgnore() {
+      return java.util.Collections.list(ignoredModel.elements()).stream().map(IgnoredGenre::genre)
+          .filter(java.util.Objects::nonNull).toList();
+    }
+
+    private void showPendingChanges() {
+
+      List<String> toIgnore = genresToIgnore().stream().map(GenreDto::genreName).toList();
+      List<String> toUnignore = unignoredFolders.values().stream().sorted().toList();
+      boolean pending = !toIgnore.isEmpty() || !toUnignore.isEmpty();
+      closeBtn.setText(pending ? "Apply and Rescan" : "Close");
+      showStatus((toIgnore.isEmpty() ? "" : "Will be ignored: " + String.join(", ", toIgnore) + ". ")
+          + (toUnignore.isEmpty() ? ""
+              : "Will be un-ignored: " + String.join(", ", toUnignore) + "."),
+          ColorTheme.get().accentOrange);
+    }
+
+    private void closeOrApply() {
+
+      List<Integer> toIgnore = genresToIgnore().stream().map(GenreDto::genreId).toList();
+      List<String> toUnignore = List.copyOf(unignoredFolders.values());
+      hideOverlay();
+      if (!toIgnore.isEmpty() || !toUnignore.isEmpty()) {
+        new ScanProgressForm(monitor -> songLibraryService.changeIgnoredGenres(toIgnore, toUnignore,
+            monitor)).start();
+      }
     }
 
     /**
@@ -2415,9 +2605,8 @@ public class AdminPanel extends JPanel {
 
     private JPanel buildButtonRow() {
 
-      JButton closeBtn = overlayButton("Close");
       closeBtn.setName(UiComponentNames.ADMIN_EDIT_GENRES_CLOSE_BUTTON);
-      closeBtn.addActionListener(e -> hideOverlay());
+      closeBtn.addActionListener(e -> closeOrApply());
 
       JButton cancelBtn = overlayButton("Cancel");
       cancelBtn.setName(UiComponentNames.ADMIN_FORM_CANCEL_BUTTON);
@@ -3044,9 +3233,15 @@ public class AdminPanel extends JPanel {
           }
         }
       }
+      setAlbumCount(albumListModel.getSize());
     } catch (Exception ex) {
       ex.printStackTrace();
     }
+  }
+
+  /** Shows the number of albums; also called when any library scan has finished. */
+  void setAlbumCount(int count) {
+    albumCountLabel.setText("Albums: (" + count + ")");
   }
 
   /** Triggers a fresh reload of the album list (used after a library rescan). */
@@ -3115,6 +3310,8 @@ public class AdminPanel extends JPanel {
         // Appending a fully materialized snapshot
         queue.forEach(queueListModel::addElement);
       }
+      int count = queueListModel.getSize();
+      queueCountLabel.setText(count > 0 ? "Queue: (" + count + ")" : "Queue:");
       if (sel >= 0 && sel < queueListModel.getSize()) {
         queueList.setSelectedIndex(sel);
       }
@@ -3195,18 +3392,12 @@ public class AdminPanel extends JPanel {
     header.setOpaque(false);
     header.setBorder(new EmptyBorder(6, 10, 6, 10));
 
-    String queueLabelDescription = "Queue:";
-    int numQueuedSongs = this.songQueueService.getQueuedSongs(this.songQueueService.getOwnLocationId()).size();
-    if (numQueuedSongs > 0) {
-      queueLabelDescription = queueLabelDescription + " (" + numQueuedSongs + ")"; 
-    }
-    JLabel lbl = new JLabel(queueLabelDescription);
-    lbl.setForeground(accent);
-    lbl.setFont(new Font(Font.SANS_SERIF, Font.BOLD, LayoutTheme.get().fontSizeAdminSection));
+    queueCountLabel.setForeground(accent);
+    queueCountLabel.setFont(new Font(Font.SANS_SERIF, Font.BOLD, LayoutTheme.get().fontSizeAdminSection));
 
     JPanel westWrap = new JPanel(new java.awt.FlowLayout(java.awt.FlowLayout.LEFT, 8, 0));
     westWrap.setOpaque(false);
-    westWrap.add(lbl);
+    westWrap.add(queueCountLabel);
     westWrap.add(queueLockedLabel);
 
     header.add(westWrap, BorderLayout.WEST);
@@ -3238,11 +3429,10 @@ public class AdminPanel extends JPanel {
     header.setOpaque(false);
     header.setBorder(new EmptyBorder(6, 10, 6, 10));
 
-    String albumListingDescription = "Albums: (" + this.songLibraryService.getAlbums(this.songLibraryService.getOwnLocationId()).size() + ")"; 
-    JLabel lbl = new JLabel(albumListingDescription);
-    lbl.setForeground(ColorTheme.get().accentBlue);
-    lbl.setFont(new Font(Font.SANS_SERIF, Font.BOLD, LayoutTheme.get().fontSizeAdminSection));
-    header.add(lbl, BorderLayout.WEST);
+    albumCountLabel.setForeground(ColorTheme.get().accentBlue);
+    albumCountLabel
+        .setFont(new Font(Font.SANS_SERIF, Font.BOLD, LayoutTheme.get().fontSizeAdminSection));
+    header.add(albumCountLabel, BorderLayout.WEST);
 
     // ── Filter field ─────────────────────────────────────────────────────
     javax.swing.JTextField filterField = new javax.swing.JTextField();

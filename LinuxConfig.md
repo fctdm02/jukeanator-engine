@@ -69,6 +69,17 @@ song-player:
 
 `video-vlc` can be chosen instead in the Settings screen; it is never changed.
 
+## Optional: CD drive for Rip CD
+
+The Admin panel's Rip CD button reads the CD drive directly, so the account that runs JukeANator must be in the `cdrom` group. The first account created by the Linux Mint installer already is. To check, and add the account if `cdrom` is not listed:
+
+```bash
+groups
+sudo usermod -aG cdrom "$USER"
+```
+
+Sign out and back in for the change to take effect. A USB CD drive needs no other setup. See `docs/CdRipper.md`.
+
 ## Install JukeANator
 
 ### Step 1: Get the WAR

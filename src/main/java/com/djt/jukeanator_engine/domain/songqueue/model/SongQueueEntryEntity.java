@@ -30,6 +30,11 @@ public class SongQueueEntryEntity extends AbstractPersistentEntity {
     return song;
   }
 
+  /** Points the entry at the same song in a newly scanned library. */
+  public void setSong(SongFileEntity song) {
+    this.song = requireNonNull(song, "song cannot be null");
+  }
+
   public Integer getPriority() {
     return priority;
   }

@@ -1,5 +1,6 @@
 package com.djt.jukeanator_engine.domain.songlibrary.service;
 
+import java.util.Collection;
 import java.util.List;
 import com.djt.jukeanator_engine.config.settings.ApplicationSettingsChangedEvent;
 import com.djt.jukeanator_engine.domain.common.aop.PublicServiceMethod;
@@ -481,4 +482,25 @@ public interface SongLibraryService {
    * @return the folder path, or an empty string if no folder has been scanned yet (or on master)
    */
   String getOwnLibraryRootPath();
+
+  /**
+   * The genre folders that scans skip because they hold an {@code ignore.me} file, relative to the
+   * music folder (e.g. {@code Christmas Music}, or {@code Billboard/60s}). Empty when genres are not
+   * in use.
+   */
+  List<String> getIgnoredGenreFolders();
+
+  /**
+   * Ignores and un-ignores genres by writing and deleting their {@code ignore.me} files, then scans
+   * the library once, without internet lookups. The music itself is never changed. If the files
+   * cannot be changed, or the scan fails or is cancelled before it has replaced the library, the
+   * files are put back as they were.
+   *
+   * @param genreIdsToIgnore ids of genres in this instance's own library
+   * @param foldersToUnignore entries of {@link #getIgnoredGenreFolders()}
+   * @return the number of albums in the library
+   */
+  Integer changeIgnoredGenres(Collection<Integer> genreIdsToIgnore,
+      Collection<String> foldersToUnignore, ScanProgressMonitor monitor)
+      throws SongScanFailedException;
 }

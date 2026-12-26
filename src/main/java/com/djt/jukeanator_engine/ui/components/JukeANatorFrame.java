@@ -38,6 +38,7 @@ import javax.swing.SwingUtilities;
 import javax.swing.UIManager;
 import javax.swing.border.EmptyBorder;
 import com.djt.jukeanator_engine.config.settings.ApplicationSettingsManager;
+import com.djt.jukeanator_engine.domain.cdripper.service.CdRipperService;
 import com.djt.jukeanator_engine.config.settings.SettingsSaveResult;
 import com.djt.jukeanator_engine.domain.license.model.LicenseStatus;
 import com.djt.jukeanator_engine.domain.license.service.LicenseService;
@@ -166,10 +167,13 @@ public class JukeANatorFrame extends JFrame {
   public static final String CARD_LICENSE_DETAIL = "LICENSE_DETAIL";
   public static final String CARD_LICENSE_AGREEMENT = "LICENSE_AGREEMENT";
   public static final String CARD_SETTINGS = "SETTINGS";
+  public static final String CARD_RIP_CD = "RIP_CD";
 
   // ── SETTINGS SCREEN ────────────────────────────────────────────────────────
   // Null when settings editing is not wired (e.g. GUI tests): the Settings button then says so.
   private ApplicationSettingsManager settingsManager;
+  private CdRipperService cdRipperService;
+  private RipCdCard ripCdCard;
   private SettingsCard settingsCard;
   // One-shot action run once the startup license prompts (agreement, registration, missing
   // customer/location name) have all closed -- see runAfterLicensePrompts(). EDT only.
@@ -1917,7 +1921,10 @@ public class JukeANatorFrame extends JFrame {
     // HomePanel.setAlbums() rebuilds and repaints Swing components -- doing that off the EDT while
     // the EDT is concurrently painting/laying out the same component tree is what produced the
     // garbled/overlapping album-tile text seen right after a first-run scan completes.
-    SwingUtilities.invokeLater(() -> homePanel.setAlbums(albums, artistCount));
+    SwingUtilities.invokeLater(() -> {
+      homePanel.setAlbums(albums, artistCount);
+      adminPanel.setAlbumCount(albums.size());
+    });
   }
 
   // GENRE LIST
@@ -2238,6 +2245,34 @@ public class JukeANatorFrame extends JFrame {
     }
 
     overlayCardLayout.show(overlayRoot, CARD_EDIT_ALBUM);
+  }
+
+  /** Enables the Admin screen's Rip CD button. */
+  public void setCdRipperService(CdRipperService cdRipperService) {
+    this.cdRipperService = cdRipperService;
+  }
+
+  /**
+   * Shows the Rip CD wizard. A rip still in progress is shown as it was left.
+   *
+   * @param onLibraryChanged called on the event thread after an album has been added
+   * @return false if ripping is not available on this instance
+   */
+  public boolean showRipCdCard(Runnable onLibraryChanged) {
+
+    if (cdRipperService == null) {
+      return false;
+    }
+    if (ripCdCard == null) {
+      ripCdCard = new RipCdCard(cdRipperService, songLibraryService, this::hideOverlay,
+          onLibraryChanged);
+      replaceOverlayCard(CARD_RIP_CD, ripCdCard);
+    }
+    ripCdCard.open();
+    overlayCardLayout.show(overlayRoot, CARD_RIP_CD);
+    overlayRoot.revalidate();
+    overlayRoot.repaint();
+    return true;
   }
 
   /** Enables the Admin screen's Settings button (and the first-run settings screen). */

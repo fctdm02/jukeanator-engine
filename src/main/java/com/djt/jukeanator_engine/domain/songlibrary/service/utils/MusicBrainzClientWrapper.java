@@ -9,12 +9,15 @@ import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.Semaphore;
 import java.util.concurrent.ThreadLocalRandom;
 import java.util.concurrent.TimeUnit;
+import java.util.stream.Stream;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.web.client.HttpClientErrorException;
 import org.springframework.web.client.HttpServerErrorException;
 import org.springframework.web.client.RestClient;
 import com.djt.jukeanator_engine.domain.songlibrary.dto.AlbumMetadataDto;
+import com.djt.jukeanator_engine.domain.songlibrary.dto.DiscReleaseDto;
+import com.djt.jukeanator_engine.domain.songlibrary.dto.DiscTrackDto;
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import com.fasterxml.jackson.annotation.JsonProperty;
 
@@ -28,6 +31,10 @@ public class MusicBrainzClientWrapper {
   private static final String BASE_URL = "https://musicbrainz.org/ws/2";
   public static final String USER_AGENT = "JukeANatorUserAgent/1.0 (tmyers1@yahoo.com)";
   private static final int MAX_RETRIES = 5;
+  /** Everything a {@link DiscReleaseDto} needs, in one request. */
+  private static final String DISC_INCLUDES =
+      "artist-credits+recordings+labels+genres+release-groups";
+  private static final int SEARCH_CANDIDATES = 25;
 
   private RestClient client;
   private Semaphore rateLimiter;
@@ -104,7 +111,213 @@ public class MusicBrainzClientWrapper {
     return albumMetadataResults;
   }
 
-  private void initialize() {
+  /**
+   * Finds the releases of an audio CD. MusicBrainz returns the releases holding this very disc, or,
+   * for a disc ID it does not know, those whose track layout is similar.
+   *
+   * @param discId MusicBrainz disc ID
+   * @param toc track layout: first track, last track, lead-out and track offsets, joined by '+'
+   * @param trackSeconds length of each audio track, used to pick the right disc of a set
+   */
+  public List<DiscReleaseDto> lookupByDisc(String discId, String toc,
+      List<Integer> trackSeconds) {
+
+    initialize();
+    log.info("lookupByDisc(): discId: {}, toc: {}", discId, toc);
+
+    DiscLookupResponse response;
+    try {
+      response = executeWithRetry(() -> {
+        acquireRateLimit();
+
+        return client.get()
+            .uri(uriBuilder -> uriBuilder.path("/discid/{discId}").queryParam("toc", toc)
+                .queryParam("inc", DISC_INCLUDES).queryParam("cdstubs", "no")
+                .queryParam("fmt", "json").build(discId))
+            .retrieve().body(DiscLookupResponse.class);
+      });
+    } catch (HttpClientErrorException.NotFound e) {
+      return List.of();
+    }
+
+    if (response == null || response.releases == null) {
+      return List.of();
+    }
+    // Only an exact match carries the disc's own ID; a similar-layout result is a plain list.
+    boolean exactMatch = discId.equals(response.id);
+    return response.releases.stream().map(release -> toDiscRelease(release,
+        findMedium(release, discId, trackSeconds), exactMatch)).flatMap(Optional::stream)
+        // A popular album has many near-identical releases; the ones with album info come first.
+        .sorted(Comparator.comparing((DiscReleaseDto release) -> release.releaseDate().isEmpty()
+            || release.recordLabel().isEmpty()))
+        .toList();
+  }
+
+  /**
+   * Text search that also returns the track lists. Releases with a disc of {@code trackCount}
+   * tracks come first. Either name may be blank, but not both.
+   */
+  public List<DiscReleaseDto> searchReleasesWithTracks(String artistName, String albumName,
+      List<Integer> trackSeconds, int limit) {
+
+    initialize();
+    log.info("searchReleasesWithTracks(): artist: {}, album: {}, tracks: {}", artistName,
+        albumName, trackSeconds.size());
+
+    String query = Stream.of(searchTerm("artist", artistName), searchTerm("release", albumName))
+        .filter(term -> !term.isEmpty()).reduce((a, b) -> a + " AND " + b).orElse("");
+    if (query.isEmpty()) {
+      return List.of();
+    }
+
+    ReleaseSearchResponse search = executeWithRetry(() -> {
+      acquireRateLimit();
+
+      return client.get()
+          .uri(uriBuilder -> uriBuilder.path("/release").queryParam("query", "{query}")
+              .queryParam("fmt", "json").queryParam("limit", SEARCH_CANDIDATES).build(query))
+          .retrieve().body(ReleaseSearchResponse.class);
+    });
+    if (search == null || search.releases == null) {
+      return List.of();
+    }
+
+    List<Release> candidates = new ArrayList<>(search.releases);
+    // The sort is stable, so within each group MusicBrainz's own ranking is kept.
+    candidates.sort(
+        Comparator.comparing((Release release) -> !hasMediumOf(release, trackSeconds.size())));
+
+    List<DiscReleaseDto> results = new ArrayList<>();
+    for (Release candidate : candidates.subList(0, Math.min(limit, candidates.size()))) {
+
+      Release full = executeWithRetry(() -> {
+        acquireRateLimit();
+
+        return client.get()
+            .uri(uriBuilder -> uriBuilder.path("/release/{id}").queryParam("inc", DISC_INCLUDES)
+                .queryParam("fmt", "json").build(candidate.id))
+            .retrieve().body(Release.class);
+      });
+      if (full != null) {
+        toDiscRelease(full, findMedium(full, null, trackSeconds), false).ifPresent(results::add);
+      }
+    }
+    return results;
+  }
+
+  private static String searchTerm(String field, String value) {
+    if (value == null || value.isBlank()) {
+      return "";
+    }
+    return field + ":\"" + value.strip().replace("\\", "\\\\").replace("\"", "\\\"") + "\"";
+  }
+
+  private static boolean hasMediumOf(Release release, int trackCount) {
+    return release.media != null
+        && release.media.stream().anyMatch(medium -> medium.trackCount == trackCount);
+  }
+
+  /** The medium holding the disc ID, else the one whose track count and lengths fit best. */
+  private static Medium findMedium(Release release, String discId, List<Integer> trackSeconds) {
+
+    if (release.media == null) {
+      return null;
+    }
+    return release.media.stream().filter(medium -> medium.tracks != null)
+        .min(Comparator
+            .comparing((Medium medium) -> medium.discs == null
+                || medium.discs.stream().noneMatch(disc -> disc.id != null
+                    && disc.id.equals(discId)))
+            .thenComparing(
+                (Medium medium) -> Math.abs(medium.tracks.size() - trackSeconds.size()))
+            .thenComparing((Medium medium) -> lengthDifference(medium, trackSeconds)))
+        .orElse(null);
+  }
+
+  private static long lengthDifference(Medium medium, List<Integer> trackSeconds) {
+
+    long difference = 0;
+    for (int i = 0; i < Math.min(medium.tracks.size(), trackSeconds.size()); i++) {
+      Long millis = medium.tracks.get(i).length;
+      if (millis != null) {
+        difference += Math.abs(millis / 1000 - trackSeconds.get(i));
+      }
+    }
+    return difference;
+  }
+
+  private static Optional<DiscReleaseDto> toDiscRelease(Release release, Medium medium,
+      boolean exactMatch) {
+
+    if (medium == null) {
+      return Optional.empty();
+    }
+
+    String albumArtist = creditedName(release.artistCredit);
+    List<DiscTrackDto> tracks = medium.tracks.stream().map(track -> {
+      String trackArtist = creditedName(track.artistCredit);
+      return new DiscTrackDto(track.position, trackArtist.isEmpty() ? albumArtist : trackArtist,
+          plain(track.title));
+    }).toList();
+
+    String label = release.labelInfo == null ? ""
+        : release.labelInfo.stream().map(info -> info.label != null ? info.label.name : null)
+            .filter(name -> name != null && !name.isBlank()).findFirst().map(
+                MusicBrainzClientWrapper::plain).orElse("");
+
+    String genre = topGenre(release.genres).or(() -> release.releaseGroup == null
+        ? Optional.empty() : topGenre(release.releaseGroup.genres)).orElse("");
+
+    String date = release.date == null ? "" : release.date;
+    int discCount = (int) release.media.stream().filter(m -> m.tracks != null).count();
+
+    return Optional.of(new DiscReleaseDto(release.id, albumArtist, plain(release.title),
+        date.length() > 4 ? date.substring(0, 4) : date, label,
+        release.country == null ? "" : release.country, genre, coverArtUrl(release),
+        Math.max(1, medium.position), discCount, tracks, exactMatch));
+  }
+
+  /** The release's own front cover, or its release group's when it has none itself. */
+  private static String coverArtUrl(Release release) {
+
+    boolean noFront = release.coverArtArchive != null && !release.coverArtArchive.front;
+    if (noFront && release.releaseGroup != null && release.releaseGroup.id != null) {
+      return "https://coverartarchive.org/release-group/" + release.releaseGroup.id + "/front";
+    }
+    return "https://coverartarchive.org/release/" + release.id + "/front";
+  }
+
+  private static Optional<String> topGenre(List<Tag> genres) {
+    return genres == null ? Optional.empty()
+        : genres.stream().filter(genre -> genre.name != null)
+            .max(Comparator.comparingInt((Tag genre) -> genre.count)).map(genre -> genre.name);
+  }
+
+  private static String creditedName(List<ArtistCredit> credits) {
+
+    if (credits == null) {
+      return "";
+    }
+    StringBuilder name = new StringBuilder();
+    for (ArtistCredit credit : credits) {
+      name.append(credit.name == null ? "" : credit.name)
+          .append(credit.joinPhrase == null ? "" : credit.joinPhrase);
+    }
+    return plain(name.toString());
+  }
+
+  /** MusicBrainz uses typographic quotes and hyphens; plain ones suit file names and searching. */
+  private static String plain(String text) {
+    return text == null ? ""
+        : text.replaceAll("[\u2018\u2019\u02BC]", "'").replaceAll("[\u201C\u201D]", "\"")
+            .replaceAll("[\u2010\u2011\u2012\u2013]", "-").replace("\u2026", "...").strip();
+  }
+
+  private synchronized void initialize() {
+
+    if (this.isInitialized) {
+      return;
+    }
 
     this.rateLimiter = new Semaphore(1);
 
@@ -305,11 +518,77 @@ public class MusicBrainzClientWrapper {
     public String id;
     public String title;
     public String date;
+    public String country;
+
+    @JsonProperty("artist-credit")
+    public List<ArtistCredit> artistCredit;
+
+    public List<Medium> media;
+
+    @JsonProperty("release-group")
+    public ReleaseGroup releaseGroup;
+
+    @JsonProperty("cover-art-archive")
+    public CoverArtArchive coverArtArchive;
+
+    public List<Tag> genres;
 
     @JsonProperty("label-info")
     public List<LabelInfo> labelInfo;
 
     public List<Tag> tags;
+  }
+
+  @JsonIgnoreProperties(ignoreUnknown = true)
+  public static class DiscLookupResponse {
+    public String id;
+    public List<Release> releases;
+  }
+
+  @JsonIgnoreProperties(ignoreUnknown = true)
+  public static class ArtistCredit {
+    public String name;
+
+    @JsonProperty("joinphrase")
+    public String joinPhrase;
+  }
+
+  @JsonIgnoreProperties(ignoreUnknown = true)
+  public static class ReleaseGroup {
+    public String id;
+    public List<Tag> genres;
+  }
+
+  @JsonIgnoreProperties(ignoreUnknown = true)
+  public static class CoverArtArchive {
+    public boolean front;
+  }
+
+  @JsonIgnoreProperties(ignoreUnknown = true)
+  public static class Medium {
+    public int position;
+
+    @JsonProperty("track-count")
+    public int trackCount;
+
+    public List<Disc> discs;
+    public List<Track> tracks;
+  }
+
+  @JsonIgnoreProperties(ignoreUnknown = true)
+  public static class Disc {
+    public String id;
+  }
+
+  @JsonIgnoreProperties(ignoreUnknown = true)
+  public static class Track {
+    public int position;
+    public String title;
+    /** Milliseconds; null when unknown. */
+    public Long length;
+
+    @JsonProperty("artist-credit")
+    public List<ArtistCredit> artistCredit;
   }
 
   @JsonIgnoreProperties(ignoreUnknown = true)

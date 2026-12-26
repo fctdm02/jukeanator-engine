@@ -57,6 +57,7 @@ public class ScanProgressMonitor {
   private final Consumer<Progress> listener;
   private volatile boolean stopRequested;
   private volatile boolean cancelRequested;
+  private volatile boolean skipInternetLookups;
   private volatile String licenseLimitNotice;
   private volatile LibraryDelta libraryDelta;
 
@@ -89,6 +90,18 @@ public class ScanProgressMonitor {
 
   public boolean isCancelRequested() {
     return this.cancelRequested;
+  }
+
+  /**
+   * Makes the scan skip its internet lookups for incomplete albums, as when adding a single album
+   * that already has its cover art and metadata. Embedded tags and cover art are still read.
+   */
+  public void setSkipInternetLookups(boolean skipInternetLookups) {
+    this.skipInternetLookups = skipInternetLookups;
+  }
+
+  public boolean isSkipInternetLookups() {
+    return this.skipInternetLookups;
   }
 
   /** Called by the scan at each check point. */

@@ -86,6 +86,12 @@
 			<artifactId>jaudiotagger</artifactId>
 			<version>3.0.1</version>
 		</dependency>
+		<!-- MP3 encoder (Java port of LAME, LGPL) for the Rip CD wizard -->
+		<dependency>
+			<groupId>io.github.raphimc</groupId>
+			<artifactId>jump3r</artifactId>
+			<version>1.0.6</version>
+		</dependency>
 		<dependency>
 			<groupId>com.fasterxml.jackson.core</groupId>
 			<artifactId>jackson-databind</artifactId>
@@ -223,11 +229,12 @@
 				<executions>
 					<!-- @Tag("gui") tests drive the real fullscreen JFC/Swing UI and need a JVM that
 					     is not headless, so the normal run leaves them out; -Pgui-tests adds a
-					     second execution that runs them in a JVM of their own. -->
+					     second execution that runs them in a JVM of their own. @Tag("cd-rip")
+					     tests (internet, CD drive) are likewise left to -Pcd-rip-tests. -->
 					<execution>
 						<id>default-test</id>
 						<configuration>
-							<excludedGroups>gui</excludedGroups>
+							<excludedGroups>gui,cd-rip</excludedGroups>
 						</configuration>
 					</execution>
 				</executions>
@@ -274,6 +281,32 @@
 	</build>
 
 	<profiles>
+		<!-- Also runs the @Tag("cd-rip") tests, which need the internet and, for the last one, an
+		     audio CD in the drive (-Dcdrip.drive=D: picks the drive):
+		     ./mvnw test -Pcd-rip-tests -->
+		<profile>
+			<id>cd-rip-tests</id>
+			<build>
+				<plugins>
+					<plugin>
+						<groupId>org.apache.maven.plugins</groupId>
+						<artifactId>maven-surefire-plugin</artifactId>
+						<executions>
+							<execution>
+								<id>cd-rip-tests</id>
+								<phase>test</phase>
+								<goals>
+									<goal>test</goal>
+								</goals>
+								<configuration>
+									<groups>cd-rip</groups>
+								</configuration>
+							</execution>
+						</executions>
+					</plugin>
+				</plugins>
+			</build>
+		</profile>
 		<!-- Runs every test, including the @Tag("gui") JFC/Swing functional tests:
 		     ./mvnw test -Pgui-tests
 		     The gui tests run after the others, in a separate JVM (so AWT is not already headless),

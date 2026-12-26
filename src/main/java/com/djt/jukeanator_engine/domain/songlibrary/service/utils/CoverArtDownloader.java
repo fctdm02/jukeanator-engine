@@ -3,11 +3,13 @@ package com.djt.jukeanator_engine.domain.songlibrary.service.utils;
 import java.awt.Graphics2D;
 import java.awt.RenderingHints;
 import java.awt.image.BufferedImage;
+import java.io.ByteArrayInputStream;
 import java.io.File;
 import java.io.IOException;
-import java.nio.file.Files;
-import java.nio.file.Path;
+import java.net.http.HttpClient;
+import java.time.Duration;
 import javax.imageio.ImageIO;
+import org.springframework.http.client.JdkClientHttpRequestFactory;
 import org.springframework.web.client.RestClient;
 import com.djt.jukeanator_engine.domain.songlibrary.exception.SongLibraryServiceException;
 
@@ -37,17 +39,18 @@ public final class CoverArtDownloader {
       byte[] imageBytes = restClient.get().uri(coverArtUrl).retrieve().body(byte[].class);
 
 
-      errorMessage = "Could not write image to: " + coverArtPath;
-      Path path = Path.of(coverArtPath);
-      Files.write(path, imageBytes);
-
+      // Decoded before anything is written, so a response that is not an image leaves no file.
+      BufferedImage original =
+          imageBytes == null ? null : ImageIO.read(new ByteArrayInputStream(imageBytes));
+      if (original == null) {
+        throw new SongLibraryServiceException("Not an image: " + coverArtUrl);
+      }
 
       // Downloaded art keeps whatever format the source served (often PNG), but coverArtPath
       // is always named "cover.jpg" -- always re-encode to JPEG here (even when no resize is
       // needed) so the file's actual format matches its name/extension, which is what the sync
       // upload and the coverArt REST endpoints rely on for their Content-Type.
       errorMessage = "Could not normalize image to JPEG: " + coverArtPath;
-      BufferedImage original = ImageIO.read(path.toFile());
       int targetWidth = Math.min(original.getWidth(), 500);
       int targetHeight = Math.min(original.getHeight(), 500);
       BufferedImage normalized = resizeHighQuality(original, targetWidth, targetHeight);
@@ -60,7 +63,13 @@ public final class CoverArtDownloader {
 
   private void initialize() {
 
-    this.restClient = RestClient.create();
+    // The Cover Art Archive (MusicBrainz) answers with a redirect to the image, which Java's HTTP
+    // client does not follow unless told to.
+    HttpClient httpClient = HttpClient.newBuilder().followRedirects(HttpClient.Redirect.NORMAL)
+        .connectTimeout(Duration.ofSeconds(10)).build();
+    JdkClientHttpRequestFactory requestFactory = new JdkClientHttpRequestFactory(httpClient);
+    requestFactory.setReadTimeout(Duration.ofSeconds(30));
+    this.restClient = RestClient.builder().requestFactory(requestFactory).build();
 
     this.isInitialized = true;
   }

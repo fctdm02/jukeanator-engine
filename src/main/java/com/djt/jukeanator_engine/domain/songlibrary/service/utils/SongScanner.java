@@ -15,6 +15,7 @@ import com.djt.jukeanator_engine.domain.songlibrary.model.ArtistFolderEntity;
 import com.djt.jukeanator_engine.domain.songlibrary.model.ArtistFromSongEntity;
 import com.djt.jukeanator_engine.domain.songlibrary.model.FolderEntity;
 import com.djt.jukeanator_engine.domain.songlibrary.model.GenreFolderEntity;
+import com.djt.jukeanator_engine.domain.songlibrary.model.IgnoredFolders;
 import com.djt.jukeanator_engine.domain.songlibrary.model.RootFolderEntity;
 import com.djt.jukeanator_engine.domain.songlibrary.model.SongFileEntity;
 import com.djt.jukeanator_engine.domain.songlibrary.service.ScanProgressMonitor;
@@ -28,7 +29,8 @@ public final class SongScanner {
 
   private static final org.slf4j.Logger log = org.slf4j.LoggerFactory.getLogger(SongScanner.class);
 
-  private static final String IGNORE_MARKER_FILENAME = "ignore.me";
+  /** A folder holding a file of this name is skipped, along with everything below it. */
+  public static final String IGNORE_MARKER_FILENAME = IgnoredFolders.MARKER_FILENAME;
 
   private RootFolderEntity rootFolder;
   // Volatile: changeable from the Settings screen (taking effect on the next scan).
@@ -80,6 +82,10 @@ public final class SongScanner {
   /** Whether genres are in use (the {@code song-library.use-genre} setting). */
   public boolean isUseGenre() {
     return useGenre;
+  }
+
+  public boolean isUseTopFolderForGenre() {
+    return useTopFolderForGenre;
   }
 
   public Set<String> getAcceptedSongFileExtensions() {
@@ -363,7 +369,7 @@ public final class SongScanner {
       // Execute the post-processing track correction and compilation analysis
       album.postProcessSongs();
 
-      if (!disableInternetSearch && !skipSlowLookups
+      if (!disableInternetSearch && !skipSlowLookups && !monitor.isSkipInternetLookups()
           && (!hasValidCoverArt || (requiresMetadata && !hasValidMetadata))) {
 
         List<AlbumMetadataDto> albumMetadataResults = searchInternetForAlbumMetadata(album);

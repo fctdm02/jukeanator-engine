@@ -66,6 +66,7 @@ import com.djt.jukeanator_engine.domain.songlibrary.model.AlbumFolderEntity;
 import com.djt.jukeanator_engine.domain.songlibrary.model.AlbumMetaDataFileEntity;
 import com.djt.jukeanator_engine.domain.songlibrary.model.ArtistFolderEntity;
 import com.djt.jukeanator_engine.domain.songlibrary.model.GenreFolderEntity;
+import com.djt.jukeanator_engine.domain.songlibrary.model.IgnoredFolders;
 import com.djt.jukeanator_engine.domain.songlibrary.model.LibraryItem;
 import com.djt.jukeanator_engine.domain.songlibrary.model.RootFolderEntity;
 import com.djt.jukeanator_engine.domain.songlibrary.model.SongFileEntity;
@@ -1336,6 +1337,94 @@ public class SongLibraryServiceImpl
     }
   }
 
+  @Override
+  public List<String> getIgnoredGenreFolders() {
+
+    if (!hasOwnLibraryRootPath() || !songScanner.isUseGenre()) {
+      return List.of();
+    }
+    return new IgnoredFolders(this.ownRoot.getRootPath()).genreFolders(
+        !songScanner.isUseTopFolderForGenre(), songScanner.getAcceptedSongFileExtensions());
+  }
+
+  @Override
+  public Integer changeIgnoredGenres(Collection<Integer> genreIdsToIgnore,
+      Collection<String> foldersToUnignore, ScanProgressMonitor monitor)
+      throws SongScanFailedException {
+
+    requireNotMaster();
+
+    RootFolderEntity rootBefore = this.ownRoot;
+    List<Path> markersToCreate = new ArrayList<>();
+    for (Integer genreId : genreIdsToIgnore) {
+      try {
+        markersToCreate.add(Path.of(rootBefore.getGenreById(genreId).getNaturalIdentity(),
+            IgnoredFolders.MARKER_FILENAME));
+      } catch (EntityDoesNotExistException e) {
+        throw new SongLibraryServiceException("The library has changed. Open Edit Genres again.",
+            e);
+      }
+    }
+    List<Path> markersToDelete = new ArrayList<>();
+    List<String> ignoredFolders = getIgnoredGenreFolders();
+    for (String folder : foldersToUnignore) {
+      if (!ignoredFolders.contains(folder)) {
+        throw new SongLibraryServiceException("Not an ignored genre: " + folder);
+      }
+      markersToDelete.add(
+          Path.of(rootBefore.getRootPath()).resolve(folder).resolve(IgnoredFolders.MARKER_FILENAME));
+    }
+    if (markersToDelete.isEmpty() && markersToCreate.size() >= rootBefore.getGenres().size()) {
+      throw new SongLibraryServiceException("At least one genre must remain.");
+    }
+
+    // What each file held before it was changed; null if it did not exist.
+    Map<Path, byte[]> originals = new LinkedHashMap<>();
+    try {
+      for (Path marker : markersToDelete) {
+        byte[] content = Files.readAllBytes(marker);
+        Files.delete(marker);
+        originals.put(marker, content);
+      }
+      for (Path marker : markersToCreate) {
+        Files.createFile(marker);
+        originals.put(marker, null);
+      }
+    } catch (IOException e) {
+      restoreMarkers(originals);
+      throw new SongLibraryServiceException(
+          "The genres could not be changed, because a file could not be written or deleted: " + e, e);
+    }
+
+    log.info("Ignoring {}, no longer ignoring {}", markersToCreate, markersToDelete);
+    monitor.setSkipInternetLookups(true);
+    boolean scanned = false;
+    try {
+      Integer albumCount = scanFileSystemForSongs(monitor);
+      scanned = true;
+      return albumCount;
+    } finally {
+      if (!scanned && this.ownRoot == rootBefore) {
+        restoreMarkers(originals);
+      }
+    }
+  }
+
+  private static void restoreMarkers(Map<Path, byte[]> originals) {
+
+    originals.forEach((marker, content) -> {
+      try {
+        if (content == null) {
+          Files.deleteIfExists(marker);
+        } else {
+          Files.write(marker, content);
+        }
+      } catch (IOException e) {
+        log.warn("Could not restore [{}]: {}", marker, e.toString());
+      }
+    });
+  }
+
   /**
    * Adds the path of every album folder and song file in {@code root} to the given sets. Walks the
    * folder tree rather than the album/song maps, which an empty or uninitialized root lacks.
@@ -1407,6 +1496,11 @@ public class SongLibraryServiceImpl
 
       // Reset all the song statistics
       this.ownRoot.resetSongStatistics();
+
+      // CDStats.TXT also holds the play counts of ignored genres, which must not come back later
+      if (Files.exists(Path.of(this.dataDir, RootFolderEntity.CD_STATS))) {
+        this.ownRoot.storeSongStatistics(this.dataDir, false);
+      }
 
       // Store the song library
       this.songLibraryRepository.storeAggregateRoot(this.ownRoot);

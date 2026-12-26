@@ -17,6 +17,7 @@ import com.djt.jukeanator_engine.config.AppProperties;
 import com.djt.jukeanator_engine.config.ExternalConfigInitializer;
 import com.djt.jukeanator_engine.config.LegacyInstallMigrator;
 import com.djt.jukeanator_engine.config.settings.ApplicationSettingsManager;
+import com.djt.jukeanator_engine.domain.cdripper.service.CdRipperService;
 import com.djt.jukeanator_engine.domain.email.config.EmailProperties;
 import com.djt.jukeanator_engine.domain.financialledger.service.FinancialLedgerService;
 import com.djt.jukeanator_engine.domain.location.service.LocationService;
@@ -67,6 +68,14 @@ public class JukeANatorUserInterfaceApplication {
     this.settingsManager = settingsManager;
   }
 
+  // Backs the Admin screen's Rip CD button.
+  private CdRipperService cdRipperService;
+
+  @Autowired(required = false)
+  public void setCdRipperService(CdRipperService cdRipperService) {
+    this.cdRipperService = cdRipperService;
+  }
+
   public JukeANatorUserInterfaceApplication(
       JukeANatorUserInterfaceProperties jukeANatorUserInterfaceProperties,
       AppProperties appProperties,
@@ -106,6 +115,7 @@ public class JukeANatorUserInterfaceApplication {
 
     this.frame.setLicenseService(licenseService);
     this.frame.setSettingsManager(settingsManager);
+    this.frame.setCdRipperService(cdRipperService);
     this.jukeANatorEventListener.setFrame(frame);
     this.jukeANatorEventListener.setSongLibraryService(songLibraryService);
     this.jukeANatorEventListener.setSongQueueService(songQueueService);

@@ -23,6 +23,10 @@ import com.djt.jukeanator_engine.domain.backgroundmusic.repository.SmartBackgrou
 import com.djt.jukeanator_engine.domain.backgroundmusic.service.BackgroundMusicService;
 import com.djt.jukeanator_engine.domain.backgroundmusic.service.BackgroundMusicServiceImpl;
 import com.djt.jukeanator_engine.domain.backgroundmusic.service.NoOpBackgroundMusicService;
+import com.djt.jukeanator_engine.domain.cdripper.drive.LinuxCdDrives;
+import com.djt.jukeanator_engine.domain.cdripper.drive.WindowsCdDrives;
+import com.djt.jukeanator_engine.domain.cdripper.service.CdRipperService;
+import com.djt.jukeanator_engine.domain.cdripper.service.CdRipperServiceImpl;
 import com.djt.jukeanator_engine.config.settings.ApplicationSettingsManager;
 import com.djt.jukeanator_engine.domain.common.model.utils.ObjectMappers;
 import com.djt.jukeanator_engine.domain.common.security.JwtUtil;
@@ -286,6 +290,28 @@ public class AppConfig {
         songLibraryService,
         backgroundMusicRepository,
         smartBackgroundMusicRepository);
+  }
+
+  // CD drives belong to the computer the jukebox runs on, so master has no use for this.
+  @Bean
+  @Conditional(NotMasterModeCondition.class)
+  public CdRipperService cdRipperService(
+      AppProperties appProperties,
+      SongLibraryService songLibraryService,
+      SongLibraryProperties songLibraryProperties,
+      MusicBrainzClientWrapper musicBrainzClientWrapper,
+      CoverArtDownloader coverArtDownloader,
+      JAudioTaggerClient jAudioTaggerClient) {
+
+    return new CdRipperServiceImpl(
+        appProperties.getDataDir(),
+        OperatingSystemDetector.getOperatingSystem() == OSType.WINDOWS
+            ? new WindowsCdDrives() : new LinuxCdDrives(),
+        songLibraryService,
+        songLibraryProperties,
+        musicBrainzClientWrapper,
+        coverArtDownloader,
+        jAudioTaggerClient);
   }
 
   // Master-only stand-in for BackgroundMusicService, mutually exclusive with the real

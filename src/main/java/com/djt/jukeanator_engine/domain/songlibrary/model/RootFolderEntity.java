@@ -7,6 +7,7 @@ import java.util.Arrays;
 import java.util.Collection;
 import java.util.Comparator;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -668,7 +669,17 @@ public class RootFolderEntity extends FolderEntity {
     return null;
   }
 
+  /**
+   * Writes every song's play count to {@code CDStats.TXT}. The counts already in the file for songs
+   * that are in the music folder but not in the library (their genre is ignored) are kept, so that
+   * they return with the song.
+   */
   public void storeSongStatistics(String dataDir) {
+    storeSongStatistics(dataDir, true);
+  }
+
+  /** @param keepAbsent whether to keep the play counts of songs that are not in the library */
+  public void storeSongStatistics(String dataDir, boolean keepAbsent) {
 
     String cdStatsPathName = dataDir + File.separator + RootFolderEntity.CD_STATS;
 
@@ -697,11 +708,40 @@ public class RootFolderEntity extends FolderEntity {
     }
 
     try {
+      if (keepAbsent && fileSystemHelper.exists(cdStatsPathName)) {
+        lines.addAll(absentSongStatistics(cdStatsPathName));
+      }
       fileSystemHelper.writeLines(cdStatsPathName, lines);
       log.info("Stored num plays for {} songs to {}", songs.size(), cdStatsPathName);
     } catch (IOException e) {
       throw new SongLibraryServiceException(
           "Failed to store song num plays to CD Stats file: " + cdStatsPathName, e);
     }
+  }
+
+  /** The lines with plays for songs that exist in the music folder but are not in the library. */
+  private List<String> absentSongStatistics(String cdStatsPathName) throws IOException {
+
+    if (this.getRootPath() == null || this.getRootPath().isBlank()) {
+      return List.of();
+    }
+    Set<String> songPaths = new HashSet<>();
+    for (SongFileEntity song : this.songsMap.values()) {
+      songPaths.add(normalizeStatsPath(song.getNaturalIdentity()));
+    }
+    String rootPrefix = normalizeStatsPath(this.getRootPath()) + "/";
+    List<String> kept = new ArrayList<>();
+    for (String line : fileSystemHelper.readNonBlankLines(cdStatsPathName)) {
+      Matcher matcher = CD_STATS_LINE_PATTERN.matcher(line.trim());
+      if (matcher.matches() && !matcher.group(1).matches("0+")) {
+        String songPath = matcher.group(2).trim();
+        String normalizedPath = normalizeStatsPath(songPath);
+        if (normalizedPath.startsWith(rootPrefix) && !songPaths.contains(normalizedPath)
+            && new File(songPath).isFile()) {
+          kept.add(matcher.group(1) + " " + songPath);
+        }
+      }
+    }
+    return kept;
   }
 }
