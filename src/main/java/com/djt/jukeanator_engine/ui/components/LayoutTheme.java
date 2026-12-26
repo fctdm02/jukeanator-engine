@@ -169,6 +169,7 @@ public class LayoutTheme {
     // ── Tile padding ───────────────────────────────────────────────────────────
     albumTileInnerPad = 1;
     genreTileInnerPad = 16;
+    genreTileLabelPadV = 10;
 
     // ── Genre grid gaps and page padding ──────────────────────────────────────
     genreGridGapH = 20;
@@ -346,6 +347,7 @@ public class LayoutTheme {
 
       // ── Item 2.1 : Genre tile images — remove excess padding ────────────────
       genreTileInnerPad = 8;
+      genreTileLabelPadV = 10;
       genrePortraitImgReduction = 1.20;
 
       // Genre grid gaps and page padding — same as landscape for portrait
@@ -475,7 +477,8 @@ public class LayoutTheme {
       screenPaddingHorizontal = 60;
 
       albumTileInnerPad = 1;
-      genreTileInnerPad = 16;
+      genreTileInnerPad = 8; // landscape default: 16 (leaves more of the tile for the art)
+      genreTileLabelPadV = 3; // landscape default: 10
       genrePortraitImgReduction = 0.80;
 
       // ── Item 4 : Reduce prev/next navigation buttons by 40 % ────────────────
@@ -1316,15 +1319,22 @@ public class LayoutTheme {
     final int FIXED_COLS = 5;
     final int FIXED_ROWS = 3;
 
-    // Available area after removing top panel, tab bar, page padding, and label row.
-    int availH = screenH - topPanelHeight - tabHeight - (genrePagePadV * 2) - GENRE_LABEL_H;
+    // Available area after removing top panel, tab bar, page padding, and pagination row
+    // (whose EmptyBorder adds 4px above and below the buttons).
+    int availH =
+        screenH - topPanelHeight - tabHeight - (genrePagePadV * 2) - (genrePaginationBtnH + 8);
     int availW = screenW - (genrePagePadH * 2);
 
-    // Back-calculate imageSize so each tile fits exactly in its cell, using the
-    // more restrictive (smaller) of the width and height constraints.
-    int imageSizeFromW = (availW / FIXED_COLS) - genreGridGapH;
-    int imageSizeFromH = (availH / FIXED_ROWS) - genreGridGapV - GENRE_LABEL_H;
-    int imageSize = roundEven(Math.max(1, Math.min(imageSizeFromW, imageSizeFromH)));
+    // Size of one tile, as GridLayout divides the area up.
+    int tileW = (availW - genreGridGapH * (FIXED_COLS - 1)) / FIXED_COLS;
+    int tileH = (availH - genreGridGapV * (FIXED_ROWS - 1)) / FIXED_ROWS;
+
+    // The image gets whatever the tile's own padding and text label leave over. It must not be
+    // any larger than that, or the label holding it clips the art at the top and bottom.
+    int labelH = (int) Math.ceil(fontSizeGenreTileLabel * 1.4) + (genreTileLabelPadV * 2);
+    int imageSizeFromW = tileW - (genreTileInnerPad * 2);
+    int imageSizeFromH = tileH - (genreTileInnerPad * 2) - labelH;
+    int imageSize = Math.max(2, Math.min(imageSizeFromW, imageSizeFromH) & ~1); // even, never up
 
     return new GenreGridProfile(FIXED_COLS, FIXED_ROWS, imageSize);
   }
@@ -1818,6 +1828,9 @@ public class LayoutTheme {
 
   /** Inner padding (all sides) inside each genre tile. */
   public final int genreTileInnerPad;
+
+  /** Padding above and below the text label at the bottom of each genre tile. */
+  public final int genreTileLabelPadV;
 
   /** Pixel size (square) of the genre image loaded and displayed in each tile. */
   public final int genreImageSize;

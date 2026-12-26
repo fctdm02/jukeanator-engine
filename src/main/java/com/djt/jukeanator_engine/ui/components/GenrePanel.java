@@ -426,7 +426,8 @@ public class GenrePanel extends JPanel implements TabNavigator {
     textLabel.setForeground(ColorTheme.get().textPrimary);
     textLabel
         .setFont(new Font(Font.SANS_SERIF, Font.BOLD, LayoutTheme.get().fontSizeGenreTileLabel));
-    textLabel.setBorder(new EmptyBorder(10, 0, 10, 0));
+    int labelPadV = LayoutTheme.get().genreTileLabelPadV;
+    textLabel.setBorder(new EmptyBorder(labelPadV, 0, labelPadV, 0));
     textLabel.setOpaque(false);
 
     panel.add(imageLabel, BorderLayout.CENTER);
