@@ -305,11 +305,24 @@ public class SettingsCard extends JPanel {
   }
 
   /**
-   * These have no row of their own: {@link EqualizerEditor} renders them as sliders inside the
-   * Volume/Equalizer row instead, so they stay available regardless of {@code player-type}.
+   * These are sliders inside the Volume/Equalizer row ({@link EqualizerEditor}), so they stay
+   * available regardless of {@code player-type}.
    */
   private static final Set<String> MIXER_VOLUME_PATHS = Set.of("song-player.player-volume",
       "song-player.master-volume", "song-player.line-in-volume");
+
+  /**
+   * Size of each slider in the Volume/Equalizer row. Also set as the minimum size: where the row is
+   * even slightly too wide for the form, the layout uses minimum sizes, and a slider's own minimum
+   * is too short to use.
+   */
+  private static final Dimension SLIDER_SIZE = new Dimension(36, 140);
+
+  /** Whether the setting is shown inside the Volume/Equalizer row instead of a row of its own. */
+  private static boolean isEmbedded(String path) {
+    return MIXER_VOLUME_PATHS.contains(path)
+        || ApplicationSettingsCatalog.WINAMP_EQUALIZER_BANDS.equals(path);
+  }
 
   private JComponent buildTabForm(Tab tab) {
 
@@ -331,7 +344,7 @@ public class SettingsCard extends JPanel {
         }
       });
 
-      if (MIXER_VOLUME_PATHS.contains(definition.path())) {
+      if (isEmbedded(definition.path())) {
         continue;
       }
 
@@ -439,10 +452,10 @@ public class SettingsCard extends JPanel {
       boolean visible = definition.isVisible(values);
 
       if (editor instanceof EqualizerEditor equalizerEditor) {
-        // The row holds the always-on volume sliders alongside the VLC-only EQ bands: only the EQ
-        // portion hides/greys for a non-VLC player type, never the whole row (see setEnabled and
-        // setEqSectionVisible on EqualizerEditor).
-        equalizerEditor.setEqSectionVisible(visible);
+        // The row also holds the always-on volume sliders and Winamp's equalizer (updated above,
+        // as it comes first in the catalog): only VLC's equalizer hides/greys for a non-VLC player
+        // type, never the whole row.
+        equalizerEditor.setVlcEqualizerVisible(visible);
         continue;
       }
 
@@ -614,8 +627,14 @@ public class SettingsCard extends JPanel {
       case SECRET -> new TextEditor(new JPasswordField(28));
       case GENERATED_SECRET -> new GeneratedSecretEditor();
       case EXTENSIONS -> new ExtensionsEditor();
-      case EQUALIZER -> new EqualizerEditor(definition.min().doubleValue(),
-          definition.max().doubleValue(), ApplicationSettingsCatalog.EQUALIZER_BAND_LABELS,
+      case EQUALIZER -> ApplicationSettingsCatalog.WINAMP_EQUALIZER_BANDS.equals(definition.path())
+          ? new EqualizerSlidersEditor(definition.min().doubleValue(),
+              definition.max().doubleValue(),
+              ApplicationSettingsCatalog.WINAMP_EQUALIZER_BAND_LABELS, EqualizerPresets.WINAMP)
+          : new EqualizerEditor(new EqualizerSlidersEditor(definition.min().doubleValue(),
+              definition.max().doubleValue(), ApplicationSettingsCatalog.EQUALIZER_BAND_LABELS,
+              EqualizerPresets.VLC),
+          (EqualizerSlidersEditor) editors.get(ApplicationSettingsCatalog.WINAMP_EQUALIZER_BANDS),
           (IntSliderEditor) editors.get("song-player.master-volume"),
           (IntSliderEditor) editors.get("song-player.player-volume"),
           (IntSliderEditor) editors.get("song-player.line-in-volume"));
@@ -1124,7 +1143,8 @@ public class SettingsCard extends JPanel {
 
       slider = new JSlider(JSlider.VERTICAL, min, max, min);
       slider.setOpaque(false);
-      slider.setPreferredSize(new Dimension(36, 140));
+      slider.setPreferredSize(SLIDER_SIZE);
+      slider.setMinimumSize(SLIDER_SIZE);
       slider.setMajorTickSpacing(Math.max(1, (max - min) / 2));
       slider.setPaintTicks(true);
 
@@ -1175,19 +1195,92 @@ public class SettingsCard extends JPanel {
 
   /**
    * One "Volume / Equalizer" row: always-visible Master/Player/Line-in volume sliders, plus,
-   * right of a divider, a VLC-only preamp + 10 equalizer bands and a "Flat" button. The divider
-   * and the EQ sliders hide together (see {@link #setEqSectionVisible}) when the player type is
-   * not VLC; {@link #setEnabled} only greys the EQ side (the volume sliders have their own
-   * {@link IntSliderEditor}, enabled independently). Value is {@code [preamp, band0, ..., band9]}.
+   * right of a divider, the equalizer of the selected player type. This editor's value is VLC's
+   * equalizer; the volume sliders and Winamp's equalizer are editors of their own that are only
+   * shown here, and are enabled independently.
    */
   private static final class EqualizerEditor implements Editor {
+
+    private final JPanel panel = new JPanel(new GridBagLayout());
+    private final JPanel divider = new JPanel();
+    private final EqualizerSlidersEditor vlcEqualizer;
+    private final EqualizerSlidersEditor winampEqualizer;
+
+    EqualizerEditor(EqualizerSlidersEditor vlcEqualizer, EqualizerSlidersEditor winampEqualizer,
+        IntSliderEditor masterVolume, IntSliderEditor playerVolume, IntSliderEditor lineInVolume) {
+
+      this.vlcEqualizer = vlcEqualizer;
+      this.winampEqualizer = winampEqualizer;
+      panel.setOpaque(false);
+
+      JPanel volumeColumns = new JPanel(new GridLayout(1, 3, 4, 0));
+      volumeColumns.setOpaque(false);
+      volumeColumns.add(masterVolume.component());
+      volumeColumns.add(playerVolume.component());
+      volumeColumns.add(lineInVolume.component());
+
+      divider.setOpaque(true);
+      divider.setBackground(ColorTheme.get().editAlbumBorderGray);
+      divider.setPreferredSize(new Dimension(1, SLIDER_SIZE.height));
+      divider.setMinimumSize(divider.getPreferredSize());
+
+      GridBagConstraints gbc = new GridBagConstraints();
+      gbc.anchor = GridBagConstraints.NORTHWEST;
+      gbc.gridy = 0;
+      gbc.gridx = 0;
+      gbc.insets = new Insets(0, 0, 0, 10);
+      panel.add(volumeColumns, gbc);
+      gbc.gridx = 1;
+      panel.add(divider, gbc);
+      gbc.insets = new Insets(0, 0, 0, 0);
+      gbc.gridx = 2;
+      panel.add(vlcEqualizer.component(), gbc);
+      gbc.gridx = 3;
+      panel.add(winampEqualizer.component(), gbc);
+    }
+
+    /** Shows/hides VLC's equalizer, and the divider if neither equalizer is shown. */
+    void setVlcEqualizerVisible(boolean visible) {
+      vlcEqualizer.component().setVisible(visible);
+      divider.setVisible(visible || winampEqualizer.component().isVisible());
+    }
+
+    public JComponent component() {
+      return panel;
+    }
+
+    public Object getValue() {
+      return vlcEqualizer.getValue();
+    }
+
+    public void setValue(Object value) {
+      vlcEqualizer.setValue(value);
+    }
+
+    public void setEnabled(boolean enabled) {
+      vlcEqualizer.setEnabled(enabled);
+    }
+
+    public void onChange(Runnable listener) {
+      vlcEqualizer.onChange(listener);
+    }
+
+    public boolean fillsWidth() {
+      return true;
+    }
+  }
+
+  /**
+   * One player's equalizer: a preamp and 10 band sliders, and a drop-down of presets. Value is
+   * {@code [preamp, band0, ..., band9]}.
+   */
+  private static final class EqualizerSlidersEditor implements Editor {
 
     /** Slider units per dB (sliders are integer-valued; this gives 0.5 dB steps). */
     private static final int STEPS_PER_DB = 2;
 
-    private final JPanel panel = new JPanel(new GridBagLayout());
-    private final JPanel divider = new JPanel();
-    private final JPanel eqWrapper = new JPanel(new BorderLayout(0, 4));
+    private final JPanel panel = new JPanel(new BorderLayout(0, 4));
+    private final List<EqualizerPresets.EqualizerPreset> presets;
     private final JSlider[] sliders;
     private final JLabel[] valueLabels;
     private final List<Runnable> listeners = new ArrayList<>();
@@ -1201,20 +1294,10 @@ public class SettingsCard extends JPanel {
     /** True while the combo selection is set from the sliders, so it does not apply a preset. */
     private boolean syncingPresetSelection;
 
-    EqualizerEditor(double minDb, double maxDb, List<String> bandLabels,
-        IntSliderEditor masterVolume, IntSliderEditor playerVolume, IntSliderEditor lineInVolume) {
+    EqualizerSlidersEditor(double minDb, double maxDb, List<String> bandLabels,
+        List<EqualizerPresets.EqualizerPreset> presets) {
 
-      panel.setOpaque(false);
-
-      JPanel volumeColumns = new JPanel(new GridLayout(1, 3, 4, 0));
-      volumeColumns.setOpaque(false);
-      volumeColumns.add(masterVolume.component());
-      volumeColumns.add(playerVolume.component());
-      volumeColumns.add(lineInVolume.component());
-
-      divider.setOpaque(true);
-      divider.setBackground(ColorTheme.get().editAlbumBorderGray);
-      divider.setPreferredSize(new Dimension(1, 140));
+      this.presets = presets;
 
       int sliderMin = (int) Math.round(minDb * STEPS_PER_DB);
       int sliderMax = (int) Math.round(maxDb * STEPS_PER_DB);
@@ -1226,13 +1309,14 @@ public class SettingsCard extends JPanel {
       sliders = new JSlider[columnLabels.size()];
       valueLabels = new JLabel[columnLabels.size()];
 
-      JPanel columns = new JPanel(new GridLayout(1, columnLabels.size(), 4, 0));
+      JPanel columns = new JPanel(new GridLayout(1, columnLabels.size(), 2, 0));
       columns.setOpaque(false);
       for (int i = 0; i < columnLabels.size(); i++) {
 
         JSlider slider = new JSlider(JSlider.VERTICAL, sliderMin, sliderMax, 0);
         slider.setOpaque(false);
-        slider.setPreferredSize(new Dimension(36, 140));
+        slider.setPreferredSize(SLIDER_SIZE);
+        slider.setMinimumSize(SLIDER_SIZE);
         slider.setMajorTickSpacing((sliderMax - sliderMin) / 2);
         slider.setPaintTicks(true);
         int index = i;
@@ -1267,13 +1351,13 @@ public class SettingsCard extends JPanel {
       }
 
       List<String> presetNames = new ArrayList<>();
-      EqualizerPresets.ALL.forEach(preset -> presetNames.add(preset.name()));
+      presets.forEach(preset -> presetNames.add(preset.name()));
       presetNames.add(CUSTOM_PRESET);
       presetCombo = comboBox(presetNames);
       presetCombo.setMaximumRowCount(presetNames.size());
       presetCombo.addActionListener(e -> {
         if (!syncingPresetSelection) {
-          EqualizerPresets.byName((String) presetCombo.getSelectedItem())
+          EqualizerPresets.byName(presets, (String) presetCombo.getSelectedItem())
               .ifPresent(this::applyPreset);
         }
       });
@@ -1286,28 +1370,9 @@ public class SettingsCard extends JPanel {
       south.add(presetCombo);
       syncPresetSelection();
 
-      eqWrapper.setOpaque(false);
-      eqWrapper.add(columns, BorderLayout.CENTER);
-      eqWrapper.add(south, BorderLayout.SOUTH);
-
-      GridBagConstraints gbc = new GridBagConstraints();
-      gbc.anchor = GridBagConstraints.NORTHWEST;
-      gbc.gridy = 0;
-      gbc.gridx = 0;
-      gbc.insets = new Insets(0, 0, 0, 10);
-      panel.add(volumeColumns, gbc);
-      gbc.gridx = 1;
-      gbc.insets = new Insets(0, 0, 0, 10);
-      panel.add(divider, gbc);
-      gbc.gridx = 2;
-      gbc.insets = new Insets(0, 0, 0, 0);
-      panel.add(eqWrapper, gbc);
-    }
-
-    /** Shows/hides the divider and the VLC-only EQ sliders; the volume sliders are unaffected. */
-    void setEqSectionVisible(boolean visible) {
-      divider.setVisible(visible);
-      eqWrapper.setVisible(visible);
+      panel.setOpaque(false);
+      panel.add(columns, BorderLayout.CENTER);
+      panel.add(south, BorderLayout.SOUTH);
     }
 
     /** Moves the preamp and band sliders to {@code preset}; the row's listeners fire as usual. */
@@ -1333,7 +1398,8 @@ public class SettingsCard extends JPanel {
       for (int i = 1; i < sliders.length; i++) {
         bands.add(sliders[i].getValue() / (double) STEPS_PER_DB);
       }
-      String name = EqualizerPresets.match(sliders[0].getValue() / (double) STEPS_PER_DB, bands)
+      String name = EqualizerPresets
+          .match(presets, sliders[0].getValue() / (double) STEPS_PER_DB, bands)
           .map(EqualizerPresets.EqualizerPreset::name).orElse(CUSTOM_PRESET);
       if (!name.equals(presetCombo.getSelectedItem())) {
         syncingPresetSelection = true;
@@ -1374,7 +1440,6 @@ public class SettingsCard extends JPanel {
       }
     }
 
-    /** Only the EQ-side sliders; the embedded volume sliders are enabled by their own editor. */
     public void setEnabled(boolean enabled) {
       for (JSlider slider : sliders) {
         slider.setEnabled(enabled);

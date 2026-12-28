@@ -24,6 +24,7 @@ import org.springframework.context.event.EventListener;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.context.SecurityContextHolder;
 import com.djt.jukeanator_engine.config.ExternalConfigUpdater;
+import com.djt.jukeanator_engine.config.settings.ApplicationSettingsCatalog;
 import com.djt.jukeanator_engine.config.settings.ApplicationSettingsChangedEvent;
 import com.djt.jukeanator_engine.domain.common.security.SecurityContextPropagatingRunnable;
 import com.djt.jukeanator_engine.domain.common.security.SystemPrincipal;
@@ -32,6 +33,7 @@ import com.djt.jukeanator_engine.domain.common.utils.OperatingSystemDetector.OST
 import com.djt.jukeanator_engine.domain.songlibrary.dto.SongDto;
 import com.djt.jukeanator_engine.domain.songplayer.audio.LineInService;
 import com.djt.jukeanator_engine.domain.songplayer.audio.MasterVolumeService;
+import com.djt.jukeanator_engine.domain.songplayer.config.EqualizerSettings;
 import com.djt.jukeanator_engine.domain.songplayer.config.SongPlayerProperties;
 import com.djt.jukeanator_engine.domain.songplayer.dto.SongPlaybackStatusDto;
 import com.djt.jukeanator_engine.domain.songplayer.dto.SongPlayerStatus;
@@ -169,10 +171,9 @@ public class SongPlayerServiceImpl implements SongPlayerService {
     // Read back after createPlayer(), which may have switched it to "winamp".
     this.playerType = songPlayerProperties.getPlayerType();
 
-    // Players without a DSP equalizer (e.g. Winamp) ignore this (see Player#setEqualizer).
     try {
-      this.player.setEqualizer(songPlayerProperties.isEqualizerEnabled(),
-          songPlayerProperties.getEqualizerPreamp(), songPlayerProperties.getEqualizerBands());
+      EqualizerSettings equalizer = songPlayerProperties.equalizerFor(this.playerType);
+      this.player.setEqualizer(equalizer.enabled(), equalizer.preamp(), equalizer.bands());
     } catch (Exception e) {
       log.warn("Unable to apply the equalizer at startup", e);
     }
@@ -244,7 +245,7 @@ public class SongPlayerServiceImpl implements SongPlayerService {
       String winampPath = songPlayerProperties.getWinampExePath();
       return new WinampMediaPlayer(winampPath, this.playerVolume,
           songPlayerProperties.getWinampIpcTimeoutMs(),
-          songPlayerProperties.getWinampStallSeconds());
+          songPlayerProperties.getWinampStallSeconds(), songPlayerProperties.winampEqualizer());
     }
 
     try {
@@ -274,7 +275,7 @@ public class SongPlayerServiceImpl implements SongPlayerService {
 
       Player winampPlayer = new WinampMediaPlayer(winampPath, this.playerVolume,
           songPlayerProperties.getWinampIpcTimeoutMs(),
-          songPlayerProperties.getWinampStallSeconds());
+          songPlayerProperties.getWinampStallSeconds(), songPlayerProperties.winampEqualizer());
 
       songPlayerProperties.setPlayerType("winamp");
       songPlayerProperties.setWinampExePath(winampPath);
@@ -523,17 +524,21 @@ public class SongPlayerServiceImpl implements SongPlayerService {
       lineInService.setLineInVolume(volume);
       log.info("Line-in volume set to {} from settings", volume);
     }
-    if (event.has("song-player.equalizer-enabled") || event.has("song-player.equalizer-bands")) {
+    boolean winampRunning = "winamp".equals(playerType);
+    if (event.has(winampRunning ? "song-player.winamp-equalizer-enabled"
+        : "song-player.equalizer-enabled")
+        || event.has(winampRunning ? ApplicationSettingsCatalog.WINAMP_EQUALIZER_BANDS
+            : ApplicationSettingsCatalog.EQUALIZER_BANDS)) {
       // Both the enabled flag and the preamp/bands are needed together; re-read whichever of the
-      // two did not change from the bean, which ApplicationSettingsManager already updated.
-      boolean enabled = songPlayerProperties.isEqualizerEnabled();
-      double preamp = songPlayerProperties.getEqualizerPreamp();
-      List<Double> bands = songPlayerProperties.getEqualizerBands();
+      // two did not change from the bean, which ApplicationSettingsManager already updated. Goes
+      // by the running player: a player-type changed in the same save applies after a restart.
+      EqualizerSettings equalizer = songPlayerProperties.equalizerFor(playerType);
       // On the queue thread, so it is serialized with the player commands issued there.
       queueExecutor.submit(() -> {
         try {
-          player.setEqualizer(enabled, preamp, bands);
-          log.info("Equalizer {} from settings", enabled ? "updated: " + bands : "disabled");
+          player.setEqualizer(equalizer.enabled(), equalizer.preamp(), equalizer.bands());
+          log.info("Equalizer {} from settings",
+              equalizer.enabled() ? "updated: " + equalizer.bands() : "disabled");
         } catch (Exception e) {
           log.warn("Unable to apply the equalizer", e);
         }

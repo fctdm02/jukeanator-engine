@@ -1,3 +1,5 @@
+The easiest way to set this is JukeANator's Settings screen (Song Player tab, player type `winamp`): 'Smile Curve' is the default preset. JukeANator writes the values to `winamp.ini` itself, so do not edit the file by hand while it controls Winamp. The rest of this page explains the values.
+
 Here's a solid starting point for a smile curve on Winamp's 10 bands:
 
 | Band | Setting |
@@ -40,7 +42,7 @@ Older or portable installs may keep it in the program folder instead, usually `C
 3. Find these keys in the `[Winamp]` section and set them to:
 
 ```ini
-eq_ison=1
+use_eq=1
 autoload_eq=0
 preamp=47
 eq_data=16,21,29,34,37,34,26,21,18,18
@@ -52,6 +54,6 @@ The file doesn't use dB. Each slider is a number from 0 to 63, and **the scale i
 
 The values above are the smile curve I gave you, in order from 70 Hz to 16 kHz.
 
-I'm giving the key names and scale as I know them; my search didn't turn up documentation confirming them. To check, set 70 Hz to the very top, exit Winamp, and look at the file. The first `eq_data` number should be at or near 0. If your version uses different names, edit the ones you see there.
+These key names are the same in Winamp 5.05 and 5.63. The scale was confirmed on Winamp 5.63.
 
 **Preset files:** the same folder also holds `winamp.q1`, your named presets, and `winamp.q2`, the per-song ones that AUTO loads. Both are binary, so don't edit them in Notepad. Once the curve is loaded, save it from the **Presets** button so you have a named copy.

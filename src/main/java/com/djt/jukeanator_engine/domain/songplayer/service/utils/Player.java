@@ -47,9 +47,9 @@ public interface Player {
   }
 
   /**
-   * Applies (or clears) the DSP equalizer. Players with no such DSP (e.g. Winamp) ignore this.
+   * Applies (or turns off) the equalizer. Players without one ignore this.
    *
-   * @param enabled if {@code false}, the equalizer is removed and {@code preampDb}/{@code bandsDb}
+   * @param enabled if {@code false}, the equalizer is turned off and {@code preampDb}/{@code bandsDb}
    *        are ignored
    * @param preampDb preamp gain, in dB
    * @param bandsDb exactly 10 band gains, in dB, lowest frequency first

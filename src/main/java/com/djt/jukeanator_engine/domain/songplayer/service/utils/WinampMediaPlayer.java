@@ -1,8 +1,10 @@
 package com.djt.jukeanator_engine.domain.songplayer.service.utils;
 
 import java.io.File;
+import java.io.IOException;
 import java.nio.charset.Charset;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.Path;
 import java.util.Arrays;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -17,6 +19,7 @@ import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Consumer;
 import java.util.logging.Level;
 import java.util.logging.Logger;
+import com.djt.jukeanator_engine.domain.songplayer.config.EqualizerSettings;
 import com.djt.jukeanator_engine.domain.songplayer.dto.SongPlayerStatus;
 import com.djt.jukeanator_engine.domain.songplayer.exception.PlayerUnavailableException;
 import com.djt.jukeanator_engine.domain.songplayer.exception.SongPlayerServiceException;
@@ -138,6 +141,13 @@ public class WinampMediaPlayer implements Player {
   private static final int IPC_ISPLAYING = 104; // 0=stopped, 1=playing, 3=paused
   private static final int IPC_GETOUTPUTTIME = 105; // wParam 0→ms elapsed, wParam 1→length (s)
   private static final int IPC_SETVOLUME = 122; // wParam 0-255 sets volume; wParam -666 reads
+  // wParam is a position: 0-9 = band, 10 = preamp (both 0-63, see WinampIniFile), 11 = equalizer
+  // on, 12 = auto-load presets. IPC_SETEQDATA sets the position last read with IPC_GETEQDATA.
+  private static final int IPC_GETEQDATA = 127;
+  private static final int IPC_SETEQDATA = 128;
+  private static final int EQ_POSITION_PREAMP = 10;
+  private static final int EQ_POSITION_ENABLED = 11;
+  private static final int EQ_POSITION_AUTOLOAD = 12;
 
   // -----------------------------------------------------------------------
   // Polling
@@ -260,6 +270,9 @@ public class WinampMediaPlayer implements Player {
 
   private volatile ScheduledFuture<?> pollTask;
 
+  /** Written to winamp.ini before each launch; {@code null} leaves Winamp's equalizer alone. */
+  private volatile EqualizerSettings equalizer;
+
   /** Path to winamp.exe — override via constructor if installed elsewhere. */
   private final String winampExePath;
 
@@ -336,7 +349,17 @@ public class WinampMediaPlayer implements Player {
    */
   public WinampMediaPlayer(String winampExePath, int initialVolume, int ipcTimeoutMs,
       int stallSeconds) {
+    this(winampExePath, initialVolume, ipcTimeoutMs, stallSeconds, null);
+  }
 
+  /**
+   * @param equalizer the equalizer settings Winamp is started with, or {@code null} to leave them
+   *        as they are in winamp.ini; the other parameters are as above
+   */
+  public WinampMediaPlayer(String winampExePath, int initialVolume, int ipcTimeoutMs,
+      int stallSeconds, EqualizerSettings equalizer) {
+
+    this.equalizer = equalizer;
     this.ipcTimeoutMs = ipcTimeoutMs > 0 ? ipcTimeoutMs : DEFAULT_IPC_TIMEOUT_MS;
     this.songStartTimeoutMs = Math.max(this.ipcTimeoutMs, MIN_SONG_START_TIMEOUT_MS);
     this.stallMs = stallSeconds * 1000L;
@@ -747,6 +770,74 @@ public class WinampMediaPlayer implements Player {
   }
 
   // -----------------------------------------------------------------------
+  // Player interface — equalizer
+  // -----------------------------------------------------------------------
+
+  /**
+   * Saves the equalizer to winamp.ini, for the next time Winamp starts, and applies it to the
+   * running Winamp, which would otherwise write its old values back to the file when it exits.
+   */
+  @Override
+  public void setEqualizer(boolean enabled, double preampDb, List<Double> bandsDb) {
+
+    EqualizerSettings settings = new EqualizerSettings(enabled, preampDb, bandsDb);
+    equalizer = settings;
+    writeEqualizerToIni();
+
+    HWND hwnd = findWinampWindow();
+    if (hwnd == null) {
+      return;
+    }
+    try {
+      if (!applyEqualizer(hwnd, settings)) {
+        LOG.warning("Winamp did not take the equalizer settings while running; they apply the "
+            + "next time it starts.");
+      }
+    } catch (WinampUnresponsiveException e) {
+      // Winamp has been killed; its next launch reads the settings from winamp.ini.
+    }
+  }
+
+  /** @return whether Winamp reports the new values afterwards */
+  private boolean applyEqualizer(HWND hwnd, EqualizerSettings settings) {
+
+    if (!settings.enabled()) {
+      return setEqualizerPosition(hwnd, EQ_POSITION_ENABLED, 0);
+    }
+    boolean applied = setEqualizerPosition(hwnd, EQ_POSITION_AUTOLOAD, 0);
+    applied &= setEqualizerPosition(hwnd, EQ_POSITION_PREAMP,
+        WinampIniFile.toSlider(settings.preamp()));
+    for (int band = 0; band < settings.bands().size(); band++) {
+      applied &= setEqualizerPosition(hwnd, band,
+          WinampIniFile.toSlider(settings.bands().get(band)));
+    }
+    return applied & setEqualizerPosition(hwnd, EQ_POSITION_ENABLED, 1);
+  }
+
+  private boolean setEqualizerPosition(HWND hwnd, int position, int value) {
+    sendIPC(hwnd, position, IPC_GETEQDATA); // selects the position IPC_SETEQDATA sets
+    sendIPC(hwnd, value, IPC_SETEQDATA);
+    return sendIPC(hwnd, position, IPC_GETEQDATA) == value;
+  }
+
+  /** Best effort: without it, Winamp just starts with the equalizer it last had. */
+  private void writeEqualizerToIni() {
+
+    EqualizerSettings settings = equalizer;
+    if (settings == null) {
+      return;
+    }
+    Path iniFile = null;
+    try {
+      iniFile = WinampIniFile.locate(new File(winampExePath));
+      WinampIniFile.write(iniFile, settings);
+    } catch (IOException | RuntimeException e) {
+      LOG.log(Level.WARNING, "Unable to save the equalizer settings to "
+          + (iniFile != null ? iniFile : "winamp.ini"), e);
+    }
+  }
+
+  // -----------------------------------------------------------------------
   // Player interface — callback
   // -----------------------------------------------------------------------
 
@@ -1021,6 +1112,7 @@ public class WinampMediaPlayer implements Player {
   private synchronized HWND launchWinamp(long waitMs) throws InterruptedException {
 
     killWinampProcesses("relaunching, but the running instance has no Winamp main window");
+    writeEqualizerToIni(); // Winamp reads it only when it starts
     try {
       ProcessBuilder pb = new ProcessBuilder(winampExePath);
       pb.inheritIO();

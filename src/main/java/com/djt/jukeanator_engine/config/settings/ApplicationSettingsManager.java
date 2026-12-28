@@ -171,8 +171,15 @@ public class ApplicationSettingsManager {
         v -> player.setLineInVolume((Integer) v));
     bind("song-player.equalizer-enabled", player::isEqualizerEnabled,
         v -> player.setEqualizerEnabled((Boolean) v));
-    bind("song-player.equalizer-bands", () -> equalizerValue(player),
-        v -> applyEqualizerValue(player, v));
+    bind(ApplicationSettingsCatalog.EQUALIZER_BANDS,
+        () -> equalizerValue(player.getEqualizerPreamp(), player.getEqualizerBands()),
+        v -> applyEqualizerValue(v, player::setEqualizerPreamp, player::setEqualizerBands));
+    bind("song-player.winamp-equalizer-enabled", player::isWinampEqualizerEnabled,
+        v -> player.setWinampEqualizerEnabled((Boolean) v));
+    bind(ApplicationSettingsCatalog.WINAMP_EQUALIZER_BANDS,
+        () -> equalizerValue(player.getWinampEqualizerPreamp(), player.getWinampEqualizerBands()),
+        v -> applyEqualizerValue(v, player::setWinampEqualizerPreamp,
+            player::setWinampEqualizerBands));
     bind("song-player.volume-normalization-enabled", player::isVolumeNormalizationEnabled,
         v -> player.setVolumeNormalizationEnabled((Boolean) v));
     bind("song-player.enable-stream-to-device", player::isEnableStreamToDevice,
@@ -249,22 +256,37 @@ public class ApplicationSettingsManager {
   }
 
   /** {@code [preamp, band0, ..., band9]}, matching {@link SettingDefinition.Control#EQUALIZER}. */
-  private static List<BigDecimal> equalizerValue(SongPlayerProperties player) {
+  private static List<BigDecimal> equalizerValue(double preamp, List<Double> bands) {
     List<BigDecimal> value = new ArrayList<>();
-    value.add(BigDecimal.valueOf(player.getEqualizerPreamp()));
-    player.getEqualizerBands().forEach(band -> value.add(BigDecimal.valueOf(band)));
+    value.add(BigDecimal.valueOf(preamp));
+    bands.forEach(band -> value.add(BigDecimal.valueOf(band)));
     return value;
   }
 
   /** Splits a saved {@code [preamp, band0, ..., band9]} value back onto the properties bean. */
-  private static void applyEqualizerValue(SongPlayerProperties player, Object value) {
+  private static void applyEqualizerValue(Object value, Consumer<Double> preampSetter,
+      Consumer<List<Double>> bandsSetter) {
     List<?> list = (List<?>) value;
-    player.setEqualizerPreamp(((Number) list.get(0)).doubleValue());
+    preampSetter.accept(((Number) list.get(0)).doubleValue());
     List<Double> bands = new ArrayList<>();
     for (int i = 1; i < list.size(); i++) {
       bands.add(((Number) list.get(i)).doubleValue());
     }
-    player.setEqualizerBands(bands);
+    bandsSetter.accept(bands);
+  }
+
+  /**
+   * Splits each changed equalizer value into the two settings it is stored as: the bands under its
+   * own path ({@code ...-bands}) and the preamp under {@code ...-preamp}.
+   */
+  private static void splitEqualizerValues(Map<String, Object> toPersist) {
+    for (String path : List.copyOf(toPersist.keySet())) {
+      if (ApplicationSettingsCatalog.get(path).control() == Control.EQUALIZER) {
+        List<?> value = (List<?>) toPersist.get(path);
+        toPersist.put(path.replaceFirst("-bands$", "-preamp"), value.get(0));
+        toPersist.put(path, List.copyOf(value.subList(1, value.size())));
+      }
+    }
   }
 
   /**
@@ -338,6 +360,7 @@ public class ApplicationSettingsManager {
     // jukebox) refuses every other computer. Both are written alongside the settings (they are not
     // settings themselves) and never put back when Stream to Device is turned off.
     Map<String, Object> toPersist = new LinkedHashMap<>(diff);
+    splitEqualizerValues(toPersist);
     boolean streamToDeviceOn = Boolean.TRUE.equals(merged.get(STREAM_TO_DEVICE));
     boolean addForwardHeaders = streamToDeviceOn
         && !FORWARD_HEADERS_STRATEGY_VALUE.equalsIgnoreCase(

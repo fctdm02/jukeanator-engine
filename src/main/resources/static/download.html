@@ -499,16 +499,26 @@ C:\Music\Blues\B.B. King\Live at the Regal</pre>
                 difference between loud and quiet songs using VLC's <code>normvol</code> filter. Unlike the
                 other settings on this screen, toggling it only changes the <em>next</em> song that starts
                 playing &mdash; it does not affect a song already in progress.</td></tr>
-            <tr><td><code>equalizer-enabled</code></td><td><code>false</code></td>
+            <tr><td><code>winamp-equalizer-enabled</code></td><td><code>true</code></td>
+              <td>Winamp only: turns on Winamp's 10-band equalizer. JukeANator saves these settings to Winamp's own
+                <code>winamp.ini</code> file, and a change made in Winamp's equalizer window is replaced the next time
+                Winamp starts.</td></tr>
+            <tr><td><code>winamp-equalizer-preamp</code><br><code>winamp-equalizer-bands</code></td>
+              <td><code>-6.0</code><br><code>[6.0, 4.0, 1.0, -1.0, -2.0, -1.0, 2.0, 4.0, 5.0, 5.0]</code></td>
+              <td>Winamp only: the preamp and the 10 band gains, each in dB (&minus;12 to +12). The bands are, in order,
+                70, 180, 320, 600, 1K, 3K, 6K, 12K, 14K and 16K Hz. The default is the "Smile Curve" preset. When a
+                jukebox is updated from a version without these settings, a curve already set in Winamp is
+                kept.</td></tr>
+            <tr><td><code>equalizer-enabled</code></td><td><code>true</code></td>
               <td>VLC only (<code>player-type: vlc</code> or <code>video-vlc</code>): turns on a 10-band DSP equalizer,
-                useful for boosting the highs on old, low-bitrate MP3s. The Settings screen only shows the equalizer
-                sliders when the player type is VLC.</td></tr>
+                useful for boosting the highs on old, low-bitrate MP3s. The Settings screen shows the
+                equalizer of the selected player type.</td></tr>
             <tr><td><code>equalizer-preamp</code><br><code>equalizer-bands</code></td>
-              <td><code>0.0</code><br><code>[0.0, &hellip;]</code> (10 values)</td>
+              <td><code>-4.0</code><br><code>[6.0, 4.5, 2.0, 0.0, -1.0, 0.0, 2.0, 4.5, 5.5, 6.0]</code></td>
               <td>VLC only: the preamp and the 10 fixed band gains, each in dB (&minus;20 to +20). The bands are, in
-                order, 60, 170, 310, 600, 1K, 3K, 6K, 12K, 14K and 16K Hz. On the Settings screen, the "Volume /
-                Equalizer" row always shows the Master/Player/Line-in volume sliders above, plus, for VLC, a preamp
-                and these 10 band sliders with a "Flat" reset button to the right of a divider.</td></tr>
+                order, 60, 170, 310, 600, 1K, 3K, 6K, 12K, 14K and 16K Hz. The default is the "Bass &amp; Treble Boost" preset. On the
+                Settings screen, the "Volume / Equalizer" row always shows the Master/Player/Line-in volume sliders
+                above, plus the preamp and 10 band sliders of the selected player and a drop-down of presets.</td></tr>
           </tbody>
         </table>
         </div>
