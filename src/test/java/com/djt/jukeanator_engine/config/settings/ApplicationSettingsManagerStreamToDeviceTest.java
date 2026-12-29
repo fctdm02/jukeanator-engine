@@ -45,7 +45,7 @@ class ApplicationSettingsManagerStreamToDeviceTest {
     SettingsSaveResult result = manager.save(Map.of(STREAM_TO_DEVICE, true));
 
     String yaml = config();
-    assertTrue(yaml.contains("address: 0.0.0.0"), yaml);
+    assertTrue(yaml.contains("address: '0.0.0.0'"), yaml);
     assertFalse(yaml.contains("127.0.0.1"), yaml);
     assertTrue(yaml.contains("forward-headers-strategy: native"), yaml);
     assertTrue(yaml.contains("compression:"), "the rest of the server section is kept: " + yaml);
@@ -68,7 +68,7 @@ class ApplicationSettingsManagerStreamToDeviceTest {
     assertTrue(another.notes().isEmpty(), "Stream to Device was already on");
 
     SettingsSaveResult off = manager.save(Map.of(STREAM_TO_DEVICE, false));
-    assertTrue(config().contains("address: 0.0.0.0"), config());
+    assertTrue(config().contains("address: '0.0.0.0'"), config());
     assertTrue(off.notes().isEmpty());
   }
 

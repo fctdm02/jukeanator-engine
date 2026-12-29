@@ -78,6 +78,7 @@ import com.djt.jukeanator_engine.domain.user.repository.UserRepositoryFileSystem
 import com.djt.jukeanator_engine.domain.user.repository.UserRepositoryJpaImpl;
 import com.djt.jukeanator_engine.domain.user.service.BraintreePaymentGateway;
 import com.djt.jukeanator_engine.domain.user.service.EmailVerificationPolicy;
+import com.djt.jukeanator_engine.domain.user.service.LoginAttemptLimiter;
 import com.djt.jukeanator_engine.domain.user.service.NoOpPaymentGateway;
 import com.djt.jukeanator_engine.domain.user.service.PaymentGateway;
 import com.djt.jukeanator_engine.domain.user.service.PricingService;
@@ -438,6 +439,12 @@ public class AppConfig {
     // Resolved lazily, at purchase time: FinancialLedgerService itself depends on UserService.
     userService.setFinancialLedgerServiceSupplier(financialLedgerServiceProvider::getIfAvailable);
     return userService;
+  }
+
+  /** Temporarily blocks sign-in after repeated failures (see {@code UserController.login}). */
+  @Bean
+  public LoginAttemptLimiter loginAttemptLimiter() {
+    return new LoginAttemptLimiter();
   }
 
   /** Logs per-song pricing at startup and warns about pricing mistakes -- see docs/pricing.md. */

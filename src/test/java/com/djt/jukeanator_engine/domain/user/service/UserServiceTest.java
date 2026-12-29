@@ -470,6 +470,15 @@ public class UserServiceTest extends AbstractServiceIntegrationTest {
   }
 
   @Test
+  void login_unknownEmailStillChecksAPassword_soResponseTimeDoesNotRevealAccounts() {
+
+    assertThrows(InvalidCredentialsException.class,
+        () -> userServiceImpl.login(new LoginRequest("nobody@example.com", "password123")));
+
+    verify(passwordEncoder).matches("password123", UserServiceImpl.UNKNOWN_ACCOUNT_PASSWORD_HASH);
+  }
+
+  @Test
   void login_wrongPasswordOnPendingAccountIsPlainInvalidCredentials() {
 
     when(passwordEncoder.encode(anyString())).thenReturn("hash");

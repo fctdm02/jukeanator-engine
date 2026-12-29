@@ -502,7 +502,8 @@
           { resendEmail: emailAddress });
         return;
       }
-      renderLogin('Login failed. Please try again.');
+      // 429: too many failed sign-ins; the server's message says how long to wait.
+      renderLogin((err.status === 429 && err.serverMessage) || 'Login failed. Please try again.');
     }
   }
 
@@ -3168,6 +3169,11 @@
           } catch {
             return 'Could not reach the server. Please try again.';
           }
+          if (res.status === 429) {
+            const body = await res.json().catch(() => null);
+            return (body && body.message)
+              || 'Too many failed sign-in attempts. Please try again later.';
+          }
           if (!res.ok) return 'That password is not correct.';
           return await enableBiometricLogin(emailAddress, password)
             ? null : `Could not set up ${info.label} on this device.`;
@@ -3866,7 +3872,9 @@
             { resendEmail: emailAddress });
           return;
         }
-        renderLogin('Login failed. Check your email and password.');
+        // 429: too many failed sign-ins; the server's message says how long to wait.
+        renderLogin((err.status === 429 && err.serverMessage)
+          || 'Login failed. Check your email and password.');
       }
     });
   }

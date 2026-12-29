@@ -95,6 +95,12 @@ public class UserServiceImpl implements UserService, AggregateRootService<UserRo
 
   private static final int MAX_RECENT_PLAYS = 10;
 
+  // Checked (and the result ignored) when no account has the email address given at sign-in, so the
+  // response takes as long as for a wrong password and does not reveal which addresses have
+  // accounts. Same cost (10) as AppConfig's PasswordEncoder.
+  static final String UNKNOWN_ACCOUNT_PASSWORD_HASH =
+      "$2a$10$dXJ3SW6G7P50lGmMkkmwe.20cQQubK3.HZWzG3YB1tlRy.fqvM/BG";
+
   private final UserRepository userRepository;
   private final PasswordEncoder passwordEncoder;
   private final JwtUtil jwtUtil;
@@ -487,6 +493,7 @@ public class UserServiceImpl implements UserService, AggregateRootService<UserRo
     UserEntity user = userRoot.getUserByEmailAddressNullIfNotExists(
         AccountValidator.normalizeEmail(request.emailAddress()));
     if (user == null || user.isClosed()) {
+      passwordEncoder.matches(request.password(), UNKNOWN_ACCOUNT_PASSWORD_HASH);
       throw new InvalidCredentialsException("Invalid credentials");
     }
 

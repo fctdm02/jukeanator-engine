@@ -41,10 +41,13 @@ import com.djt.jukeanator_engine.domain.user.dto.TransactionHistoryEntryDto;
 import com.djt.jukeanator_engine.domain.user.dto.UpdateProfileRequest;
 import com.djt.jukeanator_engine.domain.user.dto.UserHomePageDto;
 import com.djt.jukeanator_engine.domain.user.dto.UserProfileDto;
+import com.djt.jukeanator_engine.domain.user.exception.AccountNotVerifiedException;
 import com.djt.jukeanator_engine.domain.user.exception.InvalidCredentialsException;
 import com.djt.jukeanator_engine.domain.user.model.PlaylistEntity;
+import com.djt.jukeanator_engine.domain.user.service.LoginAttemptLimiter;
 import com.djt.jukeanator_engine.domain.user.service.UserService;
 import com.djt.jukeanator_engine.domain.useractivity.web.WebActivityInterceptor;
+import jakarta.servlet.http.HttpServletRequest;
 
 @RestController
 @RequestMapping("/api/users")
@@ -52,11 +55,14 @@ public class UserController {
 
   private final UserService userService;
   private final SongLibraryService songLibraryService;
+  private final LoginAttemptLimiter loginAttemptLimiter;
 
-  public UserController(UserService userService, SongLibraryService songLibraryService) {
+  public UserController(UserService userService, SongLibraryService songLibraryService,
+      LoginAttemptLimiter loginAttemptLimiter) {
 
     this.userService = userService;
     this.songLibraryService = songLibraryService;
+    this.loginAttemptLimiter = loginAttemptLimiter;
   }
 
   /**
@@ -125,6 +131,7 @@ public class UserController {
   public ResponseEntity<AuthResponse> resetPassword(@RequestBody PasswordResetRequest request) {
 
     AuthResponse response = userService.resetPassword(request);
+    loginAttemptLimiter.clear(response.emailAddress());
     WebActivityInterceptor.setActingUsername(response.emailAddress());
     return ResponseEntity.ok(response);
   }
@@ -133,11 +140,25 @@ public class UserController {
     return ServletUriComponentsBuilder.fromCurrentContextPath().toUriString();
   }
 
+  /** 429 while sign-in is blocked after repeated failures (see {@link LoginAttemptLimiter}). */
   @PostMapping("/login")
-  public ResponseEntity<AuthResponse> login(@RequestBody LoginRequest request)
-      throws InvalidCredentialsException {
+  public ResponseEntity<AuthResponse> login(@RequestBody LoginRequest request,
+      HttpServletRequest httpRequest) throws InvalidCredentialsException {
 
-    AuthResponse response = userService.login(request);
+    AuthResponse response;
+    try (LoginAttemptLimiter.Attempt attempt =
+        loginAttemptLimiter.begin(request.emailAddress(), httpRequest.getRemoteAddr())) {
+      try {
+        response = userService.login(request);
+        attempt.succeeded();
+      } catch (AccountNotVerifiedException e) {
+        attempt.succeeded(); // the password was right
+        throw e;
+      } catch (InvalidCredentialsException e) {
+        attempt.failed();
+        throw e;
+      }
+    }
     WebActivityInterceptor.setActingUsername(response != null ? response.emailAddress() : null);
     return ResponseEntity.ok(response);
   }

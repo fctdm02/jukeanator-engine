@@ -8,6 +8,7 @@ import java.util.Map;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.http.converter.HttpMessageNotReadableException;
@@ -31,6 +32,7 @@ import com.djt.jukeanator_engine.domain.user.exception.InvalidCredentialsExcepti
 import com.djt.jukeanator_engine.domain.user.exception.PaymentException;
 import com.djt.jukeanator_engine.domain.songplayer.exception.StreamToDeviceDeniedException;
 import com.djt.jukeanator_engine.domain.user.exception.QueueAccessDeniedException;
+import com.djt.jukeanator_engine.domain.user.exception.TooManyLoginAttemptsException;
 import com.fasterxml.jackson.databind.ObjectMapper;
 
 import jakarta.servlet.http.HttpServletRequest;
@@ -79,6 +81,18 @@ public class GlobalExceptionHandler {
         log.info("[{}] {} {} — {}: {}", HttpStatus.UNAUTHORIZED.value(), request.getMethod(),
                 request.getRequestURI(), ex.getClass().getSimpleName(), ex.getMessage());
         write(HttpStatus.UNAUTHORIZED, ex, response);
+    }
+
+    // INFO, one line: LoginAttemptLimiter already logged a WARN when the block began, and an attack
+    // can send any number of refused attempts.
+    @ExceptionHandler(TooManyLoginAttemptsException.class)
+    public void handleTooManyLoginAttempts(TooManyLoginAttemptsException ex, HttpServletRequest request, HttpServletResponse response) throws IOException {
+        log.info("[{}] {} {} from {} — sign-in blocked for another {} s", HttpStatus.TOO_MANY_REQUESTS.value(),
+                request.getMethod(), request.getRequestURI(), request.getRemoteAddr(), ex.getRetryAfterSeconds());
+        ApiError error = new ApiError(ex.getMessage(), ex.getClass().getSimpleName(),
+                HttpStatus.TOO_MANY_REQUESTS.value());
+        writeBody(HttpStatus.TOO_MANY_REQUESTS, error, response,
+                Map.of(HttpHeaders.RETRY_AFTER, String.valueOf(ex.getRetryAfterSeconds())));
     }
 
     @ExceptionHandler(LocationOfflineException.class)
@@ -267,12 +281,18 @@ public class GlobalExceptionHandler {
     }
 
     private void writeBody(HttpStatus status, Object body, HttpServletResponse response) throws IOException {
+        writeBody(status, body, response, Map.of());
+    }
+
+    private void writeBody(HttpStatus status, Object body, HttpServletResponse response,
+            Map<String, String> extraHeaders) throws IOException {
         if (response.isCommitted()) {
             return;
         }
         Map<String, List<String>> corsHeaders = corsHeadersOf(response);
         response.reset();
         corsHeaders.forEach((name, values) -> values.forEach(value -> response.addHeader(name, value)));
+        extraHeaders.forEach(response::setHeader);
         response.setStatus(status.value());
         response.setContentType(MediaType.APPLICATION_JSON_VALUE);
         objectMapper.writeValue(response.getWriter(), body);

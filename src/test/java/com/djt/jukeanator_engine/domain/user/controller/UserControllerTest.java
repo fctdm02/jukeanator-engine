@@ -4,6 +4,7 @@ import static org.hamcrest.Matchers.endsWith;
 import static org.hamcrest.Matchers.is;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
@@ -20,6 +21,7 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
+import org.mockito.Spy;
 import org.springframework.http.MediaType;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.context.SecurityContextHolder;
@@ -49,8 +51,11 @@ import com.djt.jukeanator_engine.domain.user.dto.RegisterRequest;
 import com.djt.jukeanator_engine.domain.user.dto.UpdateProfileRequest;
 import com.djt.jukeanator_engine.domain.user.dto.UserHomePageDto;
 import com.djt.jukeanator_engine.domain.user.dto.UserProfileDto;
+import com.djt.jukeanator_engine.domain.user.exception.AccountNotVerifiedException;
+import com.djt.jukeanator_engine.domain.user.exception.InvalidCredentialsException;
 import com.djt.jukeanator_engine.domain.user.exception.InvalidPasswordResetTokenException;
 import com.djt.jukeanator_engine.domain.user.exception.PaymentException;
+import com.djt.jukeanator_engine.domain.user.service.LoginAttemptLimiter;
 import com.djt.jukeanator_engine.domain.user.service.UserService;
 import com.djt.jukeanator_engine.domain.user.service.VerificationResult;
 
@@ -61,6 +66,9 @@ class UserControllerTest extends AbstractControllerTest {
 
   @Mock
   private SongLibraryService songLibraryService;
+
+  @Spy
+  private LoginAttemptLimiter loginAttemptLimiter = new LoginAttemptLimiter();
 
   @InjectMocks
   private UserController userController;
@@ -180,6 +188,48 @@ class UserControllerTest extends AbstractControllerTest {
             .content(objectMapper.writeValueAsString(request)))
         .andExpect(status().isOk())
         .andExpect(jsonPath("$.token", is("token123")));
+  }
+
+  private org.springframework.test.web.servlet.ResultActions postLogin() throws Exception {
+    return mockMvc.perform(post("/api/users/login")
+        .contentType(MediaType.APPLICATION_JSON)
+        .content(objectMapper.writeValueAsString(new LoginRequest("jane@example.com", "guess"))));
+  }
+
+  @Test
+  void login_sixthFailureIs429WithoutCheckingThePassword_untilThePasswordIsReset()
+      throws Exception {
+    when(userService.login(any(LoginRequest.class)))
+        .thenThrow(new InvalidCredentialsException("Invalid credentials"));
+
+    for (int i = 0; i < 5; i++) {
+      postLogin().andExpect(status().isUnauthorized());
+    }
+    postLogin().andExpect(status().isTooManyRequests())
+        .andExpect(header().exists("Retry-After"))
+        .andExpect(jsonPath("$.error", is("TooManyLoginAttemptsException")))
+        .andExpect(jsonPath("$.message", is("Too many failed sign-in attempts. Please try again in "
+            + "15 minutes, or use Recover Password.")));
+    verify(userService, times(5)).login(any(LoginRequest.class));
+
+    when(userService.resetPassword(any(PasswordResetRequest.class)))
+        .thenReturn(new AuthResponse("token123", "jane@example.com", "USER"));
+    mockMvc.perform(post("/api/users/password-reset")
+            .contentType(MediaType.APPLICATION_JSON)
+            .content(objectMapper.writeValueAsString(
+                new PasswordResetRequest("abc", "brandNew123", false, "WEB"))))
+        .andExpect(status().isOk());
+    postLogin().andExpect(status().isUnauthorized());
+  }
+
+  @Test
+  void login_rightPasswordOnAnUnverifiedAccountIsNeverBlocked() throws Exception {
+    when(userService.login(any(LoginRequest.class)))
+        .thenThrow(new AccountNotVerifiedException("Please verify your email address."));
+
+    for (int i = 0; i < 10; i++) {
+      postLogin().andExpect(status().isForbidden());
+    }
   }
 
   @Test

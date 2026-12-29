@@ -19,7 +19,7 @@ Still open:
 
 - Update screenshots page for generic location logo, as well as for widescreen and portrait modes
 
-- Have genre grid and home legacy grid be configurable for rows and columns
+- DONE - Have genre grid and home legacy grid be configurable for rows and columns
  
 - DONE Mobile/web view, switching from one blue button to the other, doesn't work for is back button.  
 Artist view  and albums/songs
