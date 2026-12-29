@@ -54,9 +54,20 @@ public final class ApplicationSettingsCatalog {
   public static final List<String> EQUALIZER_BAND_LABELS =
       List.of("60", "170", "310", "600", "1K", "3K", "6K", "12K", "14K", "16K");
 
+  /** The center frequency of each of Winamp's 10 equalizer bands, in display order. */
+  public static final List<String> WINAMP_EQUALIZER_BAND_LABELS =
+      List.of("70", "180", "320", "600", "1K", "3K", "6K", "12K", "14K", "16K");
+
   /** dB range of the equalizer preamp and each band (libVLC's own range). */
   public static final double EQUALIZER_MIN_DB = -20.0;
   public static final double EQUALIZER_MAX_DB = 20.0;
+
+  /** dB range of Winamp's equalizer preamp and each band. */
+  public static final double WINAMP_EQUALIZER_MIN_DB = -12.0;
+  public static final double WINAMP_EQUALIZER_MAX_DB = 12.0;
+
+  public static final String EQUALIZER_BANDS = "song-player.equalizer-bands";
+  public static final String WINAMP_EQUALIZER_BANDS = "song-player.winamp-equalizer-bands";
 
   /** Spring Boot's own {@code server.port}; edited here only while Stream to Device is on. */
   public static final String SERVER_PORT = "server.port";
@@ -233,10 +244,18 @@ public final class ApplicationSettingsCatalog {
         "Shapes VLC's audio output with the 10-band equalizer below "
             + "(useful for boosting the highs on old, low-bitrate MP3s)",
         LIVE, vlcActive, vlcActive));
-    list.add(equalizer(SONG_PLAYER, "song-player.equalizer-bands", "Volume / Equalizer",
-        "Master, player and line-in volume (always available), plus, for vlc/video-vlc, a preamp "
-            + "and 10 equalizer bands in dB; pick a preset or drag a slider up to boost, down to "
-            + "cut",
+    list.add(bool(SONG_PLAYER, "song-player.winamp-equalizer-enabled", "Enable Winamp equalizer",
+        "Shapes Winamp's audio output with the 10-band equalizer below. This screen is in control:"
+            + " a change made in Winamp's own equalizer window is replaced the next time it starts",
+        LIVE, winamp, winamp));
+    // No row of its own either: shown in the row below in place of VLC's equalizer. It must come
+    // before that row, which embeds it.
+    list.add(equalizer(SONG_PLAYER, WINAMP_EQUALIZER_BANDS, "Winamp equalizer", "",
+        WINAMP_EQUALIZER_MIN_DB, WINAMP_EQUALIZER_MAX_DB, LIVE,
+        winamp.and(isTrue("song-player.winamp-equalizer-enabled")), winamp));
+    list.add(equalizer(SONG_PLAYER, EQUALIZER_BANDS, "Volume / Equalizer",
+        "Master, player and line-in volume, plus the preamp and 10 equalizer bands of the selected "
+            + "player, in dB; pick a preset or drag a slider up to boost, down to cut",
         EQUALIZER_MIN_DB, EQUALIZER_MAX_DB, LIVE, equalizerOn, vlcActive));
     list.add(bool(SONG_PLAYER, "song-player.enable-stream-to-device", "Enable Stream to Device",
         "Professional license only: signed-in phones and browsers may play the song the jukebox "

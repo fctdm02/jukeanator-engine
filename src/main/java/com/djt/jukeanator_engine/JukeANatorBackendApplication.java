@@ -17,6 +17,7 @@ import org.springframework.scheduling.annotation.EnableScheduling;
 import com.djt.jukeanator_engine.config.ExternalConfigInitializer;
 import com.djt.jukeanator_engine.config.ExternalConfigMerger;
 import com.djt.jukeanator_engine.config.LegacyInstallMigrator;
+import com.djt.jukeanator_engine.config.WinampEqualizerImporter;
 import com.djt.jukeanator_engine.domain.common.utils.WindowsConsoleQuickEdit;
 
 /**
@@ -51,6 +52,8 @@ public class JukeANatorBackendApplication {
     Path externalConfigDir = ExternalConfigInitializer
         .seedExternalConfigIfAbsent(JukeANatorBackendApplication.class, configDirOverride);
     Path externalConfigFile = externalConfigDir.resolve("application.yml");
+    // Before the merge below, which adds the Winamp equalizer settings with their defaults.
+    WinampEqualizerImporter.importIfNeeded(externalConfigFile);
     // Surfaces settings added by a newer build in the operator-edited file (behavior is
     // unchanged either way -- a missing key already falls back to the bundled value).
     ExternalConfigMerger.addMissingProperties(externalConfigFile);

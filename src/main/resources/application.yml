@@ -145,6 +145,9 @@ song-player:
   equalizer-enabled: true # vlc/video-vlc only: DSP equalizer, e.g. to boost the highs on old low-bitrate MP3s
   equalizer-preamp: -4.0 # vlc/video-vlc only: preamp gain, in dB, applied on top of all bands (default: the 'Bass & Treble Boost' preset)
   equalizer-bands: [6.0, 4.5, 2.0, 0.0, -1.0, 0.0, 2.0, 4.5, 5.5, 6.0] # vlc/video-vlc only: gain in dB for libVLC's 10 fixed bands (60/170/310/600/1K/3K/6K/12K/14K/16K Hz)
+  winamp-equalizer-enabled: true # winamp only: Winamp's 10-band equalizer; written to winamp.ini, replacing changes made in Winamp's own equalizer window
+  winamp-equalizer-preamp: -6.0 # winamp only: preamp gain, in dB (-12 to 12), applied on top of all bands (default: the 'Smile Curve' preset)
+  winamp-equalizer-bands: [6.0, 4.0, 1.0, -1.0, -2.0, -1.0, 2.0, 4.0, 5.0, 5.0] # winamp only: gain in dB (-12 to 12) for Winamp's 10 fixed bands (70/180/320/600/1K/3K/6K/12K/14K/16K Hz)
   volume-normalization-enabled: false # vlc/video-vlc only: evens out loud/quiet songs (libVLC's normvol filter); only affects the next song played, not the one already playing
   # Stream to Device (Professional license only): lets signed-in phones and browsers play the song the jukebox is playing.
   # Off unless the administrator turns it on, since every stream uses this computer's upload bandwidth.
