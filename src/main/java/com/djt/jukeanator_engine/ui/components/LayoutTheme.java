@@ -1036,19 +1036,19 @@ public class LayoutTheme {
   // can read them without introducing a circular dependency.
 
   /** Top + bottom {@code EmptyBorder} of the DetailHeaderPanel in HomePanel (4 + 4 px). */
-  private static final int DETAIL_HEADER_BORDER_V = 8;
+  static final int DETAIL_HEADER_BORDER_V = 8;
 
   /**
    * Top + bottom {@code EmptyBorder} of the {@code gridPanel} ({@code EmptyBorder(8,12,4,12)} →
    * 8+4=12 px).
    */
-  private static final int GRID_BORDER_V = 12;
+  static final int GRID_BORDER_V = 12;
 
   /**
    * Left + right {@code EmptyBorder} of the {@code gridPanel} ({@code EmptyBorder(8,12,4,12)} →
    * 12+12=24 px).
    */
-  private static final int GRID_BORDER_H = 24;
+  static final int GRID_BORDER_H = 24;
 
   /** Top + bottom of the tile's own {@code EmptyBorder(1,1,1,1)} (1+1=2 px). */
   private static final int TILE_BORDER_V = 2;
@@ -1063,7 +1063,7 @@ public class LayoutTheme {
    * Height consumed by the AlbumGridPanel letter-navigation strip (nav buttons + padding). Matches
    * the 36px button height + 4px top + 4px bottom padding in AlbumGridPanel.
    */
-  private static final int LETTER_NAV_H = 44;
+  static final int LETTER_NAV_H = 44;
 
   /**
    * Approximate height of the album-name + artist-name text panel below each tile. Two lines ×
@@ -1116,6 +1116,21 @@ public class LayoutTheme {
     return (v % 2 == 0) ? v : v + 1;
   }
 
+  /**
+   * User override for a grid's column/row count, shared by {@link #genreGridProfile} and
+   * {@link #legacyGridProfile}. A {@code null} field means "use the resolution/orientation-aware
+   * auto algorithm for that axis" — {@link #AUTO} (both fields null) is what every existing call
+   * site passes, so behavior is unchanged unless a caller opts into a fixed value.
+   *
+   * @param cols fixed column count, or {@code null} for auto
+   * @param rows fixed row count, or {@code null} for auto
+   */
+  public record GridOverride(Integer cols, Integer rows) {
+
+    /** No override — every grid dimension is auto-computed, exactly like before this existed. */
+    public static final GridOverride AUTO = new GridOverride(null, null);
+  }
+
   // ═══════════════════════════════════════════════════════════════════════════
   // LEGACY GRID PROFILE — resolution-aware "Legacy" Home view (HomePanel)
   //
@@ -1152,104 +1167,168 @@ public class LayoutTheme {
    *         LegacyAlbumGridPanel}
    */
   public LegacyGridProfile legacyGridProfile(int screenW, int screenH) {
+    return legacyGridProfile(screenW, screenH, GridOverride.AUTO);
+  }
+
+  /**
+   * Computes a {@link LegacyGridProfile} for the given screen dimensions, optionally overriding
+   * the auto-computed columns/rows with a fixed value (see {@link GridOverride}). Cover art size
+   * and card text always scale to fit whatever columns/rows are in play, overridden or not.
+   *
+   * @param screenW current screen width in pixels
+   * @param screenH current screen height in pixels
+   * @param override fixed columns/rows to use instead of the auto algorithm, or
+   *        {@link GridOverride#AUTO}
+   * @return a {@link LegacyGridProfile} ready to pass to {@link HomePanel} / {@code
+   *         LegacyAlbumGridPanel}
+   */
+  public LegacyGridProfile legacyGridProfile(int screenW, int screenH, GridOverride override) {
 
     boolean portrait = screenH > screenW;
 
     if (portrait) {
-      return computePortraitLegacyProfile(screenW, screenH);
+      return computePortraitLegacyProfile(screenW, screenH, override);
     } else if (screenW <= 1366 && screenH <= 1024) {
-      return computeSmallLandscapeLegacyProfile(screenW, screenH);
+      return computeSmallLandscapeLegacyProfile(screenW, screenH, override);
     } else {
-      return computeLandscapeLegacyProfile(screenW, screenH);
+      return computeLandscapeLegacyProfile(screenW, screenH, override);
     }
   }
 
   /**
-   * Legacy grid profile for small-landscape screens (≤ 1366 × 1024, e.g. 1024 × 768) — the
-   * canonical kiosk touch display this view was designed for. Fixed at 2 columns × 2 rows so each
-   * card has enough width for a side-by-side cover + track list, matching the original legacy
-   * screenshot.
+   * Back-calculates the cover-art size that actually fits a {@code cols × rows} grid of cards at
+   * the given screen size, once each card's own header/border/padding chrome is subtracted. This
+   * is the Legacy-grid equivalent of {@link #solveGenreImageSize} — every branch below routes its
+   * cover size through here (for both its default grid and any override) so the art can never be
+   * clipped by its own card regardless of how many columns/rows end up in play.
    */
-  private LegacyGridProfile computeSmallLandscapeLegacyProfile(int screenW, int screenH) {
+  private int computeLegacyCoverSize(int gridPanelH, int screenW, int cols, int rows,
+      int cardHeaderH, int cardBorderV, int cardPadding, float coverFactor, int floor) {
+    int cellH = (gridPanelH - GRID_BORDER_V - albumGridGapV * (rows - 1)) / rows;
+    int cellW = (screenW - GRID_BORDER_H - albumGridGapH * (cols - 1)) / cols;
+    int contentH = cellH - cardHeaderH - cardBorderV - cardPadding;
+    int coverSize = roundEven(Math.min(contentH, Math.round(cellW * coverFactor)));
+    return Math.max(coverSize, floor);
+  }
 
-    final int cols = 2;
-    final int rows = 2;
+  /** Header/track font sizes and track-row height for a Legacy card, scaled to fit. */
+  private record LegacyFontScale(int headerFontSize, int trackFontSize, int trackRowH) {}
+
+  /**
+   * Scales a branch's reference header/track font sizes and track-row height proportionally to
+   * how much larger/smaller {@code coverSize} is than {@code baselineCoverSize} — the cover size
+   * that branch's own default (non-overridden) columns/rows would have produced at this screen
+   * size. When no override is active {@code coverSize == baselineCoverSize}, so the scale factor
+   * is exactly 1.0 and the result is identical to the branch's hardcoded literals.
+   */
+  private LegacyFontScale solveLegacyFontScale(int coverSize, int baselineCoverSize,
+      int baseHeaderFontSize, int baseTrackFontSize, int baseTrackRowH) {
+    double scale = (double) coverSize / baselineCoverSize;
+    int header = Math.max(9, (int) Math.round(baseHeaderFontSize * scale));
+    int track = Math.max(9, (int) Math.round(baseTrackFontSize * scale));
+    int rowH = Math.max(14, (int) Math.round(baseTrackRowH * scale));
+    return new LegacyFontScale(header, track, rowH);
+  }
+
+  /**
+   * Legacy grid profile for small-landscape screens (≤ 1366 × 1024, e.g. 1024 × 768) — the
+   * canonical kiosk touch display this view was designed for. Defaults to 2 columns × 2 rows so
+   * each card has enough width for a side-by-side cover + track list, matching the original
+   * legacy screenshot; {@code override} replaces either axis with a fixed value.
+   */
+  private LegacyGridProfile computeSmallLandscapeLegacyProfile(int screenW, int screenH,
+      GridOverride override) {
+
+    final int DEFAULT_COLS = 2;
+    final int DEFAULT_ROWS = 2;
+    final int BASE_HEADER_FONT = 11;
+    final int BASE_TRACK_FONT = 11;
+    final int BASE_TRACK_ROW_H = 20;
+
+    int cols = Math.max(1, override.cols() != null ? override.cols() : DEFAULT_COLS);
+    int rows = Math.max(1, override.rows() != null ? override.rows() : DEFAULT_ROWS);
 
     // Same fixed-chrome deductions as computeSmallLandscapeProfile() — the Legacy grid reuses
     // the same DetailHeaderPanel (NORTH) and letter-nav strip (SOUTH) as the normal grid.
     int detailHeaderH = detailHeaderImageH + DETAIL_HEADER_BORDER_V;
     int gridPanelH = screenH - topPanelHeight - tabHeight - detailHeaderH - LETTER_NAV_H;
 
-    int cellH = (gridPanelH - GRID_BORDER_V - albumGridGapV * (rows - 1)) / rows;
-    int cellW = (screenW - GRID_BORDER_H - albumGridGapH * (cols - 1)) / cols;
-
     // Each card reserves a compact title line above the cover+tracklist split, plus its own
-    // 2px border (top+bottom) and a little internal padding.
-    final int cardHeaderH = 18;
-    final int cardBorderV = 4;
-    final int cardPadding = 8;
-    int contentH = cellH - cardHeaderH - cardBorderV - cardPadding;
+    // 2px border (top+bottom) and a little internal padding. Cover art occupies roughly the
+    // left 42% of the card's width; whichever axis is tighter wins so it never overflows.
+    int baselineCoverSize =
+        computeLegacyCoverSize(gridPanelH, screenW, DEFAULT_COLS, DEFAULT_ROWS, 18, 4, 8, 0.42f, 80);
+    int coverSize = computeLegacyCoverSize(gridPanelH, screenW, cols, rows, 18, 4, 8, 0.42f, 80);
 
-    // Cover art occupies roughly the left 42% of the card's width; use whichever axis is
-    // tighter so it never overflows the card.
-    int coverSize = roundEven(Math.min(contentH, Math.round(cellW * 0.42f)));
-    coverSize = Math.max(coverSize, 80); // safety floor
+    LegacyFontScale fonts = solveLegacyFontScale(coverSize, baselineCoverSize, BASE_HEADER_FONT,
+        BASE_TRACK_FONT, BASE_TRACK_ROW_H);
 
-    return new LegacyGridProfile(cols, rows, coverSize, 11, 11, 20);
+    return new LegacyGridProfile(cols, rows, coverSize, fonts.headerFontSize(),
+        fonts.trackFontSize(), fonts.trackRowH());
   }
 
   /**
    * Legacy grid profile for standard/large landscape screens. Not tuned against a real display —
-   * a proportional first pass (3 columns × 2 rows, cover art scaled from the canonical 1920 × 1080
-   * reference) that keeps the view usable until a large-screen kiosk is available to tune against.
+   * a proportional first pass (defaults to 3 columns × 2 rows, cover art scaled from the
+   * canonical 1920 × 1080 reference) that keeps the view usable until a large-screen kiosk is
+   * available to tune against; {@code override} replaces either axis with a fixed value.
    */
-  private LegacyGridProfile computeLandscapeLegacyProfile(int screenW, int screenH) {
+  private LegacyGridProfile computeLandscapeLegacyProfile(int screenW, int screenH,
+      GridOverride override) {
 
-    final int cols = 3;
-    final int rows = 2;
+    final int DEFAULT_COLS = 3;
+    final int DEFAULT_ROWS = 2;
+    final int BASE_HEADER_FONT = 16;
+    final int BASE_TRACK_FONT = 13;
+    final int BASE_TRACK_ROW_H = 26;
+
+    int cols = Math.max(1, override.cols() != null ? override.cols() : DEFAULT_COLS);
+    int rows = Math.max(1, override.rows() != null ? override.rows() : DEFAULT_ROWS);
 
     int detailHeaderH = detailHeaderImageH + DETAIL_HEADER_BORDER_V;
     int gridPanelH = screenH - topPanelHeight - tabHeight - detailHeaderH - LETTER_NAV_H;
 
-    int cellH = (gridPanelH - GRID_BORDER_V - albumGridGapV * (rows - 1)) / rows;
-    int cellW = (screenW - GRID_BORDER_H - albumGridGapH * (cols - 1)) / cols;
+    int baselineCoverSize = computeLegacyCoverSize(gridPanelH, screenW, DEFAULT_COLS, DEFAULT_ROWS,
+        26, 4, 12, 0.42f, 100);
+    int coverSize = computeLegacyCoverSize(gridPanelH, screenW, cols, rows, 26, 4, 12, 0.42f, 100);
 
-    final int cardHeaderH = 26;
-    final int cardBorderV = 4;
-    final int cardPadding = 12;
-    int contentH = cellH - cardHeaderH - cardBorderV - cardPadding;
+    LegacyFontScale fonts = solveLegacyFontScale(coverSize, baselineCoverSize, BASE_HEADER_FONT,
+        BASE_TRACK_FONT, BASE_TRACK_ROW_H);
 
-    int coverSize = roundEven(Math.min(contentH, Math.round(cellW * 0.42f)));
-    coverSize = Math.max(coverSize, 100);
-
-    return new LegacyGridProfile(cols, rows, coverSize, 16, 13, 26);
+    return new LegacyGridProfile(cols, rows, coverSize, fonts.headerFontSize(),
+        fonts.trackFontSize(), fonts.trackRowH());
   }
 
   /**
    * Legacy grid profile for portrait screens. Not tuned against a real display — dual-pane cards
-   * need horizontal room, so a single column (stacked cards) is used rather than the 2-column
-   * layout the normal portrait album grid uses.
+   * need horizontal room, so a single column (stacked cards) is the default rather than the
+   * 2-column layout the normal portrait album grid uses; {@code override} replaces either axis
+   * with a fixed value.
    */
-  private LegacyGridProfile computePortraitLegacyProfile(int screenW, int screenH) {
+  private LegacyGridProfile computePortraitLegacyProfile(int screenW, int screenH,
+      GridOverride override) {
 
-    final int cols = 1;
-    final int rows = 3;
+    final int DEFAULT_COLS = 1;
+    final int DEFAULT_ROWS = 3;
+    final int BASE_HEADER_FONT = 15;
+    final int BASE_TRACK_FONT = 12;
+    final int BASE_TRACK_ROW_H = 24;
+
+    int cols = Math.max(1, override.cols() != null ? override.cols() : DEFAULT_COLS);
+    int rows = Math.max(1, override.rows() != null ? override.rows() : DEFAULT_ROWS);
 
     int detailHeaderH = detailHeaderImageH + DETAIL_HEADER_BORDER_V;
     int gridPanelH = screenH - topPanelHeight - tabHeight - detailHeaderH - LETTER_NAV_H;
 
-    int cellH = (gridPanelH - GRID_BORDER_V - albumGridGapV * (rows - 1)) / rows;
-    int cellW = screenW - GRID_BORDER_H;
+    int baselineCoverSize = computeLegacyCoverSize(gridPanelH, screenW, DEFAULT_COLS, DEFAULT_ROWS,
+        24, 4, 10, 0.35f, 90);
+    int coverSize = computeLegacyCoverSize(gridPanelH, screenW, cols, rows, 24, 4, 10, 0.35f, 90);
 
-    final int cardHeaderH = 24;
-    final int cardBorderV = 4;
-    final int cardPadding = 10;
-    int contentH = cellH - cardHeaderH - cardBorderV - cardPadding;
+    LegacyFontScale fonts = solveLegacyFontScale(coverSize, baselineCoverSize, BASE_HEADER_FONT,
+        BASE_TRACK_FONT, BASE_TRACK_ROW_H);
 
-    int coverSize = roundEven(Math.min(contentH, Math.round(cellW * 0.35f)));
-    coverSize = Math.max(coverSize, 90);
-
-    return new LegacyGridProfile(cols, rows, coverSize, 15, 12, 24);
+    return new LegacyGridProfile(cols, rows, coverSize, fonts.headerFontSize(),
+        fonts.trackFontSize(), fonts.trackRowH());
   }
 
   // ═══════════════════════════════════════════════════════════════════════════
@@ -1302,6 +1381,21 @@ public class LayoutTheme {
    * @return a {@link GenreGridProfile} ready to pass to {@link GenrePanel}
    */
   public GenreGridProfile genreGridProfile(int screenW, int screenH) {
+    return genreGridProfile(screenW, screenH, GridOverride.AUTO);
+  }
+
+  /**
+   * Computes a {@link GenreGridProfile} for the given screen dimensions, optionally overriding
+   * the auto-computed columns/rows with a fixed value (see {@link GridOverride}). The tile image
+   * always scales to fit whatever columns/rows are in play, overridden or not.
+   *
+   * @param screenW current screen width in pixels
+   * @param screenH current screen height in pixels
+   * @param override fixed columns/rows to use instead of the auto algorithm, or
+   *        {@link GridOverride#AUTO}
+   * @return a {@link GenreGridProfile} ready to pass to {@link GenrePanel}
+   */
+  public GenreGridProfile genreGridProfile(int screenW, int screenH, GridOverride override) {
 
     boolean portrait = screenH > screenW;
     // Small-landscape (≤ 1366 × 1024): fix the grid at exactly 5 columns × 3 rows so all
@@ -1309,10 +1403,10 @@ public class LayoutTheme {
     // available tile area; the height constraint is always the binding one on 1024 × 768.
     boolean smallLandscape = !portrait && screenW <= 1366 && screenH <= 1024;
     if (smallLandscape) {
-      return computeSmallLandscapeFixedGenreProfile(screenW, screenH);
+      return computeSmallLandscapeFixedGenreProfile(screenW, screenH, override);
     }
-    return portrait ? computePortraitGenreProfile(screenW, screenH)
-        : computeLandscapeGenreProfile(screenW, screenH);
+    return portrait ? computePortraitGenreProfile(screenW, screenH, override)
+        : computeLandscapeGenreProfile(screenW, screenH, override);
   }
 
   /**
@@ -1331,9 +1425,13 @@ public class LayoutTheme {
     return Math.max(2, Math.min(imageSizeFromW, imageSizeFromH) & ~1); // even, never rounds up
   }
 
-  private GenreGridProfile computeSmallLandscapeFixedGenreProfile(int screenW, int screenH) {
-    final int FIXED_COLS = 5;
-    final int FIXED_ROWS = 3;
+  private GenreGridProfile computeSmallLandscapeFixedGenreProfile(int screenW, int screenH,
+      GridOverride override) {
+    final int DEFAULT_COLS = 5;
+    final int DEFAULT_ROWS = 3;
+
+    int cols = Math.max(1, override.cols() != null ? override.cols() : DEFAULT_COLS);
+    int rows = Math.max(1, override.rows() != null ? override.rows() : DEFAULT_ROWS);
 
     // Available area after removing top panel, tab bar, page padding, and pagination row
     // (whose EmptyBorder adds 4px above and below the buttons).
@@ -1342,17 +1440,18 @@ public class LayoutTheme {
     int availW = screenW - (genrePagePadH * 2);
 
     // Size of one tile, as GridLayout divides the area up.
-    int tileW = (availW - genreGridGapH * (FIXED_COLS - 1)) / FIXED_COLS;
-    int tileH = (availH - genreGridGapV * (FIXED_ROWS - 1)) / FIXED_ROWS;
+    int tileW = (availW - genreGridGapH * (cols - 1)) / cols;
+    int tileH = (availH - genreGridGapV * (rows - 1)) / rows;
 
     int imageSize = solveGenreImageSize(tileW, tileH);
 
-    return new GenreGridProfile(FIXED_COLS, FIXED_ROWS, imageSize);
+    return new GenreGridProfile(cols, rows, imageSize);
   }
 
   // ── Landscape ─────────────────────────────────────────────────────────────
 
-  private GenreGridProfile computeLandscapeGenreProfile(int screenW, int screenH) {
+  private GenreGridProfile computeLandscapeGenreProfile(int screenW, int screenH,
+      GridOverride override) {
 
     double scaleX = (double) screenW / CANONICAL_W;
     double scaleY = (double) screenH / CANONICAL_H;
@@ -1374,11 +1473,11 @@ public class LayoutTheme {
     int approxTileW = targetImageSize + (genreTileInnerPad * 2) + genreGridGapH;
     int approxTileH = targetImageSize + (genreTileInnerPad * 2) + GENRE_LABEL_H + genreGridGapV;
 
-    int cols = Math.max(1, availW / approxTileW);
-    int rows = Math.max(1, availH / approxTileH);
+    int autoCols = Math.min(Math.max(1, availW / approxTileW), GENRE_MAX_COLS_LANDSCAPE);
+    int autoRows = Math.min(Math.max(1, availH / approxTileH), GENRE_MAX_ROWS_LANDSCAPE);
 
-    cols = Math.min(cols, GENRE_MAX_COLS_LANDSCAPE);
-    rows = Math.min(rows, GENRE_MAX_ROWS_LANDSCAPE);
+    int cols = Math.max(1, override.cols() != null ? override.cols() : autoCols);
+    int rows = Math.max(1, override.rows() != null ? override.rows() : autoRows);
 
     // Solve the image size backward from exactly how GridLayout will divide availW/availH among
     // this many columns/rows. Previously the image size was assumed from scale alone (without
@@ -1393,7 +1492,8 @@ public class LayoutTheme {
 
   // ── Portrait ──────────────────────────────────────────────────────────────
 
-  private GenreGridProfile computePortraitGenreProfile(int screenW, int screenH) {
+  private GenreGridProfile computePortraitGenreProfile(int screenW, int screenH,
+      GridOverride override) {
 
     double scale = (double) screenW / CANONICAL_W;
     scale = Math.max(GENRE_SCALE_MIN, Math.min(scale, GENRE_SCALE_MAX));
@@ -1407,11 +1507,11 @@ public class LayoutTheme {
     int approxTileW = targetImageSize + (genreTileInnerPad * 2) + genreGridGapH;
     int approxTileH = targetImageSize + (genreTileInnerPad * 2) + GENRE_LABEL_H + genreGridGapV;
 
-    int cols = Math.max(1, availW / approxTileW);
-    int rows = Math.max(1, availH / approxTileH);
+    int autoCols = Math.min(Math.max(1, availW / approxTileW), GENRE_MAX_COLS_PORTRAIT);
+    int autoRows = Math.min(Math.max(1, availH / approxTileH), GENRE_MAX_ROWS_PORTRAIT);
 
-    cols = Math.min(cols, GENRE_MAX_COLS_PORTRAIT);
-    rows = Math.min(rows, GENRE_MAX_ROWS_PORTRAIT);
+    int cols = Math.max(1, override.cols() != null ? override.cols() : autoCols);
+    int rows = Math.max(1, override.rows() != null ? override.rows() : autoRows);
 
     int tileW = (availW - genreGridGapH * (cols - 1)) / cols;
     int tileH = (availH - genreGridGapV * (rows - 1)) / rows;
@@ -1432,7 +1532,7 @@ public class LayoutTheme {
    * Approximate height of the genre text label below each tile image (font 24px +
    * EmptyBorder(10,0,10,0) top+bottom = ~44px).
    */
-  private static final int GENRE_LABEL_H = 44;
+  static final int GENRE_LABEL_H = 44;
 
   /** Extra art reduction applied in portrait mode for genre tiles. Portrait: 1.0 (no reduction). */
   private final double genrePortraitImgReduction;

@@ -320,6 +320,30 @@ public final class ApplicationSettingsCatalog {
         "Wide, touch-friendly scroll bars", RESTART));
     list.add(bool(USER_INTERFACE, "user-interface.show-legacy-home-view",
         "Show legacy home view", "The Home tab starts in the Legacy view", RESTART));
+
+    Predicate<Function<String, Object>> genreGridOverride =
+        isTrue("user-interface.genre-grid-override-enabled");
+    list.add(bool(USER_INTERFACE, "user-interface.genre-grid-override-enabled",
+        "Override genre grid size",
+        "Use a fixed columns x rows for the genre grid instead of auto-sizing to the screen",
+        RESTART));
+    list.add(integer(USER_INTERFACE, "user-interface.genre-grid-columns", "Genre grid columns",
+        "Number of genre tile columns per page", 1, 10, RESTART, genreGridOverride));
+    list.add(integer(USER_INTERFACE, "user-interface.genre-grid-rows", "Genre grid rows",
+        "Number of genre tile rows per page", 1, 8, RESTART, genreGridOverride));
+
+    Predicate<Function<String, Object>> legacyGridOverride =
+        isTrue("user-interface.legacy-grid-override-enabled");
+    list.add(bool(USER_INTERFACE, "user-interface.legacy-grid-override-enabled",
+        "Override legacy grid size",
+        "Use a fixed columns x rows for the Home tab's Legacy view grid instead of auto-sizing "
+            + "to the screen",
+        RESTART));
+    list.add(integer(USER_INTERFACE, "user-interface.legacy-grid-columns", "Legacy grid columns",
+        "Number of album columns per page in the Legacy view", 1, 6, RESTART, legacyGridOverride));
+    list.add(integer(USER_INTERFACE, "user-interface.legacy-grid-rows", "Legacy grid rows",
+        "Number of album rows per page in the Legacy view", 1, 6, RESTART, legacyGridOverride));
+
     list.add(bool(USER_INTERFACE, "user-interface.hide-mouse-pointer", "Hide mouse pointer",
         "Hide the pointer in the kiosk window (except on the Admin screen)", RESTART));
     list.add(bool(USER_INTERFACE, "user-interface.touch-indicator", "Touch indicator",

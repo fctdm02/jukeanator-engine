@@ -231,6 +231,18 @@ public class ApplicationSettingsManager {
         v -> ui.setUseBigScrollbars((Boolean) v));
     bind("user-interface.show-legacy-home-view", ui::isShowLegacyHomeView,
         v -> ui.setShowLegacyHomeView((Boolean) v));
+    bind("user-interface.genre-grid-override-enabled", ui::isGenreGridOverrideEnabled,
+        v -> ui.setGenreGridOverrideEnabled((Boolean) v));
+    bind("user-interface.genre-grid-columns", ui::getGenreGridColumns,
+        v -> ui.setGenreGridColumns((Integer) v));
+    bind("user-interface.genre-grid-rows", ui::getGenreGridRows,
+        v -> ui.setGenreGridRows((Integer) v));
+    bind("user-interface.legacy-grid-override-enabled", ui::isLegacyGridOverrideEnabled,
+        v -> ui.setLegacyGridOverrideEnabled((Boolean) v));
+    bind("user-interface.legacy-grid-columns", ui::getLegacyGridColumns,
+        v -> ui.setLegacyGridColumns((Integer) v));
+    bind("user-interface.legacy-grid-rows", ui::getLegacyGridRows,
+        v -> ui.setLegacyGridRows((Integer) v));
     bind("user-interface.hide-mouse-pointer", ui::isHideMousePointer,
         v -> ui.setHideMousePointer((Boolean) v));
     bind("user-interface.touch-indicator", ui::isTouchIndicator,

@@ -68,6 +68,25 @@ public class JukeANatorUserInterfaceProperties {
   private boolean showLegacyHomeView = true;
 
   //
+  // GENRE GRID
+  //
+  // If true, the genre-landing-page grid uses the fixed columns/rows below instead of the
+  // resolution/orientation-aware auto layout. Tile art always scales to fit either way.
+  private boolean genreGridOverrideEnabled = false;
+  private int genreGridColumns = 5;
+  private int genreGridRows = 3;
+
+  //
+  // LEGACY GRID
+  //
+  // If true, the Home tab's Legacy view grid (LegacyAlbumGridPanel) uses the fixed columns/rows
+  // below instead of the resolution/orientation-aware auto layout. Cover art and card text
+  // always scale to fit either way.
+  private boolean legacyGridOverrideEnabled = false;
+  private int legacyGridColumns = 3;
+  private int legacyGridRows = 2;
+
+  //
   // MOUSE POINTER
   //
   // If true, the mouse pointer is hidden inside the JFC/Swing kiosk window (for touch screens),
@@ -244,6 +263,54 @@ public class JukeANatorUserInterfaceProperties {
 
   public void setShowLegacyHomeView(boolean showLegacyHomeView) {
     this.showLegacyHomeView = showLegacyHomeView;
+  }
+
+  public boolean isGenreGridOverrideEnabled() {
+    return genreGridOverrideEnabled;
+  }
+
+  public void setGenreGridOverrideEnabled(boolean genreGridOverrideEnabled) {
+    this.genreGridOverrideEnabled = genreGridOverrideEnabled;
+  }
+
+  public int getGenreGridColumns() {
+    return genreGridColumns;
+  }
+
+  public void setGenreGridColumns(int genreGridColumns) {
+    this.genreGridColumns = genreGridColumns;
+  }
+
+  public int getGenreGridRows() {
+    return genreGridRows;
+  }
+
+  public void setGenreGridRows(int genreGridRows) {
+    this.genreGridRows = genreGridRows;
+  }
+
+  public boolean isLegacyGridOverrideEnabled() {
+    return legacyGridOverrideEnabled;
+  }
+
+  public void setLegacyGridOverrideEnabled(boolean legacyGridOverrideEnabled) {
+    this.legacyGridOverrideEnabled = legacyGridOverrideEnabled;
+  }
+
+  public int getLegacyGridColumns() {
+    return legacyGridColumns;
+  }
+
+  public void setLegacyGridColumns(int legacyGridColumns) {
+    this.legacyGridColumns = legacyGridColumns;
+  }
+
+  public int getLegacyGridRows() {
+    return legacyGridRows;
+  }
+
+  public void setLegacyGridRows(int legacyGridRows) {
+    this.legacyGridRows = legacyGridRows;
   }
 
   public boolean isHideMousePointer() {
