@@ -2,6 +2,7 @@ package com.djt.jukeanator_engine;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.sql.Connection;
 import java.sql.PreparedStatement;
@@ -24,6 +25,7 @@ import com.djt.jukeanator_engine.domain.location.model.LocationRootEntity;
 import com.djt.jukeanator_engine.domain.location.repository.LocationRepository;
 import com.djt.jukeanator_engine.domain.songlibrary.model.AlbumFolderEntity;
 import com.djt.jukeanator_engine.domain.songlibrary.model.ArtistFolderEntity;
+import com.djt.jukeanator_engine.domain.songlibrary.model.FolderEntity;
 import com.djt.jukeanator_engine.domain.songlibrary.model.GenreFolderEntity;
 import com.djt.jukeanator_engine.domain.songlibrary.model.RootFolderEntity;
 import com.djt.jukeanator_engine.domain.songlibrary.model.SongFileEntity;
@@ -221,7 +223,75 @@ class SongLibraryRepositoryJpaImplTest {
     assertEquals(songRowIdsAfterFirstStore, songRowIds(locationId));
   }
 
+  // ── removed folders ─────────────────────────────────────────────────────
+  // Parents have lower ids than their children, as in a real scan, so a parent's row is reached
+  // first and fk_song_library_parent's ON DELETE CASCADE removes its children's rows with it.
+
+  @Test
+  void storeAggregateRoot_deletesARemovedGenreAndEverythingBeneathIt() throws Exception {
+
+    Integer locationId = registerLocation("Removed Genre Loc");
+    Integer otherLocationId = registerLocation("Removed Genre Other Loc");
+    RootFolderEntity root = buildTwoAlbumRoot(locationId);
+    GenreFolderEntity irish = addIrishGenre(root);
+    songLibraryRepository.storeAggregateRoot(root);
+    RootFolderEntity otherRoot = buildTwoAlbumRoot(otherLocationId);
+    addIrishGenre(otherRoot);
+    songLibraryRepository.storeAggregateRoot(otherRoot);
+
+    Set<Integer> allFolderIds =
+        Set.of(1, GENRE_ID, 3, ARTIST_ID, 102, ALBUM_ONE_ID, ALBUM_TWO_ID, 503);
+    Set<Integer> allSongIds = Set.of(SONG_A_ID, SONG_B_ID, SONG_C_ID, 9004);
+    assertEquals(allFolderIds, folderIds(locationId));
+    assertEquals(allSongIds, songRowIds(locationId));
+
+    assertTrue(root.removeChild(irish));
+    songLibraryRepository.storeAggregateRoot(root);
+
+    assertEquals(Set.of(1, GENRE_ID, ARTIST_ID, ALBUM_ONE_ID, ALBUM_TWO_ID),
+        folderIds(locationId));
+    assertEquals(Set.of(SONG_A_ID, SONG_B_ID, SONG_C_ID), songRowIds(locationId));
+    assertEquals(allFolderIds, folderIds(otherLocationId),
+        "Another location's rows with the same ids must not be deleted");
+    assertEquals(allSongIds, songRowIds(otherLocationId),
+        "Another location's rows with the same ids must not be deleted");
+  }
+
+  @Test
+  void storeAggregateRoot_deletesARemovedAlbumAndItsSongs() throws Exception {
+
+    Integer locationId = registerLocation("Removed Album Loc");
+    RootFolderEntity root = buildTwoAlbumRoot(locationId);
+    songLibraryRepository.storeAggregateRoot(root);
+
+    FolderEntity artist =
+        root.getChildFolderByName("Rock").getChildFolderByName("Artist One");
+    assertTrue(artist.removeChild(artist.getChildFolderByName("Album Two")));
+    songLibraryRepository.storeAggregateRoot(root);
+
+    assertEquals(Set.of(1, GENRE_ID, ARTIST_ID, ALBUM_ONE_ID), folderIds(locationId));
+    assertEquals(Set.of(SONG_A_ID, SONG_B_ID), songRowIds(locationId));
+  }
+
   // ── fixtures ─────────────────────────────────────────────────────────────
+
+  private GenreFolderEntity addIrishGenre(RootFolderEntity root)
+      throws EntityAlreadyExistsException {
+
+    GenreFolderEntity genre = new GenreFolderEntity(root, "Irish Music");
+    genre.setId(3);
+    root.addChildFolder(genre);
+
+    ArtistFolderEntity artist = new ArtistFolderEntity(genre, "Irish Artist");
+    artist.setId(102);
+    genre.addChildFolder(artist);
+
+    AlbumFolderEntity album = new AlbumFolderEntity(artist, "Irish Album");
+    album.setId(503);
+    artist.addChildFolder(album);
+    album.addChildSong(newSong(album, "01 - Song D.mp3", 9004, 1, 2));
+    return genre;
+  }
 
   private Integer registerLocation(String name) throws EntityDoesNotExistException {
 

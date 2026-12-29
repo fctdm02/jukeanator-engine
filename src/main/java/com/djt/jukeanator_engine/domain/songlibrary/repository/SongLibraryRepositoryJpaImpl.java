@@ -50,7 +50,8 @@ import jakarta.persistence.EntityManagerFactory;
  * across two scans, while its path is. A matched row is updated in place (via managed-entity
  * setters, so Hibernate's dirty checking only emits an {@code UPDATE} when a column actually
  * changed) and <b>keeps its existing persisted id</b>; an unmatched row is inserted; an existing
- * row whose path no longer appears in the incoming tree is deleted. Keeping the id stable across a
+ * row whose path no longer appears in the incoming tree is deleted (in bulk, see {@link
+ * #deleteRows}). Keeping the id stable across a
  * rescan matters beyond this table: {@code song_queue}, playlists, and play history all persist
  * raw {@code (locationId, albumId, songId)} triples pointing back into {@code song_library}, which
  * a full delete+reinsert would silently invalidate for every unchanged song on every rescan.
@@ -92,6 +93,8 @@ import jakarta.persistence.EntityManagerFactory;
  * @author tmyers
  */
 public final class SongLibraryRepositoryJpaImpl implements SongLibraryRepository {
+
+  private static final int DELETE_CHUNK_SIZE = 1000;
 
   private final EntityManager entityManager;
   private final TransactionTemplate transactionTemplate;
@@ -191,14 +194,31 @@ public final class SongLibraryRepositoryJpaImpl implements SongLibraryRepository
       reconcileFolderRowsRecursively(root, locationId, rootId, existingByPath, claimedIds, fallbackId,
           survivingIds);
 
-      for (SongLibraryJpaEntity existing : existingRows) {
-        if (!survivingIds.contains(existing.getId())) {
-          entityManager.remove(existing);
-        }
-      }
+      List<Integer> obsoleteIds = existingRows.stream().map(SongLibraryJpaEntity::getId)
+          .filter(id -> !survivingIds.contains(id)).toList();
+      deleteRows(locationId, obsoleteIds);
     });
 
     this.root = root;
+  }
+
+  /**
+   * Bulk-deletes the given rows. {@code EntityManager.remove} must not be used here: {@code
+   * fk_song_library_parent} is {@code ON DELETE CASCADE}, so deleting a folder's row also deletes
+   * every row beneath it, and Hibernate then fails with a {@code StaleObjectStateException} when
+   * its own delete of one of those rows affects no rows. For the same reason, the number of rows
+   * deleted is deliberately not checked.
+   */
+  private void deleteRows(Integer locationId, List<Integer> ids) {
+
+    for (int from = 0; from < ids.size(); from += DELETE_CHUNK_SIZE) {
+      entityManager
+          .createQuery("delete from SongLibraryJpaEntity e "
+              + "where e.locationId = :locationId and e.id in (:ids)")
+          .setParameter("locationId", locationId)
+          .setParameter("ids", ids.subList(from, Math.min(from + DELETE_CHUNK_SIZE, ids.size())))
+          .executeUpdate();
+    }
   }
 
   @Override
