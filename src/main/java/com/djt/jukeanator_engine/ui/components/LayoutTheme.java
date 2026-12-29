@@ -1315,6 +1315,22 @@ public class LayoutTheme {
         : computeLandscapeGenreProfile(screenW, screenH);
   }
 
+  /**
+   * Back-calculates the square genre image size that actually fits inside a grid cell of the
+   * given pixel dimensions, once the tile's own border padding and its text label underneath are
+   * subtracted. This is the single source of truth for "does the art fit the tile" — every genre
+   * grid profile below routes its final image size through here instead of assuming a size up
+   * front and hoping the grid has room for it. That guarantees the art can never be clipped by
+   * its own tile regardless of how many columns/rows the grid ends up with, which also means a
+   * future user-configurable rows × columns grid can reuse this unchanged.
+   */
+  private int solveGenreImageSize(int tileW, int tileH) {
+    int labelH = (int) Math.ceil(fontSizeGenreTileLabel * 1.4) + (genreTileLabelPadV * 2);
+    int imageSizeFromW = tileW - (genreTileInnerPad * 2);
+    int imageSizeFromH = tileH - (genreTileInnerPad * 2) - labelH;
+    return Math.max(2, Math.min(imageSizeFromW, imageSizeFromH) & ~1); // even, never rounds up
+  }
+
   private GenreGridProfile computeSmallLandscapeFixedGenreProfile(int screenW, int screenH) {
     final int FIXED_COLS = 5;
     final int FIXED_ROWS = 3;
@@ -1329,12 +1345,7 @@ public class LayoutTheme {
     int tileW = (availW - genreGridGapH * (FIXED_COLS - 1)) / FIXED_COLS;
     int tileH = (availH - genreGridGapV * (FIXED_ROWS - 1)) / FIXED_ROWS;
 
-    // The image gets whatever the tile's own padding and text label leave over. It must not be
-    // any larger than that, or the label holding it clips the art at the top and bottom.
-    int labelH = (int) Math.ceil(fontSizeGenreTileLabel * 1.4) + (genreTileLabelPadV * 2);
-    int imageSizeFromW = tileW - (genreTileInnerPad * 2);
-    int imageSizeFromH = tileH - (genreTileInnerPad * 2) - labelH;
-    int imageSize = Math.max(2, Math.min(imageSizeFromW, imageSizeFromH) & ~1); // even, never up
+    int imageSize = solveGenreImageSize(tileW, tileH);
 
     return new GenreGridProfile(FIXED_COLS, FIXED_ROWS, imageSize);
   }
@@ -1348,7 +1359,7 @@ public class LayoutTheme {
     double scale = Math.min(scaleX, scaleY);
     scale = Math.max(GENRE_SCALE_MIN, Math.min(scale, GENRE_SCALE_MAX));
 
-    int imageSize = roundEven((int) Math.round(genreImageSize * scale));
+    int targetImageSize = roundEven((int) Math.round(genreImageSize * scale));
 
     // Available height: subtract top panel, tab bar, vertical page padding (top+bottom),
     // and the genre label height below each tile (~40px incl. EmptyBorder(10,0,10,0)).
@@ -1357,15 +1368,25 @@ public class LayoutTheme {
     // Available width: subtract horizontal page padding (left+right).
     int availW = screenW - (genrePagePadH * 2);
 
-    // Tile size includes the inter-tile gap.
-    int tileW = imageSize + genreGridGapH;
-    int tileH = imageSize + genreGridGapV + GENRE_LABEL_H;
+    // Approximate tile footprint (art + its own border padding + inter-tile gap), used only to
+    // pick how many columns/rows fit at the target image size. The final image size is always
+    // solved from the real cell below, so an imprecise estimate here can never cause clipping.
+    int approxTileW = targetImageSize + (genreTileInnerPad * 2) + genreGridGapH;
+    int approxTileH = targetImageSize + (genreTileInnerPad * 2) + GENRE_LABEL_H + genreGridGapV;
 
-    int cols = Math.max(1, availW / tileW);
-    int rows = Math.max(1, availH / tileH);
+    int cols = Math.max(1, availW / approxTileW);
+    int rows = Math.max(1, availH / approxTileH);
 
     cols = Math.min(cols, GENRE_MAX_COLS_LANDSCAPE);
     rows = Math.min(rows, GENRE_MAX_ROWS_LANDSCAPE);
+
+    // Solve the image size backward from exactly how GridLayout will divide availW/availH among
+    // this many columns/rows. Previously the image size was assumed from scale alone (without
+    // ever accounting for genreTileInnerPad), so at resolutions where that let more columns fit
+    // than the tile's own left/right padding actually left room for, the art got clipped.
+    int tileW = (availW - genreGridGapH * (cols - 1)) / cols;
+    int tileH = (availH - genreGridGapV * (rows - 1)) / rows;
+    int imageSize = solveGenreImageSize(tileW, tileH);
 
     return new GenreGridProfile(cols, rows, imageSize);
   }
@@ -1377,19 +1398,24 @@ public class LayoutTheme {
     double scale = (double) screenW / CANONICAL_W;
     scale = Math.max(GENRE_SCALE_MIN, Math.min(scale, GENRE_SCALE_MAX));
 
-    int imageSize = roundEven((int) Math.round(genreImageSize * scale * genrePortraitImgReduction));
+    int targetImageSize =
+        roundEven((int) Math.round(genreImageSize * scale * genrePortraitImgReduction));
 
     int availH = screenH - topPanelHeight - tabHeight - (genrePagePadV * 2) - GENRE_LABEL_H;
     int availW = screenW - (genrePagePadH * 2);
 
-    int tileW = imageSize + genreGridGapH;
-    int tileH = imageSize + genreGridGapV + GENRE_LABEL_H;
+    int approxTileW = targetImageSize + (genreTileInnerPad * 2) + genreGridGapH;
+    int approxTileH = targetImageSize + (genreTileInnerPad * 2) + GENRE_LABEL_H + genreGridGapV;
 
-    int cols = Math.max(1, availW / tileW);
-    int rows = Math.max(1, availH / tileH);
+    int cols = Math.max(1, availW / approxTileW);
+    int rows = Math.max(1, availH / approxTileH);
 
     cols = Math.min(cols, GENRE_MAX_COLS_PORTRAIT);
     rows = Math.min(rows, GENRE_MAX_ROWS_PORTRAIT);
+
+    int tileW = (availW - genreGridGapH * (cols - 1)) / cols;
+    int tileH = (availH - genreGridGapV * (rows - 1)) / rows;
+    int imageSize = solveGenreImageSize(tileW, tileH);
 
     return new GenreGridProfile(cols, rows, imageSize);
   }
