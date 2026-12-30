@@ -59,6 +59,7 @@ import com.djt.jukeanator_engine.domain.useractivity.service.UserActivityService
 import com.djt.jukeanator_engine.ui.config.JukeANatorUserInterfaceProperties;
 import com.djt.jukeanator_engine.ui.model.CardPulseBurstTracker;
 import com.djt.jukeanator_engine.ui.model.CreditManager;
+import com.djt.jukeanator_engine.ui.model.HibernationSchedule;
 
 public class JukeANatorFrame extends JFrame {
 
@@ -311,7 +312,7 @@ public class JukeANatorFrame extends JFrame {
 
   // HIBERNATION
   private final boolean enableHibernation;
-  private final int hibernateBegin;
+  private final HibernationSchedule hibernationSchedule;
   private final int hibernateEnd;
   private HibernationWindow hibernationWindow;
   private boolean hibernationActive = false;
@@ -366,8 +367,9 @@ public class JukeANatorFrame extends JFrame {
     this.enableScreenSaver = this.jukeANatorUserInterfaceProperties.isEnableScreenSaver();
 
     this.enableHibernation = this.jukeANatorUserInterfaceProperties.isEnableHibernation();
-    this.hibernateBegin = this.jukeANatorUserInterfaceProperties.getHibernateBegin();
     this.hibernateEnd = this.jukeANatorUserInterfaceProperties.getHibernateEnd();
+    this.hibernationSchedule = new HibernationSchedule(
+        this.jukeANatorUserInterfaceProperties.getHibernateBegin(), this.hibernateEnd);
 
     initialize();
   }
@@ -915,8 +917,9 @@ public class JukeANatorFrame extends JFrame {
   }
 
   /**
-   * Shows or hides the hibernation overlay depending on whether the current wall-clock hour falls
-   * within [hibernateBegin, hibernateEnd).
+   * Shows or hides the hibernation overlay depending on whether the current wall-clock time is
+   * within the configured hours (see {@link HibernationSchedule}, which also keeps the jukebox awake
+   * on New Year's Eve).
    *
    * <p>
    * On entry: locks the song queue and stops playback so music does not run unattended overnight.
@@ -928,16 +931,7 @@ public class JukeANatorFrame extends JFrame {
    */
   private void updateHibernationState() {
 
-    int hour = java.time.LocalTime.now().getHour();
-
-    boolean inWindow;
-    if (hibernateBegin < hibernateEnd) {
-      // Normal span — e.g. 03:00 → 10:00
-      inWindow = hour >= hibernateBegin && hour < hibernateEnd;
-    } else {
-      // Overnight span — e.g. 22:00 → 06:00
-      inWindow = hour >= hibernateBegin || hour < hibernateEnd;
-    }
+    boolean inWindow = hibernationSchedule.isHibernationTime(java.time.LocalDateTime.now());
 
     if (inWindow && !hibernationActive) {
       // ── ENTERING hibernation ──────────────────────────────────────

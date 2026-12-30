@@ -281,7 +281,9 @@ public final class ApplicationSettingsCatalog {
     list.add(bool(USER_INTERFACE, "user-interface.enable-screen-saver", "Enable screen saver",
         "", RESTART));
     list.add(bool(USER_INTERFACE, "user-interface.enable-hibernation", "Enable hibernation",
-        "Blank the screen and stop playing between the hours below", RESTART));
+        "Blank the screen and stop playing between the hours below (never from noon on December 31"
+            + " until 4:30 AM on January 1)",
+        RESTART));
     list.add(hour(USER_INTERFACE, "user-interface.hibernate-begin", "Hibernate from", "", RESTART,
         isTrue("user-interface.enable-hibernation")));
     list.add(hour(USER_INTERFACE, "user-interface.hibernate-end", "Hibernate until", "", RESTART,
