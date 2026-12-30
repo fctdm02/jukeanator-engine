@@ -150,6 +150,22 @@ Use `/admin/licenses.html` (or the `/api/admin/licenses` endpoints):
 - **Revoke:** a revoked customer or machine is refused provisioning and fails the subscription
   check (legacy reply `REVOKED…`).
 
+### Renewing a jukebox that has no internet connection
+
+An offline jukebox cannot fetch its renewal, so create its `ExtendCode.CTL` and email it:
+
+1. Renew the machine in `/admin/licenses.html` as usual, and note its email, serial number and
+   paid-through quarter.
+2. In Eclipse, open `ExtendCodeGenerator` (`src/test/java`, package `domain.license.legacy`),
+   choose Run As, Java Application, and answer the three prompts in the Console view. It is under
+   `src/test` so that it never ships in the customer WAR.
+3. Email the `ExtendCode.CTL` it writes under `C:\extendcodes\<email>\<serial number>`.
+4. The customer replaces the existing `ExtendCode.CTL` in the folder that holds `JukeANator.CTL`
+   (normally `C:\kiosk\data`; `C:\kiosk` for the legacy application) and restarts the jukebox.
+
+The file only works on the computer with that serial number, and the email must match the one
+registered on the jukebox (the legacy application also compares upper/lower case).
+
 License types: `R`/`A` subscription (legacy "ASCAP mode"; remote / standalone), `C` commercial,
 `P` professional (non-commercial), `L` lite.
 
