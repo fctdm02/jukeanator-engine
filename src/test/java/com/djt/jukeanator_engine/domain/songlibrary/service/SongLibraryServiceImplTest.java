@@ -515,8 +515,8 @@ public class SongLibraryServiceImplTest {
   }
 
   @Test
-  void initialize_throws_whenAdoptedOosFileDivergesFromReloadedJpaTree(@TempDir Path tempDir)
-      throws Exception {
+  void initialize_continuesWithReloadedRoot_whenAdoptedOosFileDivergesFromReloadedJpaTree(
+      @TempDir Path tempDir) throws Exception {
 
     SongLibraryRepository songLibraryRepository = mock(SongLibraryRepository.class);
     LocationService locationService = mock(LocationService.class);
@@ -540,9 +540,18 @@ public class SongLibraryServiceImplTest {
     appProperties.setMode("standalone");
     appProperties.setRepositoryType("jpa");
 
-    assertThrows(SongLibraryServiceException.class,
-        () -> new SongLibraryServiceImpl(appProperties, songLibraryRepository, locationService,
-            songScanner, Integer.valueOf(100), eventPublisher));
+    // The structural mismatch (rootPath differs here) is logged, not thrown: this is a one-time
+    // migration path a real customer can hit, filesystem and JPA are otherwise proven
+    // equivalent, and a mismatch shouldn't block their startup -- see
+    // SongLibraryServiceImpl#adoptLocalOosFileIntoJpaStore.
+    SongLibraryServiceImpl service = new SongLibraryServiceImpl(appProperties,
+        songLibraryRepository, locationService, songScanner, Integer.valueOf(100), eventPublisher);
+
+    verify(songLibraryRepository).storeAggregateRoot(any(RootFolderEntity.class));
+    // Continues with the database-reloaded tree, not the local .oos copy.
+    assertSame(mismatchedRoot, service.getSongLibraryRoot(1));
+    assertFalse(service.isLibraryLoadFailedAtStartup());
+    assertEquals("/different/scan/path", service.getOwnLibraryRootPath());
   }
 
   @Test

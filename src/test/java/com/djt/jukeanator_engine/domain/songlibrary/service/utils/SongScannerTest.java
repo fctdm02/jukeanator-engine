@@ -544,6 +544,22 @@ public class SongScannerTest {
     assertTrue(metadataLines.contains("ReleaseDate=1990"));
   }
 
+  @Test
+  public void scanFileSystemForSongsContinuesWhenInternetMetadataLookupFails(@TempDir Path root)
+      throws IOException {
+
+    writeFile(root.resolve("ArtistA/AlbumA"), "ArtistA-01-SongOne.mp3");
+    writeFile(root.resolve("ArtistB/AlbumB"), "ArtistB-01-SongOne.mp3");
+
+    when(musicBrainzClientWrapper.searchForAlbumMetadata(anyString(), anyString(), anyBoolean(),
+        anyInt())).thenThrow(new RuntimeException("MusicBrainz web server is currently busy"));
+
+    SongScanner scanner = newScanner(false, false, false);
+    RootFolderEntity result = scanner.scanFileSystemForSongs(root.toString());
+
+    assertEquals(2, result.getAllAlbums().size());
+  }
+
   // =========================================================================================
   // legacy ".metadata" file migration
   // =========================================================================================

@@ -2,6 +2,7 @@ package com.djt.jukeanator_engine.domain.songlibrary.service.utils;
 
 import java.util.ArrayList;
 import java.util.HashSet;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Objects;
 import java.util.Set;
@@ -51,12 +52,51 @@ public final class SongLibraryStructuralComparator {
     return differences;
   }
 
+  /** Cap on how many missing/unexpected entries are listed per differing category. */
+  private static final int MAX_SAMPLE_ENTRIES = 20;
+
   private static void diff(List<String> differences, String label, List<String> expected,
       List<String> actual) {
 
-    if (!expected.equals(actual)) {
-      differences.add(label + " differ:\n  expected=" + expected + "\n  actual=" + actual);
+    if (expected.equals(actual)) {
+      return;
     }
+
+    Set<String> expectedSet = new LinkedHashSet<>(expected);
+    Set<String> actualSet = new LinkedHashSet<>(actual);
+
+    List<String> missingFromActual =
+        expectedSet.stream().filter(e -> !actualSet.contains(e)).toList();
+    List<String> unexpectedInActual =
+        actualSet.stream().filter(a -> !expectedSet.contains(a)).toList();
+
+    StringBuilder message = new StringBuilder(label).append(" differ: expected ")
+        .append(expected.size()).append(" entries, actual ").append(actual.size())
+        .append(" entries");
+    if (!missingFromActual.isEmpty()) {
+      message.append("; missing from actual (").append(missingFromActual.size()).append("): ")
+          .append(sample(missingFromActual));
+    }
+    if (!unexpectedInActual.isEmpty()) {
+      message.append("; unexpected in actual (").append(unexpectedInActual.size()).append("): ")
+          .append(sample(unexpectedInActual));
+    }
+    if (missingFromActual.isEmpty() && unexpectedInActual.isEmpty()) {
+      // Same set of entries, but the lists disagree -- e.g. a duplicate appearing a different
+      // number of times on each side.
+      message.append("; same entries present on both sides but with differing duplicate counts "
+          + "or ordering");
+    }
+    differences.add(message.toString());
+  }
+
+  private static String sample(List<String> entries) {
+
+    if (entries.size() <= MAX_SAMPLE_ENTRIES) {
+      return entries.toString();
+    }
+    return entries.subList(0, MAX_SAMPLE_ENTRIES) + " ... ("
+        + (entries.size() - MAX_SAMPLE_ENTRIES) + " more)";
   }
 
   private static List<String> describeGenres(RootFolderEntity root) {

@@ -296,9 +296,15 @@ public final class SongScanner {
           song.setArtistName(stripNonPrintableCharacters(songArtistName));
         }
 
-        ArtistFromSongEntity artistFromSong = rootFolder.getArtistFromSong(songArtistName);
+        // Group by song.getArtistName() -- the already-stripped value just set above -- rather
+        // than the raw songArtistName. A hidden non-printable character surviving only in the
+        // raw name would otherwise name this ArtistFromSongEntity differently from the clean
+        // name a JPA reload re-derives from the persisted (stripped) song.artistName column,
+        // producing a false structural mismatch between the two trees.
+        String groupingArtistName = song.getArtistName();
+        ArtistFromSongEntity artistFromSong = rootFolder.getArtistFromSong(groupingArtistName);
         if (artistFromSong == null) {
-          artistFromSong = new ArtistFromSongEntity(rootFolder, songArtistName);
+          artistFromSong = new ArtistFromSongEntity(rootFolder, groupingArtistName);
           artistFromSong.setId(nextId++);
           artistFromSong.addAlbum(album);
           rootFolder.addArtistFromSong(artistFromSong);
@@ -372,7 +378,8 @@ public final class SongScanner {
       if (!disableInternetSearch && !skipSlowLookups && !monitor.isSkipInternetLookups()
           && (!hasValidCoverArt || (requiresMetadata && !hasValidMetadata))) {
 
-        List<AlbumMetadataDto> albumMetadataResults = searchInternetForAlbumMetadata(album);
+        List<AlbumMetadataDto> albumMetadataResults =
+            tryInternetMetadataSearch(albumPath, album);
 
         if (!hasValidCoverArt && !albumMetadataResults.isEmpty() && albumFolderWritable) {
 
@@ -422,6 +429,21 @@ public final class SongScanner {
 
   public void downloadCoverArt(String coverArtPath, String coverArtUrl) {
     this.coverArtDownloader.downloadCoverArt(coverArtPath, coverArtUrl);
+  }
+
+  /**
+   * Runs an internet metadata lookup for one album. A failure (the provider down, rate-limited,
+   * etc.) is logged and the scan carries on without that album's lookup, the same way
+   * tryAlbumFolderWrite does for a failed write.
+   */
+  private List<AlbumMetadataDto> tryInternetMetadataSearch(String albumPath, AlbumFolderEntity album) {
+    try {
+      return searchInternetForAlbumMetadata(album);
+    } catch (RuntimeException e) {
+      log.warn("Could not look up metadata online for album [{}]; continuing the scan without it: {}",
+          albumPath, e.toString());
+      return List.of();
+    }
   }
 
   public List<AlbumMetadataDto> searchInternetForAlbumMetadata(AlbumFolderEntity album) {
