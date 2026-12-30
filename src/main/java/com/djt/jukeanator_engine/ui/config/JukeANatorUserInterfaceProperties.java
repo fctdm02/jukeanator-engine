@@ -68,6 +68,16 @@ public class JukeANatorUserInterfaceProperties {
   private boolean showLegacyHomeView = true;
 
   //
+  // HOME GRID
+  //
+  // If true, the Home tab's normal (non-Legacy) album-tile grid uses the fixed columns/rows
+  // below instead of the resolution/orientation-aware auto layout. Cover art always scales to
+  // fit either way.
+  private boolean homeGridOverrideEnabled = false;
+  private int homeGridColumns = 4;
+  private int homeGridRows = 2;
+
+  //
   // GENRE GRID
   //
   // If true, the genre-landing-page grid uses the fixed columns/rows below instead of the
@@ -263,6 +273,30 @@ public class JukeANatorUserInterfaceProperties {
 
   public void setShowLegacyHomeView(boolean showLegacyHomeView) {
     this.showLegacyHomeView = showLegacyHomeView;
+  }
+
+  public boolean isHomeGridOverrideEnabled() {
+    return homeGridOverrideEnabled;
+  }
+
+  public void setHomeGridOverrideEnabled(boolean homeGridOverrideEnabled) {
+    this.homeGridOverrideEnabled = homeGridOverrideEnabled;
+  }
+
+  public int getHomeGridColumns() {
+    return homeGridColumns;
+  }
+
+  public void setHomeGridColumns(int homeGridColumns) {
+    this.homeGridColumns = homeGridColumns;
+  }
+
+  public int getHomeGridRows() {
+    return homeGridRows;
+  }
+
+  public void setHomeGridRows(int homeGridRows) {
+    this.homeGridRows = homeGridRows;
   }
 
   public boolean isGenreGridOverrideEnabled() {

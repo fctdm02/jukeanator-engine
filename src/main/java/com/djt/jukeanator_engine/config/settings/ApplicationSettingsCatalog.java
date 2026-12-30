@@ -321,6 +321,18 @@ public final class ApplicationSettingsCatalog {
     list.add(bool(USER_INTERFACE, "user-interface.show-legacy-home-view",
         "Show legacy home view", "The Home tab starts in the Legacy view", RESTART));
 
+    Predicate<Function<String, Object>> homeGridOverride =
+        isTrue("user-interface.home-grid-override-enabled");
+    list.add(bool(USER_INTERFACE, "user-interface.home-grid-override-enabled",
+        "Override home grid size",
+        "Use a fixed columns x rows for the Home tab's normal album grid instead of auto-sizing "
+            + "to the screen",
+        RESTART));
+    list.add(integer(USER_INTERFACE, "user-interface.home-grid-columns", "Home grid columns",
+        "Number of album columns per page on the Home tab", 1, 10, RESTART, homeGridOverride));
+    list.add(integer(USER_INTERFACE, "user-interface.home-grid-rows", "Home grid rows",
+        "Number of album rows per page on the Home tab", 1, 8, RESTART, homeGridOverride));
+
     Predicate<Function<String, Object>> genreGridOverride =
         isTrue("user-interface.genre-grid-override-enabled");
     list.add(bool(USER_INTERFACE, "user-interface.genre-grid-override-enabled",

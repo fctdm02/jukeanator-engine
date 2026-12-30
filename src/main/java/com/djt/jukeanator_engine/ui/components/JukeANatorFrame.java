@@ -472,7 +472,14 @@ public class JukeANatorFrame extends JFrame {
     // screenWidth / screenHeight are already populated from GraphicsEnvironment
     // at field-initialisation time (lines 158-162 in the original).
     LayoutTheme.install(LayoutTheme.forScreen(screenWidth, screenHeight));
-    albumGridProfile = LayoutTheme.get().homeGridProfile(screenWidth, screenHeight);
+
+    LayoutTheme.GridOverride homeGridOverride =
+        jukeANatorUserInterfaceProperties.isHomeGridOverrideEnabled()
+            ? new LayoutTheme.GridOverride(jukeANatorUserInterfaceProperties.getHomeGridColumns(),
+                jukeANatorUserInterfaceProperties.getHomeGridRows())
+            : LayoutTheme.GridOverride.AUTO;
+    albumGridProfile =
+        LayoutTheme.get().homeGridProfile(screenWidth, screenHeight, homeGridOverride);
 
     LayoutTheme.GridOverride legacyGridOverride =
         jukeANatorUserInterfaceProperties.isLegacyGridOverrideEnabled()

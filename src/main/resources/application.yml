@@ -258,6 +258,10 @@ user-interface:
   # SCROLL BARS
   use-big-scrollbars: true # JFC/Swing kiosk only: if true, uses wide touch-friendly scroll bars; if false, the normal (mouse-sized) scroll bars
   show-legacy-home-view: true # JFC/Swing kiosk only: if true, the Home tab starts in (and returns to after inactivity) the Legacy view
+  # HOME GRID
+  home-grid-override-enabled: false # JFC/Swing kiosk only: if true, the Home tab's normal album grid uses the fixed columns/rows below instead of auto-sizing to the screen
+  home-grid-columns: 4
+  home-grid-rows: 2
   # GENRE GRID
   genre-grid-override-enabled: false # JFC/Swing kiosk only: if true, the genre grid uses the fixed columns/rows below instead of auto-sizing to the screen
   genre-grid-columns: 5

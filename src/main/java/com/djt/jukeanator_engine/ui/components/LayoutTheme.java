@@ -865,28 +865,43 @@ public class LayoutTheme {
    * @return a {@link GridProfile} ready to pass to {@link HomePanel} / {@link AlbumGridPanel}
    */
   public GridProfile homeGridProfile(int screenW, int screenH) {
+    return homeGridProfile(screenW, screenH, GridOverride.AUTO);
+  }
+
+  /**
+   * Computes a {@link GridProfile} for the given screen dimensions, optionally overriding the
+   * auto-computed columns/rows with a fixed value (see {@link GridOverride}). Cover art always
+   * scales to fit whatever columns/rows are in play, overridden or not.
+   *
+   * @param screenW current screen width in pixels
+   * @param screenH current screen height in pixels
+   * @param override fixed columns/rows to use instead of the auto algorithm, or
+   *        {@link GridOverride#AUTO}
+   * @return a {@link GridProfile} ready to pass to {@link HomePanel} / {@link AlbumGridPanel}
+   */
+  public GridProfile homeGridProfile(int screenW, int screenH, GridOverride override) {
 
     boolean portrait = screenH > screenW;
 
     if (portrait) {
-      return computePortraitProfile(screenW, screenH);
+      return computePortraitProfile(screenW, screenH, override);
     } else if (screenW <= 1366 && screenH <= 1024) {
       // ── Item 2 : 1024 × 768 (and similar small landscape screens, e.g. 1280 × 1024) ──
       // Fix: derive a tight grid (rows fixed at 2; cols scaled with screen width) so
       // tiles are large enough to be tappable and album names are not clipped.
-      return computeSmallLandscapeProfile(screenW, screenH);
+      return computeSmallLandscapeProfile(screenW, screenH, override);
     } else {
-      return computeLandscapeProfile(screenW, screenH);
+      return computeLandscapeProfile(screenW, screenH, override);
     }
   }
 
   // ── Landscape ─────────────────────────────────────────────────────────────
 
-  private GridProfile computeLandscapeProfile(int screenW, int screenH) {
+  private GridProfile computeLandscapeProfile(int screenW, int screenH, GridOverride override) {
 
-    // Grid dimensions are fixed at the landscape caps (4 cols × 2 rows).
-    final int cols = GRID_MAX_COLS_LANDSCAPE;
-    final int rows = GRID_MAX_ROWS_LANDSCAPE;
+    // Grid dimensions default to the landscape caps (4 cols × 2 rows) unless overridden.
+    int cols = Math.max(1, override.cols() != null ? override.cols() : GRID_MAX_COLS_LANDSCAPE);
+    int rows = Math.max(1, override.rows() != null ? override.rows() : GRID_MAX_ROWS_LANDSCAPE);
 
     // ── Height axis ─────────────────────────────────────────────────────────
     // Deduct all fixed chrome to find the height available to the grid panel.
@@ -922,15 +937,15 @@ public class LayoutTheme {
    * Fraction of each tile's available art area that the cover image fills. Values below 1.0 leave
    * visible padding around the image so it doesn't press flush against the tile edges.
    */
-  private static final double ART_FILL_FACTOR = 0.90;
+  static final double ART_FILL_FACTOR = 0.90;
 
   // ── Portrait ──────────────────────────────────────────────────────────────
 
-  private GridProfile computePortraitProfile(int screenW, int screenH) {
+  private GridProfile computePortraitProfile(int screenW, int screenH, GridOverride override) {
 
-    // Portrait grid is always 2 columns × 4 rows regardless of resolution.
-    final int cols = 2;
-    final int rows = 4;
+    // Portrait grid defaults to 2 columns × 4 rows regardless of resolution, unless overridden.
+    int cols = Math.max(1, override.cols() != null ? override.cols() : 2);
+    int rows = Math.max(1, override.rows() != null ? override.rows() : 4);
 
     // Derive art size cell-aware (same formula as computeSmallLandscapeProfile)
     // so tiles always fill their cells and art is never over- or under-sized.
@@ -985,11 +1000,16 @@ public class LayoutTheme {
    * <p>
    * {@code artSize = min(artH, artW)}, rounded down to an even integer.
    */
-  private GridProfile computeSmallLandscapeProfile(int screenW, int screenH) {
+  private GridProfile computeSmallLandscapeProfile(int screenW, int screenH,
+      GridOverride override) {
 
-    int cols = Math.round(screenW / (float) SMALL_LANDSCAPE_BASE_W * GRID_MAX_COLS_SMALL_LANDSCAPE);
-    cols = Math.max(GRID_MIN_COLS_SMALL_LANDSCAPE, Math.min(cols, GRID_MAX_COLS_SMALL_LANDSCAPE_CAP));
-    final int rows = GRID_MAX_ROWS_SMALL_LANDSCAPE; // 2
+    int autoCols =
+        Math.round(screenW / (float) SMALL_LANDSCAPE_BASE_W * GRID_MAX_COLS_SMALL_LANDSCAPE);
+    autoCols = Math.max(GRID_MIN_COLS_SMALL_LANDSCAPE,
+        Math.min(autoCols, GRID_MAX_COLS_SMALL_LANDSCAPE_CAP));
+    int cols = Math.max(1, override.cols() != null ? override.cols() : autoCols);
+    int rows =
+        Math.max(1, override.rows() != null ? override.rows() : GRID_MAX_ROWS_SMALL_LANDSCAPE);
 
     // ── Height axis ────────────────────────────────────────────────────────────
     //
@@ -1051,10 +1071,10 @@ public class LayoutTheme {
   static final int GRID_BORDER_H = 24;
 
   /** Top + bottom of the tile's own {@code EmptyBorder(1,1,1,1)} (1+1=2 px). */
-  private static final int TILE_BORDER_V = 2;
+  static final int TILE_BORDER_V = 2;
 
   /** Left + right of the tile's own {@code EmptyBorder(1,1,1,1)} (1+1=2 px). */
-  private static final int TILE_BORDER_H = 2;
+  static final int TILE_BORDER_H = 2;
 
 
   // Adjust these if the fixed-chrome heights change or the aesthetics need tuning.
@@ -1069,23 +1089,23 @@ public class LayoutTheme {
    * Approximate height of the album-name + artist-name text panel below each tile. Two lines ×
    * ~16px each, plus 6px top/bottom padding = ~44px.
    */
-  private static final int TILE_TEXT_H = 44;
+  static final int TILE_TEXT_H = 44;
 
   /**
    * Tile text panel height for small-landscape mode, where the album label font is reduced to 11 pt
    * and the artist label stays at 12 pt. Two lines × ~14px each, plus ~8px padding = ~36px. Used
    * only by {@link #computeSmallLandscapeProfile}.
    */
-  private static final int SMALL_LANDSCAPE_TILE_TEXT_H = 36;
+  static final int SMALL_LANDSCAPE_TILE_TEXT_H = 36;
 
   // Maximum grid dimensions for landscape
-  private static final int GRID_MAX_COLS_LANDSCAPE = 4;
-  private static final int GRID_MAX_ROWS_LANDSCAPE = 2;
+  static final int GRID_MAX_COLS_LANDSCAPE = 4;
+  static final int GRID_MAX_ROWS_LANDSCAPE = 2;
   /**
    * Canonical reference width for the small-landscape column-count formula — 1024 × 768 is the
    * resolution {@link #GRID_MAX_COLS_SMALL_LANDSCAPE} was tuned against.
    */
-  private static final int SMALL_LANDSCAPE_BASE_W = 1024;
+  static final int SMALL_LANDSCAPE_BASE_W = 1024;
 
   /**
    * Slope reference for the small-landscape column-scaling formula: columns grow at this rate per
@@ -1094,20 +1114,20 @@ public class LayoutTheme {
    * determines the column count across the whole small-landscape band (1024–1366 px wide); the
    * slope only takes over for hypothetically wider "small" screens.
    */
-  private static final int GRID_MAX_COLS_SMALL_LANDSCAPE = 3;
+  static final int GRID_MAX_COLS_SMALL_LANDSCAPE = 3;
 
   /**
    * Minimum column count for every small-landscape screen, canonically at 1024 × 768. 4 columns × 2
    * rows keeps tiles tappable while always showing the full, square cover art (art is scaled down,
    * never cropped, to fit).
    */
-  private static final int GRID_MIN_COLS_SMALL_LANDSCAPE = 4;
+  static final int GRID_MIN_COLS_SMALL_LANDSCAPE = 4;
 
   /** Rows are fixed for every small-landscape screen — these are 2-row touch grids. */
-  private static final int GRID_MAX_ROWS_SMALL_LANDSCAPE = 2;
+  static final int GRID_MAX_ROWS_SMALL_LANDSCAPE = 2;
 
   /** Upper bound on small-landscape columns so very wide "small" screens don't over-paginate. */
-  private static final int GRID_MAX_COLS_SMALL_LANDSCAPE_CAP = 5;
+  static final int GRID_MAX_COLS_SMALL_LANDSCAPE_CAP = 5;
 
   // ── Utility ───────────────────────────────────────────────────────────────
 

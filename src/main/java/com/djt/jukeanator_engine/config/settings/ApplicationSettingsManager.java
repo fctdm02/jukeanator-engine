@@ -231,6 +231,12 @@ public class ApplicationSettingsManager {
         v -> ui.setUseBigScrollbars((Boolean) v));
     bind("user-interface.show-legacy-home-view", ui::isShowLegacyHomeView,
         v -> ui.setShowLegacyHomeView((Boolean) v));
+    bind("user-interface.home-grid-override-enabled", ui::isHomeGridOverrideEnabled,
+        v -> ui.setHomeGridOverrideEnabled((Boolean) v));
+    bind("user-interface.home-grid-columns", ui::getHomeGridColumns,
+        v -> ui.setHomeGridColumns((Integer) v));
+    bind("user-interface.home-grid-rows", ui::getHomeGridRows,
+        v -> ui.setHomeGridRows((Integer) v));
     bind("user-interface.genre-grid-override-enabled", ui::isGenreGridOverrideEnabled,
         v -> ui.setGenreGridOverrideEnabled((Boolean) v));
     bind("user-interface.genre-grid-columns", ui::getGenreGridColumns,
