@@ -1,9 +1,17 @@
 For most people, the best choice is **RustDesk** for the full desktop, plus **SSH** for command-line work. RustDesk is free and open source, shows the real screen, and works on a LAN or over the internet without router changes.
 
 **RustDesk (full desktop)**
-1. On both PCs, download the `.deb` from the official RustDesk GitHub releases page and double-click it to install.
-2. On the PC to be controlled, open RustDesk and note its ID. For access when nobody is there, set a permanent password under Settings, Security.
-3. On the other PC, enter that ID, connect and type the password.
+1. On both PCs, go to the official RustDesk GitHub releases page and, in the **Ubuntu** column (not "Windows" or any other OS), click **Download** for your architecture — this is the `.deb` package; Linux Mint is Ubuntu-based so this is the right one. It will land in `~/Downloads` by default.
+2. Install it from a terminal:
+
+```bash
+cd ~/Downloads
+sudo dpkg -i rustdesk*.deb
+sudo apt install -f
+```
+
+3. On the PC to be controlled, open RustDesk and note its ID. For access when nobody is there, set a permanent password under Settings, Security.
+4. On the other PC, enter that ID, connect and type the password.
 
 By default, RustDesk uses public servers to set up connections, and sometimes to relay the encrypted traffic. To stay entirely on your LAN, enable direct IP access in the Security settings and connect by IP address.
 
