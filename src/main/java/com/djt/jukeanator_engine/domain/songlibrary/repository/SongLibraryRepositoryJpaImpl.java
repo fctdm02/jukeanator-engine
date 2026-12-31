@@ -193,17 +193,29 @@ public final class SongLibraryRepositoryJpaImpl implements SongLibraryRepository
 
       Set<Integer> survivingIds = new HashSet<>();
 
+      // New rows are queued here rather than persisted immediately -- see the comment below for why.
+      List<SongLibraryJpaEntity> rowsToInsert = new ArrayList<>();
+
       Integer rootId = reconcileRow(SongLibraryJpaEntity.LibraryItemType.ROOT,
           root.getNaturalIdentity(), locationId, null, root.getRootPath(), root.getId(),
-          existingByPath, claimedIds, fallbackId, row -> {}, survivingIds);
+          existingByPath, claimedIds, fallbackId, row -> {}, survivingIds, rowsToInsert);
       root.setId(rootId);
 
       reconcileFolderRowsRecursively(root, locationId, rootId, existingByPath, claimedIds, fallbackId,
-          survivingIds);
+          survivingIds, rowsToInsert);
 
       List<Integer> obsoleteIds = existingRows.stream().map(SongLibraryJpaEntity::getId)
           .filter(id -> !survivingIds.contains(id)).toList();
+
+      // Obsolete rows must be deleted *before* any new row is persisted. A rename can produce a new
+      // row whose unique key (locationId, parentFolderId, name) the database's collation considers a
+      // duplicate of the very row being replaced, even when the two names differ at the byte level
+      // (e.g. only by an invisible Unicode control character, which utf8mb4_0900_ai_ci -- like most
+      // Unicode collations -- disregards for comparison purposes). Persisting the new row first would
+      // let Hibernate's auto-flush-before-query behavior send that INSERT to the database before this
+      // bulk DELETE runs, colliding with the still-present old row on uq_song_library.
       deleteRows(locationId, obsoleteIds);
+      rowsToInsert.forEach(entityManager::persist);
     });
 
     this.root = root;
@@ -406,7 +418,7 @@ public final class SongLibraryRepositoryJpaImpl implements SongLibraryRepository
 
   private void reconcileFolderRowsRecursively(FolderEntity parent, Integer locationId, Integer parentId,
       Map<String, SongLibraryJpaEntity> existingByPath, Set<Integer> claimedIds, AtomicInteger fallbackId,
-      Set<Integer> survivingIds) {
+      Set<Integer> survivingIds, List<SongLibraryJpaEntity> rowsToInsert) {
 
     for (FolderEntity child : parent.getChildFolders()) {
 
@@ -414,10 +426,10 @@ public final class SongLibraryRepositoryJpaImpl implements SongLibraryRepository
         Integer albumId = reconcileRow(SongLibraryJpaEntity.LibraryItemType.ALBUM,
             albumFolder.getNaturalIdentity(), locationId, parentId, albumFolder.getName(),
             albumFolder.getId(), existingByPath, claimedIds, fallbackId,
-            row -> applyAlbumFields(row, albumFolder), survivingIds);
+            row -> applyAlbumFields(row, albumFolder), survivingIds, rowsToInsert);
         albumFolder.setId(albumId);
         reconcileSongRows(albumFolder, locationId, albumId, existingByPath, claimedIds, fallbackId,
-            survivingIds);
+            survivingIds, rowsToInsert);
         continue;
       }
 
@@ -433,17 +445,17 @@ public final class SongLibraryRepositoryJpaImpl implements SongLibraryRepository
 
       Integer childId = reconcileRow(discriminator, child.getNaturalIdentity(), locationId, parentId,
           child.getName(), child.getId(), existingByPath, claimedIds, fallbackId, row -> {},
-          survivingIds);
+          survivingIds, rowsToInsert);
       child.setId(childId);
 
       reconcileFolderRowsRecursively(child, locationId, childId, existingByPath, claimedIds, fallbackId,
-          survivingIds);
+          survivingIds, rowsToInsert);
     }
   }
 
   private void reconcileSongRows(AlbumFolderEntity album, Integer locationId, Integer albumId,
       Map<String, SongLibraryJpaEntity> existingByPath, Set<Integer> claimedIds, AtomicInteger fallbackId,
-      Set<Integer> survivingIds) {
+      Set<Integer> survivingIds, List<SongLibraryJpaEntity> rowsToInsert) {
 
     for (SongFileEntity song : album.getChildSongs()) {
 
@@ -454,7 +466,7 @@ public final class SongLibraryRepositoryJpaImpl implements SongLibraryRepository
       };
       Integer songId = reconcileRow(type,
           song.getNaturalIdentity(), locationId, albumId, song.getName(), song.getId(), existingByPath,
-          claimedIds, fallbackId, row -> applySongFields(row, song), survivingIds);
+          claimedIds, fallbackId, row -> applySongFields(row, song), survivingIds, rowsToInsert);
       song.setId(songId);
     }
   }
@@ -465,12 +477,15 @@ public final class SongLibraryRepositoryJpaImpl implements SongLibraryRepository
    * only issues an {@code UPDATE} for columns that actually changed) and keeps its existing id. No
    * match means an insert: the node's own incoming id is kept unless it collides with an id
    * that's already claimed (by a match elsewhere in the tree, or by an earlier new node in this
-   * same store), in which case it's renumbered from {@code fallbackId}.
+   * same store), in which case it's renumbered from {@code fallbackId}. The new row is appended to
+   * {@code rowsToInsert} rather than persisted here -- see the comment in {@link
+   * #storeAggregateRoot} on why insertion is deferred until after obsolete rows are deleted.
    */
   private Integer reconcileRow(SongLibraryJpaEntity.LibraryItemType type, String naturalIdentity,
       Integer locationId, Integer parentId, String name, Integer incomingId,
       Map<String, SongLibraryJpaEntity> existingByPath, Set<Integer> claimedIds, AtomicInteger fallbackId,
-      Consumer<SongLibraryJpaEntity> applyTypeSpecificFields, Set<Integer> survivingIds) {
+      Consumer<SongLibraryJpaEntity> applyTypeSpecificFields, Set<Integer> survivingIds,
+      List<SongLibraryJpaEntity> rowsToInsert) {
 
     SongLibraryJpaEntity existing = existingByPath.get(naturalIdentity.toLowerCase());
 
@@ -491,7 +506,7 @@ public final class SongLibraryRepositoryJpaImpl implements SongLibraryRepository
 
     SongLibraryJpaEntity row = new SongLibraryJpaEntity(locationId, finalId, name, parentId, type);
     applyTypeSpecificFields.accept(row);
-    entityManager.persist(row);
+    rowsToInsert.add(row);
     survivingIds.add(finalId);
     return finalId;
   }

@@ -1990,6 +1990,11 @@ public class JukeANatorFrame extends JFrame {
     }
 
     @Override
+    public SongDto nowPlayingSong() {
+      return currentNowPlayingSong;
+    }
+
+    @Override
     public void setShowVideoAvailable(boolean available) {
       if (showVideoButton.isVisible() != available) {
         showVideoButton.setVisible(available);

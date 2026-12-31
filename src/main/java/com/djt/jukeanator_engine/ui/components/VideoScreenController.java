@@ -51,6 +51,9 @@ class VideoScreenController implements VideoScreen {
 
     ImageIcon screenSaverCover();
 
+    /** The song actually playing now, per the player, or null; reconciled against every tick. */
+    SongDto nowPlayingSong();
+
     void hideScreenSaver();
 
     /** The "Show Video" button on the main screen. */
@@ -242,6 +245,7 @@ class VideoScreenController implements VideoScreen {
   private void tick() {
 
     ticks++;
+    reconcileNowPlaying();
     if (ticks % DISPLAY_CHECK_TICKS == 0) {
       checkDisplays(!policy.isVideoPlaying());
     }
@@ -249,6 +253,19 @@ class VideoScreenController implements VideoScreen {
       window.moveScreenSaverCover();
     }
     update();
+  }
+
+  /**
+   * Catches up with the player if a playback-started/stopped event was ever missed or arrived out
+   * of order (e.g. a stale {@code songEndTimer} firing after a new song already replaced it): on
+   * every tick, compares what this screen shows against what is actually playing, and applies the
+   * real song if they disagree instead of waiting for the next event to self-correct.
+   */
+  private void reconcileNowPlaying() {
+    SongDto actual = host.nowPlayingSong();
+    if (!java.util.Objects.equals(actual, song)) {
+      setNowPlaying(actual);
+    }
   }
 
   /**

@@ -7511,6 +7511,7 @@
   let streamSongKey = null;       // which song streamAudio holds
   let streamSyncTimer = null;
   let streamSyncInFlight = null;
+  let streamSyncAgain = false;    // a push arrived while a sync was already in flight
   let streamWaitingForGesture = false;
 
   /** True when this device should be streaming right now. */
@@ -7900,7 +7901,19 @@
       return Promise.resolve();
     }
     if (!streamSyncInFlight) {
-      streamSyncInFlight = doSyncStreamToDevice().finally(() => { streamSyncInFlight = null; });
+      streamSyncInFlight = doSyncStreamToDevice().finally(() => {
+        streamSyncInFlight = null;
+        // A Now Playing push arrived while the request above was still on the wire: its result
+        // may already be stale (e.g. fetched just before the jukebox moved to the next song), so
+        // run one more sync right away instead of leaving the picture/audio wrong until the next
+        // periodic sync or retry.
+        if (streamSyncAgain) {
+          streamSyncAgain = false;
+          syncStreamToDevice();
+        }
+      });
+    } else {
+      streamSyncAgain = true;
     }
     return streamSyncInFlight;
   }
