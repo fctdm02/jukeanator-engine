@@ -21,6 +21,7 @@ import androidx.media3.common.util.UnstableApi;
 import androidx.media3.exoplayer.ExoPlayer;
 import androidx.media3.session.MediaSession;
 import androidx.media3.session.MediaSessionService;
+import com.getcapacitor.JSObject;
 import com.jukeanator.app.MainActivity;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
@@ -95,6 +96,8 @@ public class StreamPlayerService extends MediaSessionService {
   private boolean requestedPlayWhenReady;
   private boolean pollInFlight;
   private String lastJukeboxStatus;
+  /** The last streamStatus answer, for {@link #position()}. */
+  private JSONObject lastStatus;
   /** When the jukebox was first seen with nothing playing (elapsedRealtime), or 0. */
   private long jukeboxIdleSinceMs;
 
@@ -112,6 +115,9 @@ public class StreamPlayerService extends MediaSessionService {
         .setWakeMode(C.WAKE_MODE_NETWORK)
         .build();
     player.addListener(new PlayerListener());
+    // The Web UI shows the picture of a video; this player only needs its sound.
+    player.setTrackSelectionParameters(player.getTrackSelectionParameters().buildUpon()
+        .setTrackTypeDisabled(C.TRACK_TYPE_VIDEO, true).build());
 
     Intent open = new Intent(this, MainActivity.class)
         .setFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP | Intent.FLAG_ACTIVITY_CLEAR_TOP);
@@ -224,6 +230,23 @@ public class StreamPlayerService extends MediaSessionService {
     });
   }
 
+  /** See StreamPlayerPlugin.getPosition. Main thread. */
+  JSObject position() {
+    JSObject result = new JSObject();
+    if (player == null || settings == null) {
+      return result;
+    }
+    if (currentKey != null && player.getPlaybackState() != Player.STATE_IDLE) {
+      result.put("songKey", currentKey);
+      result.put("positionMs", player.getCurrentPosition());
+      result.put("playing", player.isPlaying());
+    }
+    if (lastStatus != null) {
+      result.put("status", lastStatus);
+    }
+    return result;
+  }
+
   void stopStreaming(String reason) {
     main.post(() -> {
       if (settings == null) {
@@ -232,6 +255,7 @@ public class StreamPlayerService extends MediaSessionService {
       StreamPlayerLog.add("stop: " + reason);
       settings = null;
       token = null;
+      lastStatus = null;
       currentKey = null;
       endedKey = null;
       main.removeCallbacks(pollRunnable);
@@ -306,6 +330,7 @@ public class StreamPlayerService extends MediaSessionService {
       return;
     }
     JSONObject s = result.json;
+    lastStatus = s;
     String newToken = optString(s, "token");
     if (newToken != null) {
       token = newToken;

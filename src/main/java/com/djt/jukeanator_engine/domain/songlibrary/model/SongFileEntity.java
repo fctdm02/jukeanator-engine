@@ -30,6 +30,10 @@ public class SongFileEntity extends AbstractFileEntity implements LibraryItem {
     super(parentAlbum, name);
   }
 
+  public MediaType getMediaType() {
+    return MediaType.AUDIO;
+  }
+
   @Override
   public Integer getNumPlays() {
     return numPlays;

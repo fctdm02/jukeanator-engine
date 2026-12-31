@@ -4,6 +4,8 @@ import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Comparator;
 import java.util.List;
+import java.util.Map;
+import java.util.stream.Collectors;
 import com.djt.jukeanator_engine.domain.songlibrary.dto.AlbumDto;
 import com.djt.jukeanator_engine.domain.songlibrary.dto.ArtistDto;
 import com.djt.jukeanator_engine.domain.songlibrary.dto.GenreDto;
@@ -12,6 +14,7 @@ import com.djt.jukeanator_engine.domain.songlibrary.model.AlbumFolderEntity;
 import com.djt.jukeanator_engine.domain.songlibrary.model.ArtistFolderEntity;
 import com.djt.jukeanator_engine.domain.songlibrary.model.ArtistFromSongEntity;
 import com.djt.jukeanator_engine.domain.songlibrary.model.GenreFolderEntity;
+import com.djt.jukeanator_engine.domain.songlibrary.model.MediaType;
 import com.djt.jukeanator_engine.domain.songlibrary.model.SongFileEntity;
 
 /**
@@ -22,8 +25,13 @@ public final class SongLibraryMapper {
   public static GenreDto toGenreDto(GenreFolderEntity genreEntity, List<Integer> albumIds,
       Integer numPlays) {
 
-    return new GenreDto(genreEntity.getId(), genreEntity.getName(), albumIds,
-        numPlays);
+    return toGenreDto(genreEntity, albumIds, numPlays, MediaType.AUDIO);
+  }
+
+  public static GenreDto toGenreDto(GenreFolderEntity genreEntity, List<Integer> albumIds,
+      Integer numPlays, MediaType mediaType) {
+
+    return new GenreDto(genreEntity.getId(), genreEntity.getName(), albumIds, numPlays, mediaType);
   }
 
   public static List<ArtistDto> toArtistDtoList(Collection<ArtistFolderEntity> artistEntities) {
@@ -44,8 +52,23 @@ public final class SongLibraryMapper {
             .reversed())
         .toList();
 
+    // An album of videos or karaoke can hold thousands of songs, so only the artist's own are given.
+    Map<Integer, List<SongFileEntity>> creditedSongsByAlbumId =
+        artistEntity instanceof ArtistFromSongEntity artistFromSong
+            && artistFromSong.getCreditedSongs() != null
+                ? artistFromSong.getCreditedSongs().stream()
+                    .collect(Collectors.groupingBy(song -> song.getAlbum().getId()))
+                : null;
+
     List<AlbumDto> albumDtos = new ArrayList<>();
     for (AlbumFolderEntity album : albums) {
+
+      if (creditedSongsByAlbumId != null) {
+        List<SongFileEntity> songs = creditedSongsByAlbumId.get(album.getId());
+        albumDtos.add(toAlbumDto(album.getParentArtist(), album, songs)
+            .withMatchedSongIds(songs.stream().map(SongFileEntity::getId).toList()));
+        continue;
+      }
 
       AlbumDto albumDto = toAlbumDto(artistEntity, album);
       List<Integer> creditedSongIds = getCreditedSongIdsOnOtherArtistsAlbum(artistEntity, album);
@@ -141,7 +164,13 @@ public final class SongLibraryMapper {
 
 	public static AlbumDto toAlbumDto(ArtistFolderEntity artist, AlbumFolderEntity albumEntity) {
 
-		List<SongDto> songs = SongLibraryMapper.toSongDtoList(artist, albumEntity, albumEntity.getChildSongs());
+		return toAlbumDto(artist, albumEntity, albumEntity.getChildSongs());
+	}
+
+	private static AlbumDto toAlbumDto(ArtistFolderEntity artist, AlbumFolderEntity albumEntity,
+			Collection<SongFileEntity> songEntities) {
+
+		List<SongDto> songs = SongLibraryMapper.toSongDtoList(artist, albumEntity, songEntities);
 
 		int songNumPlays = 0;
 		for (SongDto song : songs) {
@@ -201,8 +230,10 @@ public final class SongLibraryMapper {
     // ArtistFromSongEntity's ID rather than the ArtistFolderEntity's ID when both share a name.
     String lookupName =
         songEntity.getArtistName() != null ? songEntity.getArtistName() : artist.getName();
-    ArtistFromSongEntity artistFromSong =
-        album.getRootFolder().getArtistFromSong(lookupName);
+    MediaType mediaType = songEntity.getMediaType();
+    ArtistFromSongEntity artistFromSong = mediaType.hasPicture()
+        ? album.getRootFolder().getMediaArtist(lookupName)
+        : album.getRootFolder().getArtistFromSong(lookupName);
     if (artistFromSong != null) {
       artistId = artistFromSong.getId();
     }
@@ -211,6 +242,6 @@ public final class SongLibraryMapper {
         album.getParentGenre().getName(), artistId,
         songEntity.getArtistName(), album.getId(), album.getName(),
         album.getCoverArtPath(), songEntity.getId(), songEntity.getSongName(),
-        songEntity.getTrackNumber(), songEntity.getNumPlays());
+        songEntity.getTrackNumber(), songEntity.getNumPlays(), mediaType);
   }
 }

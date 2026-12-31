@@ -22,6 +22,7 @@ import java.util.Set;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.function.BooleanSupplier;
 import java.util.function.Supplier;
 import java.util.stream.Collectors;
 import org.slf4j.Logger;
@@ -54,6 +55,7 @@ import com.djt.jukeanator_engine.domain.songlibrary.dto.ScanRequest;
 import com.djt.jukeanator_engine.domain.songlibrary.dto.SearchResultDto;
 import com.djt.jukeanator_engine.domain.songlibrary.dto.SearchTotalsDto;
 import com.djt.jukeanator_engine.domain.songlibrary.dto.SongDto;
+import com.djt.jukeanator_engine.config.settings.ApplicationSettingsCatalog;
 import com.djt.jukeanator_engine.config.settings.ApplicationSettingsChangedEvent;
 import com.djt.jukeanator_engine.config.settings.ApplicationSettingsManager;
 import com.djt.jukeanator_engine.domain.songlibrary.event.AlbumMetadataChangedEvent;
@@ -68,6 +70,7 @@ import com.djt.jukeanator_engine.domain.songlibrary.model.ArtistFolderEntity;
 import com.djt.jukeanator_engine.domain.songlibrary.model.GenreFolderEntity;
 import com.djt.jukeanator_engine.domain.songlibrary.model.IgnoredFolders;
 import com.djt.jukeanator_engine.domain.songlibrary.model.LibraryItem;
+import com.djt.jukeanator_engine.domain.songlibrary.model.MediaType;
 import com.djt.jukeanator_engine.domain.songlibrary.model.RootFolderEntity;
 import com.djt.jukeanator_engine.domain.songlibrary.model.SongFileEntity;
 import com.djt.jukeanator_engine.domain.songlibrary.repository.SongLibraryObjectPersistor;
@@ -121,6 +124,8 @@ public class SongLibraryServiceImpl
   private final boolean jpaRepositoryType;
   private volatile Supplier<LicenseFeatures> licenseFeaturesSupplier =
       () -> LicenseFeatures.UNLIMITED;
+  // Whether the library's videos and karaoke, if any, are listed and searched.
+  private volatile BooleanSupplier videoKaraokeEnabled = () -> false;
   // Optional (setter-injected, see setApplicationSettingsManager()): used to auto-disable
   // song-library.use-genre when a scan finds no genre folder anywhere in the library.
   private volatile ApplicationSettingsManager applicationSettingsManager;
@@ -492,8 +497,8 @@ public class SongLibraryServiceImpl
   public SearchResultDto getMusicByPopularity(Integer locationId, int artistPageIndex,
       int albumPageIndex, int songPageIndex) {
 
-    return getMusic(getOrLoadRoot(locationId), null, null, SortOrder.POPULARITY, artistPageIndex,
-        albumPageIndex, songPageIndex);
+    return getMusic(getOrLoadRoot(locationId), null, null, false, SortOrder.POPULARITY,
+        artistPageIndex, albumPageIndex, songPageIndex);
   }
 
   @Override
@@ -508,7 +513,8 @@ public class SongLibraryServiceImpl
     // exactly the page size it asks for (up to this cap) to keep its page numbers aligned.
     int size = Math.max(1, Math.min(pageSize, MAX_POPULAR_PAGE_SIZE));
     // Same item set and order as the plain popularity browse in getMusic(), one category only.
-    MatchedLibraryItems matched = matchLibraryItems(getOrLoadRoot(locationId), null, null);
+    MatchedLibraryItems matched =
+        matchLibraryItems(getOrLoadRoot(locationId), null, null, false);
     Comparator<LibraryItem> byPlays = Comparator.comparing(LibraryItem::getNumPlays,
         Comparator.nullsLast(Comparator.reverseOrder()));
 
@@ -546,7 +552,7 @@ public class SongLibraryServiceImpl
   public SearchResultDto getMusicByTitle(Integer locationId, int artistPageIndex,
       int albumPageIndex, int songPageIndex) {
 
-    return getMusic(getOrLoadRoot(locationId), null, null, SortOrder.TITLE, artistPageIndex,
+    return getMusic(getOrLoadRoot(locationId), null, null, false, SortOrder.TITLE, artistPageIndex,
         albumPageIndex, songPageIndex);
   }
 
@@ -581,6 +587,22 @@ public class SongLibraryServiceImpl
   public SearchResultDto getMusicBySearch(Integer locationId, String searchFor,
       int artistPageIndex, int albumPageIndex, int songPageIndex) {
 
+    return search(locationId, searchFor, false, artistPageIndex, albumPageIndex, songPageIndex);
+  }
+
+  @Override
+  public SearchResultDto getVideoKaraokeBySearch(Integer locationId, String searchFor,
+      int artistPageIndex, int albumPageIndex, int songPageIndex) {
+
+    if (!this.videoKaraokeEnabled.getAsBoolean()) {
+      return new SearchResultDto(List.of(), List.of(), List.of());
+    }
+    return search(locationId, searchFor, true, artistPageIndex, albumPageIndex, songPageIndex);
+  }
+
+  private SearchResultDto search(Integer locationId, String searchFor, boolean videoKaraoke,
+      int artistPageIndex, int albumPageIndex, int songPageIndex) {
+
     if (!isInitialized) {
       throw new SongLibraryServiceException("SongLibraryService has not been initialized yet!");
     }
@@ -591,12 +613,23 @@ public class SongLibraryServiceImpl
 
     String searchForNormalized = stripNonKeyboardCharacters(searchFor.strip().toLowerCase());
 
-    return getMusic(getOrLoadRoot(locationId), null, searchForNormalized, SortOrder.POPULARITY,
-        artistPageIndex, albumPageIndex, songPageIndex);
+    return getMusic(getOrLoadRoot(locationId), null, searchForNormalized, videoKaraoke,
+        SortOrder.POPULARITY, artistPageIndex, albumPageIndex, songPageIndex);
   }
 
   @Override
   public SearchTotalsDto getSearchTotals(Integer locationId, String searchFor) {
+    return searchTotals(locationId, searchFor, false);
+  }
+
+  @Override
+  public SearchTotalsDto getVideoKaraokeSearchTotals(Integer locationId, String searchFor) {
+    return this.videoKaraokeEnabled.getAsBoolean() ? searchTotals(locationId, searchFor, true)
+        : new SearchTotalsDto(0, 0, 0);
+  }
+
+  private SearchTotalsDto searchTotals(Integer locationId, String searchFor,
+      boolean videoKaraoke) {
 
     if (!isInitialized) {
       throw new SongLibraryServiceException("SongLibraryService has not been initialized yet!");
@@ -609,7 +642,7 @@ public class SongLibraryServiceImpl
     String searchForNormalized = stripNonKeyboardCharacters(searchFor.strip().toLowerCase());
 
     MatchedLibraryItems matched =
-        matchLibraryItems(getOrLoadRoot(locationId), null, searchForNormalized);
+        matchLibraryItems(getOrLoadRoot(locationId), null, searchForNormalized, videoKaraoke);
 
     return new SearchTotalsDto(matched.artists().size(), matched.albums().size(),
         matched.songs().size());
@@ -625,8 +658,9 @@ public class SongLibraryServiceImpl
   public SearchResultDto getGenreMusicByPopularity(Integer locationId, String genreName,
       int artistPageIndex, int albumPageIndex, int songPageIndex) {
 
-    return getMusic(getOrLoadRoot(locationId), genreName, null, SortOrder.POPULARITY,
-        artistPageIndex, albumPageIndex, songPageIndex);
+    RootFolderEntity root = getOrLoadRoot(locationId);
+    return getMusic(root, genreName, null, isVideoKaraokeGenre(root, genreName),
+        SortOrder.POPULARITY, artistPageIndex, albumPageIndex, songPageIndex);
   }
 
   @Override
@@ -639,9 +673,33 @@ public class SongLibraryServiceImpl
   public SearchResultDto getGenreMusicByTitle(Integer locationId, String genreName,
       int artistPageIndex, int albumPageIndex, int songPageIndex) {
 
-    return getMusic(getOrLoadRoot(locationId), genreName, null, SortOrder.TITLE, artistPageIndex,
-        albumPageIndex, songPageIndex);
+    RootFolderEntity root = getOrLoadRoot(locationId);
+    return getMusic(root, genreName, null, isVideoKaraokeGenre(root, genreName), SortOrder.TITLE,
+        artistPageIndex, albumPageIndex, songPageIndex);
   }
+
+  /** Whether {@code genreName} is the "Videos" or "Karaoke" genre, and those may be shown. */
+  private boolean isVideoKaraokeGenre(RootFolderEntity root, String genreName) {
+
+    return genreName != null
+        && root.getMediaGenres().stream()
+            .anyMatch(genre -> genreName.equalsIgnoreCase(genre.getName()))
+        && this.videoKaraokeEnabled.getAsBoolean();
+  }
+
+  @Override
+  public List<MediaType> getVideoKaraokeTypes(Integer locationId) {
+
+    if (!isInitialized) {
+      throw new SongLibraryServiceException("SongLibraryService has not been initialized yet!");
+    }
+    if (!this.videoKaraokeEnabled.getAsBoolean()) {
+      return List.of();
+    }
+    return getOrLoadRoot(locationId).getMediaGenres().stream()
+        .map(genre -> MediaType.forTopFolder(genre.getName())).distinct().sorted().toList();
+  }
+
 
   @Override
   public GenreTotalsDto getGenreTotals(Integer locationId, String genreName) {
@@ -652,10 +710,24 @@ public class SongLibraryServiceImpl
 
     RootFolderEntity root = getOrLoadRoot(locationId);
 
+    if (isVideoKaraokeGenre(root, genreName)) {
+      return new GenreTotalsDto(
+          (int) root.getMediaArtists().stream()
+              .filter(artist -> hasAlbumInGenre(artist, genreName)).count(),
+          countInGenre(root.getMediaAlbums(), genreName),
+          countInGenre(root.getMediaSongs(), genreName));
+    }
+
     return new GenreTotalsDto(
         countInGenre(root.getArtists(), genreName),
         countInGenre(root.getAlbums(), genreName),
         countInGenre(root.getSongs(), genreName));
+  }
+
+  /** An artist with both videos and karaoke songs is listed in both genres. */
+  private static boolean hasAlbumInGenre(ArtistFolderEntity artist, String genreName) {
+    return artist.getAlbums().stream()
+        .anyMatch(album -> genreName.equalsIgnoreCase(album.getParentGenre().getName()));
   }
 
   private static int countInGenre(java.util.Collection<? extends LibraryItem> items,
@@ -677,7 +749,7 @@ public class SongLibraryServiceImpl
    * </ul>
    */
   private SearchResultDto getMusic(RootFolderEntity root, String genreName, String searchFor,
-      SortOrder sortOrder, int artistPageIndex, int albumPageIndex, int songPageIndex) {
+      boolean videoKaraoke, SortOrder sortOrder, int artistPageIndex, int albumPageIndex, int songPageIndex) {
 
     if (!isInitialized) {
       throw new SongLibraryServiceException("SongLibraryService has not been initialized yet!");
@@ -707,7 +779,7 @@ public class SongLibraryServiceImpl
       }
     };
 
-    MatchedLibraryItems matched = matchLibraryItems(root, genreName, searchFor);
+    MatchedLibraryItems matched = matchLibraryItems(root, genreName, searchFor, videoKaraoke);
 
     List<SongFileEntity> sortedSongs = matched.songs().stream().sorted(comparator).toList();
     List<ArtistFolderEntity> sortedArtists =
@@ -747,9 +819,17 @@ public class SongLibraryServiceImpl
    * {@code searchFor} (either may be null), expanding a search match across the artist -> album
    * -> song relationship. Shared by {@link #getMusic} (which additionally sorts and paginates the
    * result) and {@link #getSearchTotals} (which only needs the match-set sizes).
+   *
+   * @param videoKaraoke true to look only at videos and karaoke, false to look only at music
    */
   private MatchedLibraryItems matchLibraryItems(RootFolderEntity root, String genreName,
-      String searchFor) {
+      String searchFor, boolean videoKaraoke) {
+
+    Collection<SongFileEntity> allSongs = videoKaraoke ? root.getMediaSongs() : root.getSongs();
+    Collection<? extends ArtistFolderEntity> allArtists =
+        videoKaraoke ? root.getMediaArtists() : root.getArtists();
+    Collection<AlbumFolderEntity> allAlbums =
+        videoKaraoke ? root.getMediaAlbums() : root.getAlbums();
 
     // ── Filters ───────────────────────────────────────────────────────────
 
@@ -758,7 +838,10 @@ public class SongLibraryServiceImpl
             : item -> item.getNumPlays() != null && item.getNumPlays() > 0;
 
     java.util.function.Predicate<LibraryItem> inGenre =
-        item -> genreName == null || genreName.equalsIgnoreCase(item.getParentGenre().getName());
+        item -> genreName == null
+            || (videoKaraoke && item instanceof ArtistFolderEntity artist
+                ? hasAlbumInGenre(artist, genreName)
+                : genreName.equalsIgnoreCase(item.getParentGenre().getName()));
 
     java.util.function.Predicate<LibraryItem> matchesSearch = item -> {
       if (searchFor == null)
@@ -769,13 +852,13 @@ public class SongLibraryServiceImpl
     // ── Queries ───────────────────────────────────────────────────────────
 
     List<SongFileEntity> matchedSongs =
-        root.getSongs().stream().filter(hasPlays).filter(inGenre).filter(matchesSearch).toList();
+        allSongs.stream().filter(hasPlays).filter(inGenre).filter(matchesSearch).toList();
 
-    List<ArtistFolderEntity> matchedArtists =
-        root.getArtists().stream().filter(hasPlays).filter(inGenre).filter(matchesSearch).toList();
+    List<ArtistFolderEntity> matchedArtists = allArtists.stream().filter(hasPlays).filter(inGenre)
+        .filter(matchesSearch).<ArtistFolderEntity>map(artist -> artist).toList();
 
     List<AlbumFolderEntity> matchedAlbums =
-        root.getAlbums().stream().filter(hasPlays).filter(inGenre).filter(matchesSearch).toList();
+        allAlbums.stream().filter(hasPlays).filter(inGenre).filter(matchesSearch).toList();
 
     // A search additionally propagates matches across the artist -> album -> song
     // relationship: any album belonging to a matched artist is pulled into the album results,
@@ -1009,7 +1092,18 @@ public class SongLibraryServiceImpl
     }
     RootFolderEntity root = getOrLoadRoot(locationId);
     List<GenreDto> dtos = new ArrayList<>();
-    for (GenreFolderEntity genre : root.getGenres()) {
+    addGenreDtos(root, root.getGenres(), false, dtos);
+    if (this.videoKaraokeEnabled.getAsBoolean()) {
+      addGenreDtos(root, root.getMediaGenres(), true, dtos);
+    }
+    dtos.sort(Comparator.comparing(GenreDto::numPlays).reversed());
+    return dtos;
+  }
+
+  private static void addGenreDtos(RootFolderEntity root, Collection<GenreFolderEntity> genres,
+      boolean videoKaraoke, List<GenreDto> dtos) {
+
+    for (GenreFolderEntity genre : genres) {
 
       int numPlays = 0;
       List<Integer> albumIds = new ArrayList<>();
@@ -1019,10 +1113,9 @@ public class SongLibraryServiceImpl
         numPlays = numPlays + album.getNumPlays().intValue();
       }
       Collections.sort(albumIds);
-      dtos.add(SongLibraryMapper.toGenreDto(genre, albumIds, Integer.valueOf(numPlays)));
+      dtos.add(SongLibraryMapper.toGenreDto(genre, albumIds, Integer.valueOf(numPlays),
+          videoKaraoke ? MediaType.forTopFolder(genre.getName()) : MediaType.AUDIO));
     }
-    dtos.sort(Comparator.comparing(GenreDto::numPlays).reversed());
-    return dtos;
   }
 
   @Override
@@ -1301,6 +1394,7 @@ public class SongLibraryServiceImpl
       // saveOrApplyInMemory() still applies the change for this run if application.yml can't be
       // written (e.g. no external config file at all, as under @SpringBootTest).
       if (songScanner.isUseGenre() && scannedRoot.getGenres().isEmpty()
+          && scannedRoot.getMediaGenres().isEmpty()
           && this.applicationSettingsManager != null) {
         try {
           this.applicationSettingsManager
@@ -1329,10 +1423,10 @@ public class SongLibraryServiceImpl
       // Publish the event
       eventPublisher.publishEvent(new ScanFileSystemForSongsEvent(
           scanPath, 
-          this.ownRoot.getAlbums().size(),
-          this.ownRoot.getSongs().size()));
+          albumPathsAfter.size(),
+          songPathsAfter.size()));
 
-      return Integer.valueOf(this.ownRoot.getAlbums().size());
+      return Integer.valueOf(albumPathsAfter.size());
     } catch (SongLibraryServiceException sle) {
       throw sle;
     } catch (Exception e) {
@@ -1380,7 +1474,8 @@ public class SongLibraryServiceImpl
       markersToDelete.add(
           Path.of(rootBefore.getRootPath()).resolve(folder).resolve(IgnoredFolders.MARKER_FILENAME));
     }
-    if (markersToDelete.isEmpty() && markersToCreate.size() >= rootBefore.getGenres().size()) {
+    if (markersToDelete.isEmpty() && markersToCreate.size() >= rootBefore.getGenres().size()
+        + rootBefore.getMediaGenres().size()) {
       throw new SongLibraryServiceException("At least one genre must remain.");
     }
 
@@ -1466,6 +1561,11 @@ public class SongLibraryServiceImpl
   public void setLicenseFeaturesSupplier(Supplier<LicenseFeatures> licenseFeaturesSupplier) {
     this.licenseFeaturesSupplier =
         licenseFeaturesSupplier != null ? licenseFeaturesSupplier : () -> LicenseFeatures.UNLIMITED;
+  }
+
+  /** Left unset, the library's videos and karaoke, if any, are never shown. */
+  public void setVideoKaraokeEnabled(BooleanSupplier videoKaraokeEnabled) {
+    this.videoKaraokeEnabled = requireNonNull(videoKaraokeEnabled);
   }
 
   /** Left unset in plain unit tests that don't care about the no-genre-folder auto-disable. */
@@ -1991,6 +2091,14 @@ public class SongLibraryServiceImpl
         extensions.add(extension.toString());
       }
       songScanner.setAcceptedSongFileExtensions(extensions);
+    }
+    if (event.has(ApplicationSettingsCatalog.VIDEO_FILE_EXTENSIONS)) {
+      Set<String> extensions = new LinkedHashSet<>();
+      for (Object extension : event.get(ApplicationSettingsCatalog.VIDEO_FILE_EXTENSIONS,
+          Collection.class)) {
+        extensions.add(extension.toString());
+      }
+      songScanner.setAcceptedVideoFileExtensions(extensions);
     }
     if (event.has("song-library.discogs.consumer-key")
         || event.has("song-library.discogs.consumer-secret")) {

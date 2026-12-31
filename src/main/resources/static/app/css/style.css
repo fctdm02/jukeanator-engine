@@ -1893,6 +1893,18 @@ input {
   height: 100%;
 }
 
+.search-video-toggle {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 0.6rem;
+  padding: 0 1rem 0.6rem;
+  color: #fff;
+  font-size: 0.9rem;
+  cursor: pointer;
+  flex-shrink: 0;
+}
+
 .search-tabs-bar {
   display: flex;
   border-bottom: 1px solid rgba(255,255,255,0.1);
@@ -3396,4 +3408,174 @@ html:not(.free-play) .help-free {
 /* The queue-rules note at the top of the Multi-Select Mode screens */
 .multi-select-rules-note {
   margin: 0 0 0.75rem;
+}
+
+.song-popup-singer {
+  display: block;
+  margin: 0 1rem 0.75rem;
+  font-size: 0.85rem;
+  color: #ccc;
+}
+
+.song-popup-singer .form-input {
+  width: 100%;
+  margin-top: 0.3rem;
+}
+
+/* ── Stream to Device: videos and karaoke (app.js) ──────────────────────── */
+.stream-picture {
+  position: fixed;
+  inset: 0;
+  z-index: 900; /* over the app, under dialogs */
+  display: flex;
+  flex-direction: column;
+  background: #000;
+  padding: env(safe-area-inset-top, 0px) env(safe-area-inset-right, 0px)
+           env(safe-area-inset-bottom, 0px) env(safe-area-inset-left, 0px);
+}
+
+.stream-picture[hidden] {
+  display: none;
+}
+
+/* Portrait: the queue above the picture. Landscape: the picture left, the queue right. */
+.stream-picture-body {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.stream-picture-queue {
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 0.75rem;
+  background: linear-gradient(135deg, #14393a, #173352 60%, #2a2450);
+  color: #fff;
+}
+
+.stream-picture-queue-title {
+  margin-bottom: 0.5rem;
+  color: #4fc3f7;
+  font-size: 0.85rem;
+  font-weight: 700;
+  text-transform: uppercase;
+}
+
+.stream-picture-queue-row {
+  margin-bottom: 0.35rem;
+  padding: 0.4rem 0.6rem;
+  border-radius: 6px;
+  background: rgba(255, 255, 255, 0.1);
+}
+
+.stream-picture-screen {
+  flex: none;
+  height: min(70vw, 60%);
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+}
+
+.stream-picture-media {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+
+@media (orientation: landscape) {
+  .stream-picture-body { flex-direction: row-reverse; }
+
+  .stream-picture-queue { flex: 0 0 clamp(180px, 28%, 380px); }
+
+  .stream-picture-screen {
+    flex: 1;
+    height: auto;
+  }
+}
+
+canvas.stream-picture-media {
+  image-rendering: pixelated;
+}
+
+.stream-picture-cover {
+  max-width: min(70vw, 420px);
+  max-height: 60%;
+  border-radius: 8px;
+}
+
+.stream-picture-note {
+  margin: 1rem;
+  color: #ccc;
+  text-align: center;
+}
+
+.stream-picture-bar {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  padding: 0.6rem 0.9rem;
+  background: #111;
+  color: #fff;
+}
+
+.stream-picture-art {
+  width: 3rem;
+  height: 3rem;
+  border-radius: 4px;
+  object-fit: cover;
+}
+
+.stream-picture-text {
+  flex: 1;
+  min-width: 0;
+}
+
+.stream-picture-song {
+  /* Up to two lines, so a long title does not cut off the singer's name after it. */
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+  font-weight: 600;
+}
+
+.stream-picture-artist {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: #bbb;
+  font-size: 0.85rem;
+}
+
+.stream-picture-button {
+  border: 0;
+  border-radius: 8px;
+  padding: 0.6rem 1rem;
+  background: #1565c0;
+  color: #fff;
+  font-weight: 600;
+}
+
+/* The "Show Video" bar takes its own space below the screens, so it covers nothing. */
+#app-shell.with-video-footer {
+  display: flex;
+  flex-direction: column;
+}
+
+.with-video-footer #contentPanel {
+  flex: 1;
+  min-height: 0;
+}
+
+.with-video-footer #streamShowVideo { flex: none; }
+
+/* The bar keeps clear of the device's own bottom bar, so the screens need not. */
+.with-video-footer #contentPanel :is(.app-frame, .search-screen, .search-results-screen, .sub-screen, .sub-footer) {
+  padding-bottom: 0;
 }

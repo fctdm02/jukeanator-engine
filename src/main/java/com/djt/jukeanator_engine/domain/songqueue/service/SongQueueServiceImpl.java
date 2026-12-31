@@ -19,6 +19,7 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.function.BooleanSupplier;
 import java.util.function.Supplier;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -45,6 +46,7 @@ import com.djt.jukeanator_engine.domain.songlibrary.exception.SongLibraryService
 import com.djt.jukeanator_engine.domain.songlibrary.model.AlbumFolderEntity;
 import com.djt.jukeanator_engine.domain.songlibrary.model.IgnoredFolders;
 import com.djt.jukeanator_engine.domain.songlibrary.model.RootFolderEntity;
+import com.djt.jukeanator_engine.domain.songlibrary.model.KaraokeVideoSongFileEntity;
 import com.djt.jukeanator_engine.domain.songlibrary.model.SongFileEntity;
 import com.djt.jukeanator_engine.domain.songlibrary.service.SongLibraryService;
 import com.djt.jukeanator_engine.domain.songqueue.config.SongQueueProperties;
@@ -100,6 +102,7 @@ public class SongQueueServiceImpl
   private final ApplicationEventPublisher eventPublisher;
   private volatile Supplier<LicenseFeatures> licenseFeaturesSupplier =
       () -> LicenseFeatures.UNLIMITED;
+  private volatile BooleanSupplier videoKaraokeEnabled = () -> false;
   private final SongLibraryService songLibraryService;
   private final BackgroundMusicService backgroundMusicService;
   private final SongQueueRepository songQueueRepository;
@@ -560,6 +563,10 @@ public class SongQueueServiceImpl
         return "the song cannot be found";
       }
 
+      if (targetSong.getMediaType().hasPicture() && !videoKaraokeEnabled.getAsBoolean()) {
+        return "videos and karaoke are not available on this jukebox";
+      }
+
 
       // ─────────────────────────────────────────────────────────────────────
       // Rule A — the same song is never queued twice, and never replayed within
@@ -756,7 +763,8 @@ public class SongQueueServiceImpl
       requireEligibleForPatron(locationId, addSongToQueueRequest);
       queueEntryDto =
           addSongToQueue(addSongToQueueRequest.username(), addSongToQueueRequest.albumId(),
-              addSongToQueueRequest.songId(), addSongToQueueRequest.priority());
+              addSongToQueueRequest.songId(), addSongToQueueRequest.priority(), true,
+              addSongToQueueRequest.singerName());
     }
 
     eventPublisher.publishEvent(
@@ -1355,6 +1363,11 @@ public class SongQueueServiceImpl
     }
   }
 
+  /** Whether videos and karaoke may be queued; they may not while this is left unset. */
+  public void setVideoKaraokeEnabled(BooleanSupplier videoKaraokeEnabled) {
+    this.videoKaraokeEnabled = videoKaraokeEnabled;
+  }
+
   /**
    * Sets where the license features come from (standalone and slave modes only). Left unset, as on
    * master and in plain unit tests, the queue has no license capacity.
@@ -1383,13 +1396,19 @@ public class SongQueueServiceImpl
     return addSongToQueue(username, albumId, songId, priority, true);
   }
 
+  private SongQueueEntryDto addSongToQueue(String username, Integer albumId, Integer songId,
+      Integer priority, boolean persist) {
+    return addSongToQueue(username, albumId, songId, priority, persist, null);
+  }
+
   /**
    * @param persist whether to persist the queue immediately after adding this song. Batch callers
    *     (e.g. {@link #addMultipleSongsToQueue}) pass {@code false} and persist once after the
    *     whole batch instead, since {@code storeAggregateRoot} rewrites the entire queue.
+   * @param singerName kept for karaoke songs only
    */
   private SongQueueEntryDto addSongToQueue(String username, Integer albumId, Integer songId,
-      Integer priority, boolean persist) {
+      Integer priority, boolean persist, String singerName) {
 
     String queueFullReason = queueFullReason();
     if (queueFullReason != null) {
@@ -1402,6 +1421,9 @@ public class SongQueueServiceImpl
         SongFileEntity song = album.getChildSong(songId);
         if (song != null) {
           SongQueueEntryEntity queueEntry = songQueueRoot.addSongToQueue(username, song, priority);
+          if (song instanceof KaraokeVideoSongFileEntity) {
+            queueEntry.setSingerName(AddSongToQueueRequest.cleanSingerName(singerName));
+          }
           if (persist) {
             persistQueue();
           }

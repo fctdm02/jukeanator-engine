@@ -73,6 +73,30 @@ class SongLibraryControllerTest extends AbstractControllerTest {
   }
 
   @Test
+  void videoKaraokeSearch_isSeparateFromTheMusicSearch() throws Exception {
+    when(songLibraryService.getVideoKaraokeBySearch(LOCATION_ID, "foo", 0, 0, 2))
+        .thenReturn(new SearchResultDto(List.of(aSong()), List.of(), List.of()));
+
+    mockMvc.perform(get(BASE_PATH + "/search").param("searchFor", "foo")
+        .param("songPage", "2").param("videoKaraoke", "true"))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.songs[0].songName", is("Song")));
+
+    verify(songLibraryService, org.mockito.Mockito.never()).getMusicBySearch(LOCATION_ID, "foo",
+        0, 0, 2);
+  }
+
+  @Test
+  void getVideoKaraokeTypes_namesWhatTheJukeboxHas() throws Exception {
+    when(songLibraryService.getVideoKaraokeTypes(LOCATION_ID)).thenReturn(List.of(
+        com.djt.jukeanator_engine.domain.songlibrary.model.MediaType.KARAOKE));
+
+    mockMvc.perform(get(BASE_PATH + "/video-karaoke-types"))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$[0]", is("KARAOKE")));
+  }
+
+  @Test
   void getGenres_returnsListFromService() throws Exception {
     GenreDto genre = new GenreDto(1, "Rock", List.of(1, 2), 5);
     when(songLibraryService.getGenres(LOCATION_ID)).thenReturn(List.of(genre));

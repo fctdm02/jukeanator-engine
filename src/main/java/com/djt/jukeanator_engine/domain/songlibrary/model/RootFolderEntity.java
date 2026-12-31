@@ -50,8 +50,19 @@ public class RootFolderEntity extends FolderEntity {
   private transient Map<Integer, AlbumFolderEntity> albumsMap;
   private transient Map<String, SongFileEntity> songsMap;
 
+  // Videos and karaoke are kept apart from the music above, so that nothing that lists, searches,
+  // counts or picks music ever meets them. Only the media* methods, and the lookups by id and by
+  // path, reach these. Empty in a library with no "Videos" or "Karaoke" genre folder.
+  private transient Map<Integer, GenreFolderEntity> mediaGenresMap;
+  private transient Map<String, ArtistFromSongEntity> mediaArtistsMap;
+  private transient Map<Integer, AlbumFolderEntity> mediaAlbumsMap;
+  private transient Map<String, SongFileEntity> mediaSongsMap;
+
   // Used to load playlists into the queue
   private transient Map<String, SongFileEntity> songsByPath;
+
+  /** The artist name of a song whose file name has none. */
+  public static final String UNKNOWN_ARTIST = "Unknown";
 
   public RootFolderEntity(String rootPath) {
     super(null, rootPath);
@@ -64,8 +75,14 @@ public class RootFolderEntity extends FolderEntity {
     this.artistsMap = new TreeMap<>();
     this.albumsMap = new TreeMap<>();
     this.songsMap = new TreeMap<>();
+    this.songsByPath = null;
 
-    List<AlbumFolderEntity> allAlbums = getAllAlbums();
+    List<AlbumFolderEntity> allAlbums = new ArrayList<>();
+    List<AlbumFolderEntity> mediaAlbums = new ArrayList<>();
+    for (AlbumFolderEntity album : getAllAlbums()) {
+      (album.isVideoOrKaraoke() ? mediaAlbums : allAlbums).add(album);
+    }
+    initializeMedia(mediaAlbums);
 
     // Derive artistsFromSongs from the currently-loaded songs' embedded artist names when nothing
     // has populated it yet -- e.g. a tree just reloaded from SongLibraryRepositoryJpaImpl, which
@@ -184,6 +201,44 @@ public class RootFolderEntity extends FolderEntity {
     }
   }
   
+  /** Fills the video and karaoke maps; see their declaration for why they are separate. */
+  private void initializeMedia(List<AlbumFolderEntity> mediaAlbums) {
+
+    this.mediaGenresMap = new TreeMap<>();
+    this.mediaArtistsMap = new TreeMap<>();
+    this.mediaAlbumsMap = new TreeMap<>();
+    this.mediaSongsMap = new TreeMap<>();
+
+    Map<String, Integer> minSongIdByArtist = new HashMap<>();
+    for (AlbumFolderEntity album : mediaAlbums) {
+
+      GenreFolderEntity genre = album.getParentGenre();
+      if (genre.getId() != null) {
+        this.mediaGenresMap.putIfAbsent(genre.getId(), genre);
+        this.albumsByGenreMap.computeIfAbsent(genre, k -> new TreeSet<>()).add(album);
+      }
+      this.mediaAlbumsMap.put(album.getId(), album);
+
+      for (SongFileEntity song : album.getChildSongs()) {
+
+        this.mediaSongsMap.put(buildSongKey(album.getId(), song.getId()), song);
+
+        String artistName = song.getArtistName();
+        if (artistName == null || artistName.isBlank() || artistName.equals(UNKNOWN_ARTIST)) {
+          continue;
+        }
+        this.mediaArtistsMap
+            .computeIfAbsent(artistName, name -> new ArtistFromSongEntity(this, name))
+            .addCreditedSong(song);
+        minSongIdByArtist.merge(artistName, song.getId(), Math::min);
+      }
+    }
+
+    // As for the artists derived in initialize(): never persisted, and a negated song id cannot
+    // collide with the id of anything else.
+    this.mediaArtistsMap.forEach((name, artist) -> artist.setId(-minSongIdByArtist.get(name)));
+  }
+
   public String getLocationName() {
     return getParentLocation().getName();
   }
@@ -367,7 +422,10 @@ public class RootFolderEntity extends FolderEntity {
 
   public Collection<AlbumFolderEntity> getAlbumsForGenre(Integer genreId) {
     GenreFolderEntity genre = genresMap.get(genreId);
-    return albumsByGenreMap.get(genre);
+    if (genre == null) {
+      genre = mediaGenresMap.get(genreId);
+    }
+    return genre == null ? null : albumsByGenreMap.get(genre);
   }
 
   public Collection<ArtistFolderEntity> getArtists() {
@@ -403,17 +461,58 @@ public class RootFolderEntity extends FolderEntity {
     return songsMap.values();
   }
 
+  // ── Videos and karaoke ──────────────────────────────────────────────────
+
+  /** The "Videos" and "Karaoke" genres, those of the two that have songs. */
+  public Collection<GenreFolderEntity> getMediaGenres() {
+    return mediaGenresMap.values();
+  }
+
+  /** The artists credited in the file names of videos and karaoke songs. */
+  public Collection<ArtistFromSongEntity> getMediaArtists() {
+    return mediaArtistsMap.values();
+  }
+
+  public Collection<AlbumFolderEntity> getMediaAlbums() {
+    return mediaAlbumsMap.values();
+  }
+
+  public Collection<SongFileEntity> getMediaSongs() {
+    return mediaSongsMap.values();
+  }
+
+  /** @return the artist, or null; an artist who also has music is a different entity there */
+  public ArtistFromSongEntity getMediaArtist(String artistName) {
+    return mediaArtistsMap == null || artistName == null ? null : mediaArtistsMap.get(artistName);
+  }
+
+  /** Every song: music, videos and karaoke. For play counts and path lookups only. */
+  private Collection<SongFileEntity> getSongsOfEveryType() {
+
+    if (this.mediaSongsMap.isEmpty()) {
+      return this.songsMap.values();
+    }
+    List<SongFileEntity> songs =
+        new ArrayList<>(this.songsMap.size() + this.mediaSongsMap.size());
+    songs.addAll(this.songsMap.values());
+    songs.addAll(this.mediaSongsMap.values());
+    return songs;
+  }
+
   public void resetSongStatistics() {
     if (this.songsMap == null) {
       initialize();
     }
-    for (SongFileEntity song : this.songsMap.values()) {
+    for (SongFileEntity song : getSongsOfEveryType()) {
       song.setNumPlays(0);
     }
   }
 
   public GenreFolderEntity getGenreById(Integer id) throws EntityDoesNotExistException {
     GenreFolderEntity entity = genresMap.get(id);
+    if (entity == null) {
+      entity = mediaGenresMap.get(id);
+    }
     if (entity != null) {
       return entity;
     }
@@ -430,6 +529,11 @@ public class RootFolderEntity extends FolderEntity {
 
   public ArtistFolderEntity getArtistById(Integer artistId) throws EntityDoesNotExistException {
     for (ArtistFolderEntity artist : artistsMap.values()) {
+      if (artistId.equals(artist.getId())) {
+        return artist;
+      }
+    }
+    for (ArtistFromSongEntity artist : mediaArtistsMap.values()) {
       if (artistId.equals(artist.getId())) {
         return artist;
       }
@@ -454,6 +558,9 @@ public class RootFolderEntity extends FolderEntity {
 
   public AlbumFolderEntity getAlbumById(Integer id) throws EntityDoesNotExistException {
     AlbumFolderEntity entity = albumsMap.get(id);
+    if (entity == null) {
+      entity = mediaAlbumsMap.get(id);
+    }
     if (entity != null) {
       return entity;
     }
@@ -465,6 +572,9 @@ public class RootFolderEntity extends FolderEntity {
 
     String songKey = buildSongKey(albumId, songId);
     SongFileEntity entity = songsMap.get(songKey);
+    if (entity == null) {
+      entity = mediaSongsMap.get(songKey);
+    }
     if (entity != null) {
       return entity;
     }
@@ -493,7 +603,7 @@ public class RootFolderEntity extends FolderEntity {
   private void initializeSongsByPath() {
 
     this.songsByPath = new HashMap<>();
-    for (SongFileEntity song : this.songsMap.values()) {
+    for (SongFileEntity song : getSongsOfEveryType()) {
       String songPathName = song.getNaturalIdentity().replace(":\\\\", ":\\");
       if (songPathName != null && !this.songsByPath.containsKey(songPathName)) {
         this.songsByPath.put(songPathName, song);
@@ -539,7 +649,7 @@ public class RootFolderEntity extends FolderEntity {
     Map<String, SongFileEntity> songsByPath = new HashMap<>();
     Map<String, SongFileEntity> songsByRelativePath = new HashMap<>();
     String normalizedRoot = rootPath == null ? "" : normalizeStatsPath(rootPath);
-    for (SongFileEntity song : this.songsMap.values()) {
+    for (SongFileEntity song : getSongsOfEveryType()) {
 
       String normalizedSongPath = normalizeStatsPath(song.getNaturalIdentity());
       songsByPath.put(normalizedSongPath, song);
@@ -686,12 +796,12 @@ public class RootFolderEntity extends FolderEntity {
     // An empty library (e.g. a first-run scan) has no counts to save. Writing anyway would replace
     // an existing CDStats.TXT -- such as one carried over from a legacy install -- with an empty
     // file just before the scan restores play counts from it.
-    if (this.songsMap == null || this.songsMap.isEmpty()) {
+    if (this.songsMap == null || (this.songsMap.isEmpty() && this.mediaSongsMap.isEmpty())) {
       log.info("No songs in the library; leaving {} unchanged", cdStatsPathName);
       return;
     }
 
-    List<SongFileEntity> songs = new ArrayList<>(this.songsMap.values());
+    List<SongFileEntity> songs = new ArrayList<>(getSongsOfEveryType());
 
     songs.sort(
         Comparator.comparing(SongFileEntity::getNaturalIdentity, String.CASE_INSENSITIVE_ORDER));
@@ -726,7 +836,7 @@ public class RootFolderEntity extends FolderEntity {
       return List.of();
     }
     Set<String> songPaths = new HashSet<>();
-    for (SongFileEntity song : this.songsMap.values()) {
+    for (SongFileEntity song : getSongsOfEveryType()) {
       songPaths.add(normalizeStatsPath(song.getNaturalIdentity()));
     }
     String rootPrefix = normalizeStatsPath(this.getRootPath()) + "/";

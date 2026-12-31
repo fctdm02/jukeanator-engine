@@ -102,15 +102,29 @@ public class SongLibraryController {
   @GetMapping("/search")
   public SearchResultDto getMusicBySearch(@PathVariable Integer locationId,
       @RequestParam String searchFor, @RequestParam(defaultValue = "0") int artistPage,
-      @RequestParam(defaultValue = "0") int albumPage, @RequestParam(defaultValue = "0") int songPage) {
+      @RequestParam(defaultValue = "0") int albumPage, @RequestParam(defaultValue = "0") int songPage,
+      @RequestParam(defaultValue = "false") boolean videoKaraoke) {
+    if (videoKaraoke) {
+      return songLibraryService.getVideoKaraokeBySearch(locationId, searchFor, artistPage,
+          albumPage, songPage);
+    }
     return songLibraryService.getMusicBySearch(locationId, searchFor, artistPage, albumPage,
         songPage);
   }
 
   @GetMapping("/search/totals")
   public SearchTotalsDto getSearchTotals(@PathVariable Integer locationId,
-      @RequestParam String searchFor) {
-    return songLibraryService.getSearchTotals(locationId, searchFor);
+      @RequestParam String searchFor,
+      @RequestParam(defaultValue = "false") boolean videoKaraoke) {
+    return videoKaraoke ? songLibraryService.getVideoKaraokeSearchTotals(locationId, searchFor)
+        : songLibraryService.getSearchTotals(locationId, searchFor);
+  }
+
+  /** Which of VIDEO and KARAOKE this location offers; empty if none. */
+  @GetMapping("/video-karaoke-types")
+  public List<com.djt.jukeanator_engine.domain.songlibrary.model.MediaType> getVideoKaraokeTypes(
+      @PathVariable Integer locationId) {
+    return songLibraryService.getVideoKaraokeTypes(locationId);
   }
 
   @GetMapping("/genres")

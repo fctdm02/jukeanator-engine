@@ -45,6 +45,14 @@ public interface SongPlayerService {
   String getNowPlayingSongPath(Integer locationId);
 
   /**
+   * Who sings the karaoke song now playing on this instance's own player, for Stream to Device.
+   *
+   * @return the name, or null when none was given or there is no local player (master)
+   */
+  @PublicServiceMethod
+  String getNowPlayingSingerName(Integer locationId);
+
+  /**
    *
    */
   void playNextTrack(Integer locationId);

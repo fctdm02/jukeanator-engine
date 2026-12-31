@@ -22,8 +22,25 @@ public final class ArtistFromSongEntity extends ArtistFolderEntity {
                                              // albums
   private transient Year releaseDate;
 
+  // Only for the artists of videos and karaoke songs, whose albums can hold thousands of songs by
+  // as many artists: going through each album again to find this artist's songs would be too slow.
+  private transient List<SongFileEntity> creditedSongs;
+
   public ArtistFromSongEntity(RootFolderEntity root, String name) {
     super(root, name);
+  }
+
+  void addCreditedSong(SongFileEntity song) {
+    if (this.creditedSongs == null) {
+      this.creditedSongs = new ArrayList<>();
+    }
+    this.creditedSongs.add(song);
+    this.childAlbums.add(song.getAlbum());
+  }
+
+  /** This artist's videos and karaoke songs, or null if this is an artist with music. */
+  public List<SongFileEntity> getCreditedSongs() {
+    return this.creditedSongs;
   }
 
   public boolean addAlbum(AlbumFolderEntity album) {
@@ -101,6 +118,10 @@ public final class ArtistFromSongEntity extends ArtistFolderEntity {
   @Override
   public Integer getSongCount() {
 
+    if (creditedSongs != null) {
+      return Integer.valueOf(creditedSongs.size());
+    }
+
     if (songCount == null) {
 
       int sc = 0;
@@ -127,6 +148,12 @@ public final class ArtistFromSongEntity extends ArtistFolderEntity {
     // Summed on every call, never cached: songs gain plays while the jukebox runs, and a cached
     // total froze every artist's popularity at whatever it was when first asked for.
     int np = 0;
+    if (creditedSongs != null) {
+      for (SongFileEntity song : creditedSongs) {
+        np = np + song.getNumPlays();
+      }
+      return Integer.valueOf(np);
+    }
     for (AlbumFolderEntity album : childAlbums) {
 
       if (!album.isCompilation()) {

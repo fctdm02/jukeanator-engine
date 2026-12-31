@@ -87,6 +87,17 @@ song-library:
     - .mp3
     - .flac
     - .wav
+  accepted-video-file-extensions: # video-vlc only: files added from the top-level "Videos" and "Karaoke" folders (karaoke .zip files are always added)
+    - .mp4
+    - .mkv
+    - .webm
+    - .wmv
+    - .flv
+    - .avi
+    - .mpg
+    - .mpeg
+    - .mov
+    - .m4v
   search-result-page-size: 100
 
 song-queue:
@@ -173,6 +184,7 @@ license-server:   # master mode only: www.jukeanator.com license server and publ
 user-interface:
   always-on-top: false
   enable-screen-saver: true
+  use-second-display-for-video: true # Only for player-type video-vlc with a top-level "Videos" or "Karaoke" folder (Professional license). false: videos cover the kiosk screen
   # HIBERNATE CONFIGURATION  
   enable-hibernation: true
   hibernate-begin: 3 # In 24 hour/military time (e.g. 3:00 hours is 3:00AM) Only used when enableHibernation is true

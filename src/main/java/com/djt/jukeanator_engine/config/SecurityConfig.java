@@ -134,7 +134,9 @@ public class SecurityConfig {
             // ── Public: read-only music browsing ─────────────────────────────
             .requestMatchers(HttpMethod.GET, "/api/locations/*/song-library/popular",
                 "/api/locations/*/song-library/popular/*",
-                "/api/locations/*/song-library/search", "/api/locations/*/song-library/genres",
+                "/api/locations/*/song-library/search",
+                "/api/locations/*/song-library/video-karaoke-types",
+                "/api/locations/*/song-library/genres",
                 "/api/locations/*/song-library/genres/**", "/api/locations/*/song-library/artists",
                 "/api/locations/*/song-library/artists/**",
                 "/api/locations/*/song-library/artistByAlbum/**",
@@ -154,6 +156,7 @@ public class SecurityConfig {
             // under the catch-all: signed-in users only.
             // The phone app's native player polls streamStatus with the same token.
             .requestMatchers(HttpMethod.GET, "/api/locations/*/song-player/nowPlayingAudio",
+                "/api/locations/*/song-player/nowPlayingPicture",
                 "/api/locations/*/song-player/streamStatus")
             .permitAll()
             // Ending a stream session (an expired token is accepted, so the place is freed).

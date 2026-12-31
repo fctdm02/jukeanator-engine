@@ -13,6 +13,11 @@ package com.djt.jukeanator_engine.domain.songplayer.dto;
  * @param token a fresh stream token, present only when the one used expires soon (see
  *        {@code SongStreamServiceImpl#TOKEN_RENEWAL_WINDOW_MS}); use it from then on
  * @param tokenExpiresInSeconds seconds until {@code token} expires, or null without one
+ * @param picture {@code VIDEO} or {@code LYRICS} for a video or karaoke song, else null; get it
+ *        from {@code nowPlayingPicture}
+ * @param preparing true while a video is converted to a format devices can play. Until then
+ *        {@code songKey} is null, so a player waits as it does between two songs
+ * @param singerName who sings a karaoke song, or null if not given
  */
 public record StreamStatusDto(
     SongPlayerStatus status,
@@ -24,5 +29,8 @@ public record StreamStatusDto(
     String albumName,
     Integer albumId,
     String token,
-    Long tokenExpiresInSeconds) {
+    Long tokenExpiresInSeconds,
+    String picture,
+    boolean preparing,
+    String singerName) {
 }

@@ -4,9 +4,11 @@ import static java.util.Objects.requireNonNull;
 import java.io.File;
 import java.io.IOException;
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.function.BooleanSupplier;
 import com.djt.jukeanator_engine.domain.common.exception.EntityAlreadyExistsException;
 import com.djt.jukeanator_engine.domain.songlibrary.dto.AlbumMetadataDto;
 import com.djt.jukeanator_engine.domain.songlibrary.exception.SongLibraryServiceException;
@@ -16,11 +18,14 @@ import com.djt.jukeanator_engine.domain.songlibrary.model.ArtistFromSongEntity;
 import com.djt.jukeanator_engine.domain.songlibrary.model.FolderEntity;
 import com.djt.jukeanator_engine.domain.songlibrary.model.GenreFolderEntity;
 import com.djt.jukeanator_engine.domain.songlibrary.model.IgnoredFolders;
+import com.djt.jukeanator_engine.domain.songlibrary.model.MediaType;
 import com.djt.jukeanator_engine.domain.songlibrary.model.RootFolderEntity;
 import com.djt.jukeanator_engine.domain.songlibrary.model.SongFileEntity;
 import com.djt.jukeanator_engine.domain.songlibrary.service.ScanProgressMonitor;
 import com.djt.jukeanator_engine.domain.songlibrary.service.ScanProgressMonitor.Phase;
 import com.djt.jukeanator_engine.domain.songlibrary.service.ScanProgressMonitor.Progress;
+import com.djt.jukeanator_engine.domain.videokaraoke.MediaFilenameParser;
+import com.djt.jukeanator_engine.domain.videokaraoke.ParsedMediaName;
 
 /**
  * @author tmyers
@@ -39,6 +44,11 @@ public final class SongScanner {
   private volatile boolean useGenre;
   private volatile boolean useTopFolderForGenre;
   private volatile Set<String> acceptedSongFileExtensions;
+
+  // Whether the "Videos" and "Karaoke" folders are scanned at all; asked at the start of each scan.
+  private volatile BooleanSupplier videoKaraokeEnabled = () -> false;
+  private volatile Set<String> acceptedVideoFileExtensions = Set.of();
+  private boolean scanVideoKaraoke;
 
   private DiscogsClientWrapper discogsClientWrapper;
   private MusicBrainzClientWrapper musicBrainzClientWrapper;
@@ -118,6 +128,16 @@ public final class SongScanner {
     this.acceptedSongFileExtensions = Set.copyOf(acceptedSongFileExtensions);
   }
 
+  public void setAcceptedVideoFileExtensions(Set<String> acceptedVideoFileExtensions) {
+    this.acceptedVideoFileExtensions =
+        acceptedVideoFileExtensions == null ? Set.of() : Set.copyOf(acceptedVideoFileExtensions);
+  }
+
+  /** Left unset, the "Videos" and "Karaoke" folders are skipped. */
+  public void setVideoKaraokeEnabled(BooleanSupplier videoKaraokeEnabled) {
+    this.videoKaraokeEnabled = requireNonNull(videoKaraokeEnabled);
+  }
+
   public DiscogsClientWrapper getDiscogsClientWrapper() {
     return discogsClientWrapper;
   }
@@ -152,13 +172,19 @@ public final class SongScanner {
     rootFolder = new RootFolderEntity(rootName);
     rootFolder.setId(nextId++);
 
-    process(rootFolder);
+    scanVideoKaraoke = useGenre && videoKaraokeEnabled.getAsBoolean();
+    process(rootFolder, MediaType.AUDIO);
 
     // Prune all children that do not contain AlbumFolders
     rootFolder.pruneNonAlbumContainingChildFolders();
 
     List<AlbumFolderEntity> albums = rootFolder.getAllAlbums();
     for (AlbumFolderEntity album : albums) {
+
+      // Its genre folder was made in process(), and none of the folders between are artists.
+      if (album.isVideoOrKaraoke()) {
+        continue;
+      }
 
       // A historical quirk is that for "Soundtracks", there is no Artist level, as it
       // was originally assumed all albums would be compilations
@@ -253,6 +279,11 @@ public final class SongScanner {
       GenreFolderEntity genre = album.getParentGenre();
       if (genre != null && genre.getId() == null && album.hasGenreFolder()) {
         genre.setId(nextId++);
+      }
+
+      if (album.isVideoOrKaraoke()) {
+        processVideoOrKaraokeAlbum(album, skipSlowLookups);
+        continue;
       }
 
       ArtistFolderEntity artist = album.getParentArtist();
@@ -410,6 +441,31 @@ public final class SongScanner {
   }
 
   /**
+   * Artist, title and track come from the file name only: the files are not opened, and nothing is
+   * looked up on the internet, where a karaoke disc or a folder of videos would not be found.
+   */
+  private void processVideoOrKaraokeAlbum(AlbumFolderEntity album, boolean skipLegacyMetadata) {
+
+    // The legacy file can mark the album explicit. Once migrated, metadata.txt is the one that is
+    // kept up to date, so the legacy one is read only once.
+    if (!skipLegacyMetadata && !new File(album.getMetaData().getNaturalIdentity()).exists()) {
+      album.applyLegacyMetadataIfPresent();
+    }
+
+    int position = 1;
+    for (SongFileEntity song : album.getChildSongs()) {
+      song.setId(nextId++);
+      ParsedMediaName parsed = MediaFilenameParser.parse(song.getMediaType(), song.getName());
+      song.setArtistName(parsed.artistName());
+      song.setSongName(parsed.title());
+      // The disc's own number is kept even when the disc is not complete.
+      song.setTrackNumber(parsed.trackNumber() != null && parsed.trackNumber() > 0
+          ? parsed.trackNumber() : Integer.valueOf(position));
+      position++;
+    }
+  }
+
+  /**
    * Runs a write of cover art or metadata into an album folder. A failure (typically no write
    * permission on the folder) is logged and the scan carries on without the cached file.
    *
@@ -466,7 +522,8 @@ public final class SongScanner {
     return albumMetadataResults;
   }
 
-  private void process(FolderEntity parentFolder) {
+  /** @param mediaType what the files at and below this folder are */
+  private void process(FolderEntity parentFolder, MediaType mediaType) {
 
     monitor.throwIfCancelled();
 
@@ -482,6 +539,8 @@ public final class SongScanner {
     }
 
     File[] children = parentFile.listFiles();
+    Set<String> karaokeLyricsNames =
+        mediaType == MediaType.KARAOKE ? namesWithExtension(children, ".cdg") : Set.of();
 
     if (children != null) {
       for (File child : children) {
@@ -504,17 +563,29 @@ public final class SongScanner {
               continue;
             }
 
-            FolderEntity childFolder = new FolderEntity(parentFolder, child.getName());
+            MediaType childMediaType = parentFolder instanceof RootFolderEntity && useGenre
+                ? MediaType.forTopFolder(child.getName()) : mediaType;
+            if (childMediaType.hasPicture() && !scanVideoKaraoke) {
+              log.info("Skipping [{}]: videos and karaoke need player type video-vlc and a"
+                  + " Professional license", child);
+              continue;
+            }
+
+            // The top folder is the genre here whatever use-top-folder-for-genre says.
+            FolderEntity childFolder =
+                childMediaType.hasPicture() && parentFolder instanceof RootFolderEntity
+                    ? new GenreFolderEntity(parentFolder, child.getName())
+                    : new FolderEntity(parentFolder, child.getName());
             childFolder.setId(nextId++);
             parentFolder.addChildFolder(childFolder);
-            process(childFolder);
+            process(childFolder, childMediaType);
 
           } catch (EntityAlreadyExistsException eaee) {
             throw new SongLibraryServiceException(eaee.getMessage(), eaee);
           }
 
         } else if (parentFolder instanceof RootFolderEntity == false && !isHidden && child.isFile()
-            && this.acceptedSongFileExtensions.contains(getFileExtension(child))) {
+            && isAccepted(child, mediaType, karaokeLyricsNames)) {
 
           songFilenames.add(child.getName());
         }
@@ -523,14 +594,58 @@ public final class SongScanner {
       System.err.println("parentFile.listFiles() was null for: " + parentFile.getAbsolutePath());
     }
 
+    if (mediaType.hasPicture() && !songFilenames.isEmpty()) {
+
+      if (parentFolder instanceof GenreFolderEntity) {
+        log.warn("{} file(s) directly in [{}] were not added: put them in a folder there, which"
+            + " becomes their album", songFilenames.size(), parentFile);
+        songFilenames.clear();
+      } else if (!parentFolder.getAllAlbumsBelow().isEmpty()) {
+        log.warn("{} file(s) directly in [{}] were not added, because folders inside it are albums:"
+            + " put them in a folder of their own", songFilenames.size(), parentFile);
+        songFilenames.clear();
+      }
+    }
+
     if (!songFilenames.isEmpty()) {
-      parentFolder.getParentFolder().convertChildFolderToAlbumFolder(parentFolder, songFilenames);
+      parentFolder.getParentFolder().convertChildFolderToAlbumFolder(parentFolder, songFilenames,
+          mediaType);
       albumsFound++;
       songsFound += songFilenames.size();
     }
 
     monitor.report(new Progress(Phase.DISCOVERING, albumsFound, songsFound, 0,
         parentFile.getAbsolutePath()));
+  }
+
+  private boolean isAccepted(File file, MediaType mediaType, Set<String> karaokeLyricsNames) {
+
+    String extension = getFileExtension(file);
+    return switch (mediaType) {
+      case AUDIO -> this.acceptedSongFileExtensions.contains(extension);
+      case VIDEO -> this.acceptedVideoFileExtensions.contains(extension);
+      case KARAOKE -> extension.equals(".zip")
+          || (extension.equals(".mp3") && karaokeLyricsNames.contains(nameWithoutExtension(file)))
+          || this.acceptedVideoFileExtensions.contains(extension);
+    };
+  }
+
+  private Set<String> namesWithExtension(File[] files, String extension) {
+    Set<String> names = new HashSet<>();
+    if (files != null) {
+      for (File file : files) {
+        if (getFileExtension(file).equals(extension)) {
+          names.add(nameWithoutExtension(file));
+        }
+      }
+    }
+    return names;
+  }
+
+  private static String nameWithoutExtension(File file) {
+    String name = file.getName().toLowerCase();
+    int dot = name.lastIndexOf('.');
+    return dot > 0 ? name.substring(0, dot) : name;
   }
 
   private String getFileExtension(File file) {

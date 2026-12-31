@@ -129,7 +129,8 @@ public final class SongLibraryStructuralComparator {
     for (AlbumFolderEntity album : root.getAllAlbums()) {
       for (SongFileEntity song : album.getChildSongs()) {
         descriptions.add(song.getId() + "|" + album.getId() + "|" + song.getSongName() + "|"
-            + song.getArtistName() + "|" + song.getTrackNumber() + "|" + song.getNumPlays());
+            + song.getArtistName() + "|" + song.getTrackNumber() + "|" + song.getNumPlays() + "|"
+            + song.getMediaType());
       }
     }
     return descriptions.stream().sorted().toList();

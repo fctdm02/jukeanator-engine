@@ -1,6 +1,7 @@
 package com.djt.jukeanator_engine.domain.songlibrary.service;
 
 import java.util.Collection;
+import com.djt.jukeanator_engine.domain.songlibrary.model.MediaType;
 import java.util.List;
 import com.djt.jukeanator_engine.config.settings.ApplicationSettingsChangedEvent;
 import com.djt.jukeanator_engine.domain.common.aop.PublicServiceMethod;
@@ -122,6 +123,24 @@ public interface SongLibraryService {
   SearchTotalsDto getSearchTotals(Integer locationId, String searchFor);
 
   /**
+   * Which of the "Videos" and "Karaoke" genres this jukebox offers: {@link MediaType#VIDEO},
+   * {@link MediaType#KARAOKE}, both, or neither when it has none, the player is not
+   * {@code video-vlc} or the license is not Professional.
+   */
+  List<MediaType> getVideoKaraokeTypes(Integer locationId);
+
+  /**
+   * As {@link #getMusicBySearch(Integer, String, int, int, int)}, but finds only videos and
+   * karaoke, which that method never does.
+   */
+  SearchResultDto getVideoKaraokeBySearch(Integer locationId, String searchFor,
+      int artistPageIndex, int albumPageIndex, int songPageIndex);
+
+  /** As {@link #getSearchTotals}, for {@link #getVideoKaraokeBySearch}. */
+  SearchTotalsDto getVideoKaraokeSearchTotals(Integer locationId, String searchFor);
+
+  /**
+   * The genres, including "Videos" and "Karaoke" if {@link #getVideoKaraokeTypes} has them.
    *
    * @return
    */

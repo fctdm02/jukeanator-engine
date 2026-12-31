@@ -120,7 +120,8 @@ public final class SongQueueRepositoryJpaImpl implements SongQueueRepository {
             song.getAlbum().getId(), song.getId());
 
         entityManager.persist(new SongQueueEntryJpaEntity(songIdentifier, entry.getUsername(),
-            entry.getPriority(), entry.getQueuedAtTime(), Integer.valueOf(i)));
+            entry.getPriority(), entry.getQueuedAtTime(), Integer.valueOf(i),
+            entry.getSingerName()));
       }
     });
   }
@@ -148,6 +149,7 @@ public final class SongQueueRepositoryJpaImpl implements SongQueueRepository {
         SongQueueEntryEntity entry =
             new SongQueueEntryEntity(row.getUsername(), song, row.getPriority());
         entry.setQueuedAtTime(row.getQueuedAtTime());
+        entry.setSingerName(row.getSingerName());
         root.getSongs().add(entry);
       } catch (EntityDoesNotExistException ednee) {
         log.warn(

@@ -192,7 +192,7 @@ public class SongTrackCellRenderer extends JPanel
     numLabel.setText(String.format("%02d", trackNumber));
 
     // ── Song / sub text ────────────────────────────────────────────────────
-    String songName = entry.song().songName();
+    String songName = entry.titleWithSinger();
     if (showRequester) {
       songName += " (" + entry.username() + ")";
     }

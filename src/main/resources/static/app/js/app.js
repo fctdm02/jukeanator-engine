@@ -1205,6 +1205,10 @@
       dialogs[dialogs.length - 1].dispatchEvent(new MouseEvent('click', { bubbles: true }));
       return true;
     }
+    if (streamPictureCard && !streamPictureCard.hidden) {
+      hideStreamPicture();
+      return true;
+    }
     if (document.getElementById('accountMenu')) {
       closeAccountMenu();
       return true;
@@ -1402,8 +1406,8 @@
       case 'playlist-edit-order':    renderPlaylistEditOrder(params); break;
       case 'playlist-multi-select':  renderPlaylistMultiSelect(params); break;
       case 'album-multi-select':     renderAlbumMultiSelect(params); break;
-      case 'search-entry':           renderSearchEntry();             break;
-      case 'search-results':    renderSearchResults(params.query, params.result); break;
+      case 'search-entry':           renderSearchEntry(params);       break;
+      case 'search-results':    renderSearchResults(params); break;
       case 'artist-detail':     renderArtistDetail(params);      break;
       case 'album-detail':      renderAlbumDetail(params);       break;
       case 'song-queue':        renderSongQueue(params);          break;
@@ -2862,6 +2866,7 @@
         setStreamToDevice(e.target.checked);
         streamLog(e.target.checked ? 'Stream to Device turned on' : 'Stream to Device turned off');
         if (e.target.checked) startStreamWebAudio(); // WEB-AUDIO EXPERIMENT (a tap)
+        streamPictureLastTouch = 0; // a video playing now is shown at once
         // The toggle is a tap, so the browser lets the stream start playing right away.
         updateStreamToDevice();
       });
@@ -4603,9 +4608,48 @@
     return { start };
   }
 
-  async function renderSearchEntry() {
+  /**
+   * Which of 'VIDEO' and 'KARAOKE' the jukebox offers: only a Professional jukebox connected to
+   * directly (Private Server) has any. An older jukebox does not know the question.
+   */
+  async function loadVideoKaraokeTypes() {
+    try {
+      return await api('/api/song-library/video-karaoke-types') || [];
+    } catch {
+      return [];
+    }
+  }
+
+  /** The "Video/Karaoke Only" switch, named after what the jukebox has; nothing if it has none. */
+  function videoKaraokeToggleHtml(types, checked) {
+    if (!types.length) return '';
+    const label = types.length > 1 ? 'Video/Karaoke Only'
+      : types[0] === 'KARAOKE' ? 'Karaoke Only' : 'Videos Only';
+    return `
+      <label class="search-video-toggle" for="searchVideoToggle">
+        <span>${label}</span>
+        <span class="toggle-switch">
+          <input type="checkbox" role="switch" id="searchVideoToggle" ${checked ? 'checked' : ''}>
+          <span class="toggle-track"><span class="toggle-thumb"></span></span>
+        </span>
+      </label>`;
+  }
+
+  /** The first page of each result category; nothing found if the jukebox cannot be reached. */
+  async function runSearch(query, videoKaraoke) {
+    const params = new URLSearchParams({ searchFor: query });
+    if (videoKaraoke) params.set('videoKaraoke', 'true');
+    try {
+      return await api(`/api/song-library/search?${params.toString()}`);
+    } catch {
+      return { artists: [], albums: [], songs: [] };
+    }
+  }
+
+  async function renderSearchEntry(params = {}) {
     const MIN_SEARCH_CHARS = 3;
-    const history = await loadSearchHistory();
+    const [history, videoKaraokeTypes] =
+      await Promise.all([loadSearchHistory(), loadVideoKaraokeTypes()]);
 
     function historyHtml(items) {
       if (!items.length) return '<div class="search-empty">No recent searches</div>';
@@ -4630,6 +4674,7 @@
               ${voiceButtonHtml('searchVoiceBtn')}
             </div>
           </div>
+          ${videoKaraokeToggleHtml(videoKaraokeTypes, params.videoKaraoke)}
           <div class="search-history-list" id="searchHistoryList">
             ${historyHtml(history)}
           </div>
@@ -4642,6 +4687,13 @@
       const clearBtn = document.getElementById('searchClearBtn');
 
       document.getElementById('searchBackBtn').addEventListener('click', () => goBack());
+      // Kept in this screen's own history entry, so Back from the results keeps it and a new
+      // search starts with music again.
+      document.getElementById('searchVideoToggle')?.addEventListener('change', (e) => {
+        params.videoKaraoke = e.target.checked;
+        recordHistory();
+        input.focus();
+      });
 
       input.addEventListener('input', () => {
         clearBtn.style.display = input.value ? 'flex' : 'none';
@@ -4714,12 +4766,9 @@
         return;
       }
       await saveSearchQuery(query);
-      try {
-        const result = await api(`/api/song-library/search?searchFor=${encodeURIComponent(query)}`);
-        navigateSub('search-results', { query, result });
-      } catch {
-        navigateSub('search-results', { query, result: { artists: [], albums: [], songs: [] } });
-      }
+      const videoKaraoke = videoKaraokeTypes.length > 0 && !!params.videoKaraoke;
+      const result = await runSearch(query, videoKaraoke);
+      navigateSub('search-results', { query, result, videoKaraoke, videoKaraokeTypes });
     }
 
     render();
@@ -4785,7 +4834,8 @@
   const SEARCH_CATEGORY_PAGE_PARAM = { artists: 'artistPage', albums: 'albumPage', songs: 'songPage' };
   const SEARCH_CATEGORY_ROW_FN = { artists: artistResultRow, albums: albumResultRow, songs: songResultRow };
 
-  function renderSearchResults(query, result) {
+  function renderSearchResults(params) {
+    const { query, result, videoKaraoke = false, videoKaraokeTypes = [] } = params;
     const artists = result.artists || [];
     const albums  = result.albums  || [];
     const songs   = result.songs   || [];
@@ -4804,9 +4854,10 @@
       if (st.loading || st.exhausted) return;
       st.loading = true;
       try {
-        const params = new URLSearchParams({ searchFor: query });
-        params.set(SEARCH_CATEGORY_PAGE_PARAM[category], st.nextPage);
-        const res = await api(`/api/song-library/search?${params.toString()}`);
+        const pageParams = new URLSearchParams({ searchFor: query });
+        if (videoKaraoke) pageParams.set('videoKaraoke', 'true');
+        pageParams.set(SEARCH_CATEGORY_PAGE_PARAM[category], st.nextPage);
+        const res = await api(`/api/song-library/search?${pageParams.toString()}`);
         const newItems = res[category] || [];
         if (newItems.length === 0) {
           st.exhausted = true;
@@ -4866,6 +4917,7 @@
             <button class="search-clear-btn" id="searchResultsClearBtn">&#10005;</button>
           </div>
         </div>
+        ${videoKaraokeToggleHtml(videoKaraokeTypes, videoKaraoke)}
         <div class="search-tabs-bar">
           <button class="search-tab active" data-tab="top">Top</button>
           <button class="search-tab" data-tab="artists">Artists</button>
@@ -4891,6 +4943,17 @@
 
     document.getElementById('searchResultsBackBtn').addEventListener('click', () => goBack());
     document.getElementById('searchResultsClearBtn').addEventListener('click', () => goBack());
+    document.getElementById('searchVideoToggle')?.addEventListener('change', async (e) => {
+      const screen = contentPanel.querySelector('.search-results-screen');
+      const wanted = e.target.checked;
+      const newResult = await runSearch(query, wanted);
+      // The user may have left this screen, or flipped the switch back, while it was searching.
+      if (!screen.isConnected || e.target.checked !== wanted) return;
+      params.videoKaraoke = wanted;
+      params.result = newResult;
+      recordHistory();
+      renderSearchResults(params);
+    });
 
     // Artist / song row clicks — scoped to this screen's own wrapper (not the
     // persistent contentPanel) so listeners don't accumulate across re-renders
@@ -5393,7 +5456,7 @@
       return `<div class="queue-song-row${i === selectedIndex ? ' selected' : ''}" data-index="${i}">
         ${coverArtHtml(s.albumId, '&#127925;')}
         <div class="result-info">
-          <div class="result-title">${escHtml(s.songName || '')}</div>
+          <div class="result-title">${escHtml(queueEntryTitle(entry))}</div>
           <div class="result-sub">${escHtml(s.artistName || '')}</div>
         </div>
       </div>`;
@@ -5538,6 +5601,7 @@
   // ── Song bottom-sheet popup ─────────────────────────────────────────────
 
   let _songPopupTimer = null;
+  let lastSingerName = null; // as last sent for a karaoke song; null: the account's first name
 
   function dismissSongPopup() {
     clearTimeout(_songPopupTimer);
@@ -5723,6 +5787,11 @@
         <div class="song-popup-geo-note">&#128205; You must be at this location to queue songs.</div>` : ''}
         ${ineligible ? `
         <div class="song-popup-geo-note">${escHtml(ineligibleSongMessage(song.songName, ineligibleReason))}</div>` : ''}
+        ${song.mediaType === 'KARAOKE' && !ineligible ? `
+        <label class="song-popup-singer">Who is singing? (optional)
+          <input class="form-input" type="text" id="spaSinger" maxlength="40" autocomplete="off"
+                 value="${escHtml(lastSingerName || '')}">
+        </label>` : ''}
         <div class="${playClass}" id="spaPlay">
           <span class="spa-label">Play Song</span>
           <span class="${playCreditClass}">${creditsLabel(canPlay, costPlay)}${warnMark(canPlay)}</span>
@@ -5784,13 +5853,27 @@
     // Reset timer on any interaction inside popup
     document.getElementById('songPopup').addEventListener('click', resetSongPopupTimer);
 
+    const singerInput = overlay.querySelector('#spaSinger');
+    if (singerInput) {
+      singerInput.addEventListener('input', resetSongPopupTimer);
+      singerInput.addEventListener('focus', resetSongPopupTimer);
+      if (lastSingerName == null && state.token) {
+        api('/api/users/me').then(profile => {
+          if (lastSingerName == null && !singerInput.value) singerInput.value = profile.firstName || '';
+        }).catch(() => { /* the patron can type it */ });
+      }
+    }
+
     async function submitPlay(priority, isPriorityPlay) {
+      const singerName = singerInput ? singerInput.value.trim() : '';
+      if (singerInput) lastSingerName = singerName;
       try {
         await geoApi('/api/song-queue/addSong', {
           method: 'POST',
           body: JSON.stringify({
             albumId: song.albumId, songId: song.songId, priority,
-            priorityPlay: isPriorityPlay
+            priorityPlay: isPriorityPlay,
+            ...(singerName ? { singerName } : {}),
           })
         });
         dismissSongPopup();
@@ -7490,6 +7573,7 @@
           `${serverUrl}/api/locations/${state.locationId}/song-library/albums/{albumId}/coverArt`,
       });
       streamLog('native player started');
+      startNativeStreamPicture();
     } catch (err) {
       nativeStreamStartedFor = null;
       streamLog(`native player could not start: ${(err && (err.reason || err.status || err.message)) || 'error'}`);
@@ -7571,6 +7655,7 @@
   }
 
   function stopStreamToDevice() {
+    removeStreamPicture();
     if (nativeStreamPlayerAvailable()) stopNativeStreamPlayer();
     if (streamAudio && streamAudio.getAttribute('src')) streamLog('stopped');
     // Free this device's place on the server at once, so another device may stream (it would
@@ -7852,6 +7937,7 @@
 
     const audio = streamAudioElement();
     streamJukeboxStatus = status ? status.status : null;
+    updateStreamPicture(status);
     const key = status && status.songKey ? status.songKey : null;
     const song = key ? {
       songName: status.songName,
@@ -7923,6 +8009,321 @@
       + `volume ${a.muted ? 'muted' : Math.round(a.volume * 100)}`
       + (streamAudioContext ? `, web audio ${streamAudioContext.state}` : ''); // WEB-AUDIO EXPERIMENT
   }
+
+  // ── Stream to Device: videos and karaoke ────────────────────────────────
+  // The song's picture on a card over the whole app: a muted <video>, or karaoke lyrics on a
+  // canvas (cdg.js). The sound still comes from the player above, whose position the picture
+  // follows. As on a jukebox with one display, "Show Home" uncovers the app and "Show Video"
+  // brings the card back, as do 30 seconds without a touch. The card also lists the queue: above
+  // the picture in portrait, to its right in landscape.
+  const STREAM_PICTURE_IDLE_MS = 30000;
+  const STREAM_PICTURE_GAP_MS = 5000;      // keep the card between two songs for this long
+  const STREAM_PICTURE_TICK_MS = 50;
+  const STREAM_PICTURE_QUEUE_ROWS = 50;    // more than anyone scrolls through
+  let streamPicture = null;                // { id, kind, ready, video, lyrics, canvas, image }
+  let streamPictureCard = null;
+  let streamPictureQueue = [];
+  let streamPictureTimer = null;
+  let streamPictureGapTimer = null;
+  let streamPictureLastTouch = 0;
+  let streamPictureLastSync = 0;
+  let streamPictureWakeLock = null;
+  let nativeStreamTimer = null;
+  let nativeStreamClock = null;            // { key, seconds, playing, at }
+
+  /** Where the sound is: { key, seconds, playing }, or null when this device plays nothing. */
+  function streamClock() {
+    if (nativeStreamPlayerAvailable()) {
+      const c = nativeStreamClock;
+      if (!c) return null;
+      return {
+        key: c.key,
+        seconds: c.seconds + (c.playing ? (performance.now() - c.at) / 1000 : 0),
+        playing: c.playing,
+      };
+    }
+    if (!streamAudio || !streamSongKey || streamAudio.readyState === 0) return null;
+    return {
+      key: streamSongKey,
+      seconds: streamAudio.currentTime,
+      playing: !streamAudio.paused && !streamAudio.ended && streamAudio.readyState > 2,
+    };
+  }
+
+  /** The phone app's player follows the jukebox itself, so ask it what plays, and where. */
+  function startNativeStreamPicture() {
+    clearTimeout(nativeStreamTimer);
+    const check = async () => {
+      if (!nativeStreamStartedFor || !streamToDeviceActive()) return;
+      if (document.visibilityState === 'visible') {
+        try {
+          const askedAt = performance.now();
+          const p = await nativeStreamCall('getPosition');
+          const now = performance.now();
+          nativeStreamClock = p && p.songKey ? {
+            key: p.songKey,
+            seconds: (Number(p.positionMs) || 0) / 1000,
+            playing: !!p.playing,
+            at: (askedAt + now) / 2,
+          } : null;
+          updateStreamPicture((p && p.status) || null);
+        } catch {
+          return; // an app version without videos and karaoke
+        }
+      }
+      nativeStreamTimer = setTimeout(check, streamPicture ? 1000 : 2000);
+    };
+    check();
+  }
+
+  /** Shows, replaces or removes the picture. status: the last GET .../streamStatus. */
+  function updateStreamPicture(status) {
+    if (!status || !status.picture || status.status === 'STOPPED') {
+      // Usually the moment between two songs: a short wait avoids showing the app in between.
+      const music = status && status.songKey && !status.picture;
+      if (!streamPicture) return;
+      if (music) removeStreamPicture();
+      else if (!streamPictureGapTimer) {
+        streamPictureGapTimer = setTimeout(removeStreamPicture, STREAM_PICTURE_GAP_MS);
+      }
+      return;
+    }
+    clearTimeout(streamPictureGapTimer);
+    streamPictureGapTimer = null;
+    const id = status.songKey || `waiting_${status.albumId}_${status.songName}`;
+    if (streamPicture && streamPicture.id === id) return;
+
+    const isNew = !streamPicture;
+    streamPicture = { id, kind: status.picture, ready: false };
+    buildStreamPictureCard(status);
+    if (status.songKey) loadStreamPicture(streamPicture);
+    if (isNew) keepStreamScreenOn();
+    if (!streamPictureTimer) {
+      streamPictureTimer = setInterval(streamPictureTick, STREAM_PICTURE_TICK_MS);
+    }
+    if (isNew && !streamPictureMayCover()) hideStreamPicture();
+  }
+
+  function buildStreamPictureCard(status) {
+    const wasHidden = !!streamPictureCard && streamPictureCard.hidden;
+    streamPictureCard?.remove();
+    const card = document.createElement('div');
+    card.className = 'stream-picture';
+    card.hidden = wasHidden;
+    const cover =
+      `${API_BASE}/api/locations/${state.locationId}/song-library/albums/${status.albumId}/coverArt`;
+    card.innerHTML = `
+      <div class="stream-picture-body">
+        <div class="stream-picture-queue"></div>
+        <div class="stream-picture-screen">
+          <img class="stream-picture-cover" src="${cover}" alt="">
+          <p class="stream-picture-note">${status.preparing ? 'Preparing this video for your device...' : ''}</p>
+        </div>
+      </div>
+      <div class="stream-picture-bar">
+        <img class="stream-picture-art" src="${cover}" alt="" onerror="if(jukeRetryImg(this))return;this.remove()">
+        <div class="stream-picture-text">
+          <div class="stream-picture-song">${escHtml(titleWithSinger(status.songName, status.singerName))}</div>
+          <div class="stream-picture-artist">${escHtml(status.artistName || '')}</div>
+        </div>
+        <button type="button" class="stream-picture-button">Show Home</button>
+      </div>`;
+    card.querySelector('.stream-picture-button').addEventListener('click', hideStreamPicture);
+    document.body.appendChild(card);
+    streamPictureCard = card;
+    renderStreamPictureQueue();
+    loadStreamPictureQueue();
+
+    showVideoFooter(wasHidden);
+  }
+
+  /** The "Show Video" bar below every screen, where a commercial jukebox has Music / Add Funds. */
+  function showVideoFooter(visible) {
+    const shell = document.getElementById('app-shell');
+    let footer = document.getElementById('streamShowVideo');
+    shell.classList.toggle('with-video-footer', visible);
+    if (!visible) {
+      footer?.remove();
+      return;
+    }
+    if (footer) return;
+    footer = document.createElement('nav');
+    footer.id = 'streamShowVideo';
+    footer.className = 'bottom-tabs';
+    footer.innerHTML = `
+      <button type="button" class="bottom-tab">
+        <span class="tab-icon">&#127916;</span><span>Show Video</span>
+      </button>`;
+    footer.querySelector('button').addEventListener('click', showStreamPicture);
+    shell.appendChild(footer);
+  }
+
+  /** The queue as it is now; later changes arrive on the location's queue topic. */
+  async function loadStreamPictureQueue() {
+    const card = streamPictureCard;
+    try {
+      const queue = await api(
+        `/api/song-queue/queuedSongs?page=0&pageSize=${STREAM_PICTURE_QUEUE_ROWS}`);
+      if (card === streamPictureCard) setStreamPictureQueue(queue);
+    } catch { /* keep the list as it is */ }
+  }
+
+  function setStreamPictureQueue(queue) {
+    streamPictureQueue = queue || [];
+    renderStreamPictureQueue();
+  }
+
+  function renderStreamPictureQueue() {
+    const panel = streamPictureCard?.querySelector('.stream-picture-queue');
+    if (!panel) return;
+    const scrollTop = panel.scrollTop;
+    panel.innerHTML = `
+      <div class="stream-picture-queue-title">${streamPictureQueue.length ? 'Up Next' : 'Queue is empty'}</div>
+      ${streamPictureQueue.slice(0, STREAM_PICTURE_QUEUE_ROWS).map(entry => `
+        <div class="stream-picture-queue-row">
+          <div class="stream-picture-song">${escHtml(titleWithSinger(entry.song?.songName, entry.singerName))}</div>
+          <div class="stream-picture-artist">${escHtml(entry.song?.artistName || '')}</div>
+        </div>`).join('')}`;
+    panel.scrollTop = scrollTop;
+  }
+
+  /** On the video card, the singer's name follows the song's: "Crazy (Tom)". */
+  function titleWithSinger(songName, singerName) {
+    return `${songName || ''}${singerName ? ` (${singerName})` : ''}`;
+  }
+
+  /** In the queue screen, the singer's name comes first: "Tom - Crazy". */
+  function queueEntryTitle(entry) {
+    return `${entry.singerName ? `${entry.singerName} - ` : ''}${entry.song?.songName || ''}`;
+  }
+
+  async function loadStreamPicture(picture) {
+    try {
+      const url = `${API_BASE}/api/locations/${state.locationId}/song-player/nowPlayingPicture`
+        + `?st=${encodeURIComponent(await getStreamToken())}&k=${encodeURIComponent(picture.id)}`;
+      if (picture !== streamPicture) return;
+      if (picture.kind === 'LYRICS') {
+        const res = await fetch(url);
+        if (res.status !== 200) throw new Error(`HTTP ${res.status}`);
+        const lyrics = new CdgLyrics(await res.arrayBuffer());
+        if (picture !== streamPicture) return;
+        const canvas = document.createElement('canvas');
+        canvas.width = CdgLyrics.VISIBLE_WIDTH;
+        canvas.height = CdgLyrics.VISIBLE_HEIGHT;
+        picture.canvas = canvas.getContext('2d');
+        picture.image = picture.canvas.createImageData(canvas.width, canvas.height);
+        picture.lyrics = lyrics;
+        showStreamPictureElement(picture, canvas);
+        return;
+      }
+      const video = document.createElement('video');
+      video.muted = true;
+      video.setAttribute('muted', '');
+      video.setAttribute('playsinline', '');
+      video.preload = 'auto';
+      video.addEventListener('loadeddata', () => {
+        if (picture === streamPicture) showStreamPictureElement(picture, video);
+      }, { once: true });
+      video.addEventListener('error', () => streamLog('the video cannot be shown'));
+      video.src = url;
+      picture.video = video;
+    } catch (err) {
+      streamLog(`no picture: ${(err && (err.reason || err.status || err.message)) || 'error'}`);
+    }
+  }
+
+  function showStreamPictureElement(picture, element) {
+    element.classList.add('stream-picture-media');
+    streamPictureCard.querySelector('.stream-picture-screen').replaceChildren(element);
+    picture.ready = true;
+  }
+
+  function streamPictureTick() {
+    if (!streamPicture || !streamPictureCard) return;
+    const hidden = streamPictureCard.hidden;
+    if (hidden && streamPictureMayCover()) {
+      showStreamPicture();
+      return;
+    }
+    const p = streamPicture;
+    const clock = streamClock();
+    if (!p.ready || hidden || document.visibilityState !== 'visible'
+        || !clock || clock.key !== p.id) {
+      if (p.video && !p.video.paused) p.video.pause();
+      return;
+    }
+    if (p.lyrics) {
+      p.lyrics.seek(clock.seconds);
+      if (p.lyrics.changed) {
+        p.lyrics.paint(p.image.data);
+        p.canvas.putImageData(p.image, 0, 0);
+      }
+      return;
+    }
+    const now = performance.now();
+    if (now - streamPictureLastSync < 500 || p.video.seeking) return;
+    streamPictureLastSync = now;
+    const behind = clock.seconds - p.video.currentTime;
+    if (Math.abs(behind) > 1) {
+      p.video.currentTime = clock.seconds;
+      p.video.playbackRate = 1;
+    } else {
+      // Close enough to catch up smoothly instead of jumping.
+      p.video.playbackRate = Math.abs(behind) < 0.06 ? 1 : 1 + Math.max(-0.1, Math.min(0.1, behind));
+    }
+    if (clock.playing && p.video.paused && !p.video.ended) p.video.play().catch(() => { /* next tick */ });
+    else if (!clock.playing && !p.video.paused) p.video.pause();
+  }
+
+  /** Not over someone who is using the app. */
+  function streamPictureMayCover() {
+    const focused = document.activeElement;
+    return Date.now() - streamPictureLastTouch > STREAM_PICTURE_IDLE_MS
+      && !document.querySelector(
+        '.app-dialog-backdrop, #accountMenu, #playlistEditMenu, .song-popup-overlay.song-popup-visible')
+      && !(focused && /^(INPUT|TEXTAREA|SELECT|IFRAME)$/.test(focused.tagName));
+  }
+
+  function showStreamPicture() {
+    if (!streamPictureCard) return;
+    streamPictureCard.hidden = false;
+    showVideoFooter(false);
+  }
+
+  function hideStreamPicture() {
+    if (!streamPictureCard) return;
+    streamPictureCard.hidden = true;
+    showVideoFooter(true);
+    streamPictureLastTouch = Date.now();
+  }
+
+  function removeStreamPicture() {
+    clearTimeout(streamPictureGapTimer);
+    clearInterval(streamPictureTimer);
+    streamPictureGapTimer = null;
+    streamPictureTimer = null;
+    streamPicture = null;
+    streamPictureCard?.remove();
+    streamPictureCard = null;
+    streamPictureQueue = [];
+    showVideoFooter(false);
+    streamPictureWakeLock?.release().catch(() => { /* released already */ });
+    streamPictureWakeLock = null;
+  }
+
+  /** Keeps the phone from locking during karaoke (on pages where the browser offers it). */
+  async function keepStreamScreenOn() {
+    if (!navigator.wakeLock) return;
+    try {
+      const lock = await navigator.wakeLock.request('screen');
+      if (streamPicture) streamPictureWakeLock = lock;
+      else lock.release();
+    } catch { /* not allowed now, e.g. low battery */ }
+  }
+
+  ['pointerdown', 'keydown', 'wheel', 'touchmove'].forEach(type =>
+    document.addEventListener(type, () => { streamPictureLastTouch = Date.now(); },
+      { capture: true, passive: true }));
 
   // While the page is hidden, log the audio's state every 5 seconds: shows whether the page is
   // still running at all, and whether the song is still advancing (it stops when the phone
@@ -8149,6 +8550,7 @@
       state.queueHasSongs = queuedSongs.length > 0;
       updateViewQueueVisibility();
       activeSongQueueRefresh?.();
+      if (streamPictureCard) setStreamPictureQueue(queuedSongs);
     }));
   }
 

@@ -45,6 +45,11 @@ public class SongPlayerServiceMasterImpl implements SongPlayerService {
   }
 
   @Override
+  public String getNowPlayingSingerName(Integer locationId) {
+    return null;
+  }
+
+  @Override
   public SongPlaybackStatusDto getPlaybackStatus(Integer locationId) {
     return slaveCommandGateway.sendCommand(locationId, "getPlaybackStatus", null,
         SongPlaybackStatusDto.class);

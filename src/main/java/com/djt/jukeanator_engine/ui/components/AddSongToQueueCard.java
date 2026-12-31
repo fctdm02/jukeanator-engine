@@ -22,8 +22,10 @@ import javax.swing.SwingUtilities;
 import javax.swing.Timer;
 import javax.swing.border.EmptyBorder;
 import java.util.List;
+import java.util.function.Consumer;
 import java.util.function.Supplier;
 import com.djt.jukeanator_engine.domain.songlibrary.dto.SongDto;
+import com.djt.jukeanator_engine.domain.songlibrary.model.MediaType;
 import com.djt.jukeanator_engine.domain.songqueue.dto.AddSongToQueueRequest;
 import com.djt.jukeanator_engine.domain.songqueue.dto.SongQueueEntryDto;
 import com.djt.jukeanator_engine.domain.songqueue.service.SongQueueService;
@@ -361,18 +363,19 @@ public class AddSongToQueueCard extends JPanel {
     int priorityLevel = priorityPlayLevel();
     int priorityCost = priorityPlayCost(priorityLevel);
 
-    this.normalButton =
-        createQueueButton("Play Song", normalPlayCost, ColorTheme.get().accentBlue, e -> {
+    this.normalButton = createQueueButton("Play Song", normalPlayCost,
+        ColorTheme.get().accentBlue, e -> askSinger(singer -> {
           if (creditManager.deductCredits(normalPlayCost)) {
 
             creditManager.recordSongQueued(song.albumId(), song.songId());
             SwingSecurityUtil.runAsync(() -> songQueueService.addSongToQueue(
                 songQueueService.getOwnLocationId(), new AddSongToQueueRequest(
-                    SongQueueService.LOCAL_USERNAME, song.albumId(), song.songId(), 1, false)));
+                    SongQueueService.LOCAL_USERNAME, song.albumId(), song.songId(), 1, false,
+                    singer)));
 
             dismiss();
           }
-        });
+        }));
 
     this.priorityButton =
         createQueueButton("Priority Play Song", priorityCost, ColorTheme.get().accentGold, e -> {
@@ -381,17 +384,19 @@ public class AddSongToQueueCard extends JPanel {
             updateButtonStates();
             return;
           }
-          if (creditManager.deductCredits(priorityCost)) {
+          askSinger(singer -> {
+            if (creditManager.deductCredits(priorityCost)) {
 
-            creditManager.recordPriorityPlayLevel(priorityLevel);
-            creditManager.recordSongQueued(song.albumId(), song.songId());
-            SwingSecurityUtil.runAsync(() -> songQueueService.addSongToQueue(
-                songQueueService.getOwnLocationId(),
-                new AddSongToQueueRequest(SongQueueService.LOCAL_USERNAME, song.albumId(),
-                    song.songId(), priorityLevel, true)));
+              creditManager.recordPriorityPlayLevel(priorityLevel);
+              creditManager.recordSongQueued(song.albumId(), song.songId());
+              SwingSecurityUtil.runAsync(() -> songQueueService.addSongToQueue(
+                  songQueueService.getOwnLocationId(),
+                  new AddSongToQueueRequest(SongQueueService.LOCAL_USERNAME, song.albumId(),
+                      song.songId(), priorityLevel, true, singer)));
 
-            dismiss();
-          }
+              dismiss();
+            }
+          });
         });
 
     this.normalButton.setName(UiComponentNames.ADD_SONG_PLAY_BUTTON);
@@ -414,6 +419,21 @@ public class AddSongToQueueCard extends JPanel {
     bottom.add(cancelRow, BorderLayout.CENTER);
 
     return bottom;
+  }
+
+  /** Asks who will sing a karaoke song, then plays it; plays any other song at once. */
+  private void askSinger(Consumer<String> play) {
+
+    if (song.mediaType() != MediaType.KARAOKE) {
+      play.accept(null);
+      return;
+    }
+    removeAll();
+    setLayout(new BorderLayout());
+    add(new SingerNamePanel(song.songName(), play, this::dismiss, timeoutTimer::restart));
+    timeoutTimer.restart();
+    revalidate();
+    repaint();
   }
 
   private void dismiss() {

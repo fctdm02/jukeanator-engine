@@ -57,6 +57,7 @@ import com.djt.jukeanator_engine.domain.financialledger.service.FinancialLedgerS
 import com.djt.jukeanator_engine.domain.useractivity.model.UserActivityType;
 import com.djt.jukeanator_engine.domain.useractivity.service.UserActivityService;
 import com.djt.jukeanator_engine.ui.config.JukeANatorUserInterfaceProperties;
+import com.djt.jukeanator_engine.domain.videokaraoke.VideoKaraokePlayback;
 import com.djt.jukeanator_engine.ui.model.CardPulseBurstTracker;
 import com.djt.jukeanator_engine.ui.model.CreditManager;
 import com.djt.jukeanator_engine.ui.model.HibernationSchedule;
@@ -308,6 +309,15 @@ public class JukeANatorFrame extends JFrame {
   private final int screenHeight = screenSize.height;
   private final boolean enableScreenSaver;
   private ScreenSaverWindow screenSaverWindow;
+
+
+  // VIDEOS AND KARAOKE
+  // Null where they are not supported, e.g. GUI tests.
+  private VideoKaraokePlayback videoKaraokePlayback;
+  // Null unless they can be played and the library has some; see updateVideoScreen(). EDT only.
+  private VideoScreenController videoScreen;
+  // In place of the logo while a video plays behind this window, on a jukebox with one display.
+  private javax.swing.JButton showVideoButton;
 
 
   // HIBERNATION
@@ -566,6 +576,7 @@ public class JukeANatorFrame extends JFrame {
         if (!paymentsLicensed("bill acceptor")) {
           return;
         }
+        showHomeForPayment();
         creditManager.addDollar();
         financialLedgerService.recordLocalCashCredit(1);
       }
@@ -590,6 +601,7 @@ public class JukeANatorFrame extends JFrame {
               if (!paymentsLicensed("card reader")) {
                 return;
               }
+              showHomeForPayment();
               int creditsAdded = creditManager.addCreditCardDollar();
               financialLedgerService.recordLocalCreditCardCredit(1);
               cardPulseBurstTracker.recordPulse(creditsAdded);
@@ -671,11 +683,17 @@ public class JukeANatorFrame extends JFrame {
               return;
             }
 
+            // Nor a video, which on one display is on this screen.
+            if (videoScreen != null && videoScreen.isScreenSaverBlocked()) {
+              return;
+            }
+
             if (!this.screenSaverWindow.isVisible()) {
 
               this.screenSaverWindow.updateContent();
 
               this.screenSaverWindow.setVisible(true);
+              refreshVideoScreen();
             }
           }),
 
@@ -727,6 +745,7 @@ public class JukeANatorFrame extends JFrame {
                   hibernationActive = false;
                   hibernationWindow.setVisible(false);
                   returnActivationToFrame();
+                  refreshVideoScreen();
                   songPlayerService.unlockQueue(songLibraryService.getOwnLocationId());
                 }
               }));
@@ -947,6 +966,7 @@ public class JukeANatorFrame extends JFrame {
       songPlayerService.lockQueue(songLibraryService.getOwnLocationId());
 
       hibernationWindow.setVisible(true);
+      refreshVideoScreen();
 
     } else if (!inWindow && hibernationActive) {
       // ── EXITING hibernation ───────────────────────────────────────
@@ -954,6 +974,7 @@ public class JukeANatorFrame extends JFrame {
 
       hibernationWindow.setVisible(false);
       returnActivationToFrame();
+      refreshVideoScreen();
 
       // Re-enable the queue so patrons can queue songs again.
       songPlayerService.unlockQueue(songLibraryService.getOwnLocationId());
@@ -1563,6 +1584,18 @@ public class JukeANatorFrame extends JFrame {
     bannerLabel.setIcon(jukeANatorLogoIcon);
     bannerPanel.add(bannerLabel);
 
+    showVideoButton = ButtonFactory.createNavigationButton("Show Video");
+    showVideoButton.setName(UiComponentNames.FRAME_SHOW_VIDEO_BUTTON);
+    showVideoButton.setPreferredSize(
+        new Dimension(topPanelProfile.logoH() * 3, Math.max(44, topPanelProfile.logoH() * 6 / 10)));
+    showVideoButton.setVisible(false);
+    showVideoButton.addActionListener(e -> {
+      if (videoScreen != null) {
+        videoScreen.showVideo();
+      }
+    });
+    bannerPanel.add(showVideoButton);
+
     // QR code banner: drawn at the top bar's full height (taller than the logo and the credits /
     // Now Playing boxes), its width following the image's own aspect ratio, and scaled down only
     // if that is wider than the centre column. No transparency filter -- the banner's own dark
@@ -1855,6 +1888,9 @@ public class JukeANatorFrame extends JFrame {
     if (hibernationWindow != null) {
       hibernationWindow.setAlwaysOnTop(true);
     }
+    if (videoScreen != null) {
+      videoScreen.pinOnTop();
+    }
   }
 
   /**
@@ -1868,6 +1904,98 @@ public class JukeANatorFrame extends JFrame {
     }
     screenSaverWindow.setVisible(false);
     returnActivationToFrame();
+    refreshVideoScreen();
+  }
+
+  // ============================================================
+  // VIDEOS AND KARAOKE
+  // ============================================================
+
+  public void setVideoKaraokePlayback(VideoKaraokePlayback videoKaraokePlayback) {
+    this.videoKaraokePlayback = videoKaraokePlayback;
+    updateVideoScreen();
+  }
+
+  /**
+   * Creates or removes the video screen to match the license, the player and the library. Nothing
+   * exists for it on a jukebox that plays only music. Called when any of them changes; EDT only.
+   */
+  private void updateVideoScreen() {
+
+    boolean wanted = videoKaraokePlayback != null && videoKaraokePlayback.isEnabled()
+        && !songLibraryService.getVideoKaraokeTypes(songLibraryService.getOwnLocationId())
+            .isEmpty();
+    if (wanted && videoScreen == null) {
+      videoScreen = new VideoScreenController(new VideoScreenHost(), imageLoader);
+      videoScreen.setNowPlaying(currentNowPlayingSong);
+      videoScreen.setQueue(currentQueue);
+      videoKaraokePlayback.setVideoScreen(videoScreen);
+    } else if (!wanted && videoScreen != null) {
+      videoKaraokePlayback.setVideoScreen(null);
+      videoScreen.close();
+      videoScreen = null;
+    }
+  }
+
+  private void refreshVideoScreen() {
+    if (videoScreen != null) {
+      videoScreen.refresh();
+    }
+  }
+
+  /** A patron is paying and wants to choose songs, so a video makes way for the main screen. */
+  private void showHomeForPayment() {
+    if (videoScreen != null) {
+      videoScreen.showHome();
+    }
+  }
+
+  private class VideoScreenHost implements VideoScreenController.Host {
+
+    @Override
+    public JFrame frame() {
+      return JukeANatorFrame.this;
+    }
+
+    @Override
+    public boolean isSecondDisplayWanted() {
+      return jukeANatorUserInterfaceProperties.isUseSecondDisplayForVideo();
+    }
+
+    @Override
+    public boolean isCoverBlocked() {
+      return contentPanelTabs.getSelectedIndex() == 6 || registrationCardShowing()
+          || findShowingOwnedModalDialog() != null
+          || (getExtendedState() & java.awt.Frame.ICONIFIED) != 0;
+    }
+
+    @Override
+    public boolean isHibernating() {
+      return hibernationActive;
+    }
+
+    @Override
+    public boolean isScreenSaverShowing() {
+      return screenSaverWindow != null && screenSaverWindow.isVisible();
+    }
+
+    @Override
+    public ImageIcon screenSaverCover() {
+      return screenSaverWindow.getCoverArt();
+    }
+
+    @Override
+    public void hideScreenSaver() {
+      JukeANatorFrame.this.hideScreenSaver();
+    }
+
+    @Override
+    public void setShowVideoAvailable(boolean available) {
+      if (showVideoButton.isVisible() != available) {
+        showVideoButton.setVisible(available);
+        bannerLabel.setVisible(!available);
+      }
+    }
   }
 
   /**
@@ -1948,7 +2076,10 @@ public class JukeANatorFrame extends JFrame {
 
     // Same off-EDT hazard as setAlbums() above -- also reached from
     // JukeANatorEventListener.handleScanFileSystemForSongsEvent on the song-scan thread.
-    SwingUtilities.invokeLater(() -> genrePanel.setGenres(genres));
+    SwingUtilities.invokeLater(() -> {
+      genrePanel.setGenres(genres);
+      updateVideoScreen();
+    });
   }
 
   // SONG QUEUE LIST
@@ -1958,6 +2089,9 @@ public class JukeANatorFrame extends JFrame {
       currentQueue = queue != null ? queue : new java.util.ArrayList<>();
       adminPanel.setQueue(queue);
       queuePanel.setQueue(currentQueue);
+      if (videoScreen != null) {
+        videoScreen.setQueue(currentQueue);
+      }
     });
   }
 
@@ -1981,6 +2115,9 @@ public class JukeANatorFrame extends JFrame {
           topPanelProfile.iconSize(), topPanelProfile.iconSize()));
       currentNowPlayingSong = songDto;
       homePanel.setNowPlaying(songDto);
+      if (videoScreen != null) {
+        videoScreen.setNowPlaying(songDto);
+      }
 
       musicPaused = false;
 
@@ -2029,6 +2166,9 @@ public class JukeANatorFrame extends JFrame {
     musicPaused = false;
     currentNowPlayingSong = null;
     homePanel.setNowPlaying(null);
+    if (videoScreen != null) {
+      videoScreen.setNowPlaying(null);
+    }
 
     nowPlayingPanel.setVisible(false);
 
@@ -2328,6 +2468,7 @@ public class JukeANatorFrame extends JFrame {
       Map<String, Object> values = settingsManager.currentValues();
       Object onTop = values.get("user-interface.always-on-top");
       applyAlwaysOnTop(Boolean.TRUE.equals(onTop));
+      refreshVideoScreen();
       Object interval = values.get("user-interface.qr-code-banner-interval-seconds");
       applyQrCodeBanner(Boolean.TRUE.equals(values.get("user-interface.show-qr-code-banner")),
           interval instanceof Number n ? n.intValue()
@@ -2428,6 +2569,7 @@ public class JukeANatorFrame extends JFrame {
       SwingUtilities.invokeLater(this::applyLicenseMode);
       return;
     }
+    updateVideoScreen();
     boolean freePlay = licenseService != null && !licenseService.isCommercialModeEnabled();
     if (freePlay == freePlayMode && creditManager.isFreePlay() == freePlay) {
       return;

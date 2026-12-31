@@ -16,7 +16,8 @@ import com.getcapacitor.annotation.CapacitorPlugin;
  * service follows the jukebox by itself; the Web UI only hints it to resync and reads its log.
  *
  * <p>Methods: {@code start({serverUrl, locationId, token, tokenExpiresAt, coverArtUrlTemplate})},
- * {@code stop()}, {@code sync()}, {@code getLog()} returning {@code {entries}}, {@code clearLog()}.
+ * {@code stop()}, {@code sync()}, {@code getPosition()} returning {@code {songKey, positionMs,
+ * playing, status}} ({@code status}: the last streamStatus answer), {@code getLog()} returning {@code {entries}}, {@code clearLog()}.
  */
 @CapacitorPlugin(name = "StreamPlayer")
 public class StreamPlayerPlugin extends Plugin {
@@ -74,6 +75,17 @@ public class StreamPlayerPlugin extends Plugin {
       running.pollSoon();
     }
     call.resolve();
+  }
+
+  /**
+   * What plays and where, so the Web UI can show a video or karaoke lyrics in step with the sound.
+   */
+  @PluginMethod
+  public void getPosition(PluginCall call) {
+    getActivity().runOnUiThread(() -> {
+      StreamPlayerService running = StreamPlayerService.instance;
+      call.resolve(running != null ? running.position() : new JSObject());
+    });
   }
 
   @PluginMethod

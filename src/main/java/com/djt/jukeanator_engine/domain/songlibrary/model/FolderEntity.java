@@ -72,6 +72,11 @@ public class FolderEntity extends AbstractLibraryEntity {
   }
   
   public AlbumFolderEntity convertChildFolderToAlbumFolder(FolderEntity childFolder, List<String> songFilenames) {
+    return convertChildFolderToAlbumFolder(childFolder, songFilenames, MediaType.AUDIO);
+  }
+
+  public AlbumFolderEntity convertChildFolderToAlbumFolder(FolderEntity childFolder,
+      List<String> songFilenames, MediaType mediaType) {
 
     try {
 
@@ -82,7 +87,11 @@ public class FolderEntity extends AbstractLibraryEntity {
       this.addChildFolder(albumFolder);
 
       for (String songFilename : songFilenames) {
-        albumFolder.addChildSong(new SongFileEntity(albumFolder, songFilename));
+        albumFolder.addChildSong(switch (mediaType) {
+          case AUDIO -> new SongFileEntity(albumFolder, songFilename);
+          case VIDEO -> new VideoSongFileEntity(albumFolder, songFilename);
+          case KARAOKE -> new KaraokeVideoSongFileEntity(albumFolder, songFilename);
+        });
       }
 
       albumFolder.createCoverArtEntity();
@@ -196,6 +205,13 @@ public class FolderEntity extends AbstractLibraryEntity {
 
       }
     }
+  }
+
+  /** Every album at any level below this folder. */
+  public Set<AlbumFolderEntity> getAllAlbumsBelow() {
+    Set<AlbumFolderEntity> albums = new TreeSet<>();
+    getAllAlbums(albums);
+    return albums;
   }
 
   public void getAllAlbums(Set<AlbumFolderEntity> allAlbums) {

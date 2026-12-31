@@ -1,0 +1,20 @@
+# Artist names whose comma does not separate a last name from a first name. One per line; case and
+# the choice of "&" or "and" are ignored. "<name in the file> => <name to show>" also works.
+Blood, Sweat & Tears
+Captain & Tenille, The => Captain & Tennille
+Captain & Tennille, The => Captain & Tennille
+Crosby, Stills & Nash
+Crosby, Stills & Nash & Young => Crosby, Stills, Nash & Young
+Crosby, Stills, Nash & Young
+Dave Dee, Dozy, Beaky, Mick & Tich
+Destinys Child, T.I. & Lil Wayne => Destiny's Child, T.I. & Lil Wayne
+Diamond Rio, Wariner & Parnell
+Dorados, The, El => The El Dorados
+Earth, Wind & Fire
+Emerson, Lake & Palmer
+Hamilton, Joe Frank & Reynolds
+Lambert, Hendricks & Ross
+Peter, Paul & Mary
+Timbaland, Nelly Furtado & Justin Timberlake
+Tony, Toni, Tone
+Williams, Jr., Hank => Hank Williams Jr.

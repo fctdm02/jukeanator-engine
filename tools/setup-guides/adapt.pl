@@ -45,6 +45,8 @@ rep(\$t, 'By default the application stores its data as files under `--app.data-
   'By default the application stores its data as files under `--app.data-dir`, which is all a jukebox needs. To store it in a MySQL database instead, [contact us](/contact.html).');
 rep(\$t, ' The templates [docs/application-slave-mode.yml](docs/application-slave-mode.yml) and [docs/application-standalone-mode.yml](docs/application-standalone-mode.yml) already contain these lines.', '');
 
+rep(\$t, '[Videos and Karaoke](docs/VideoKaraoke.md)', '[Videos and Karaoke](/karaoke.html)');
+
 if ($os eq 'windows') {
   rep(\$t, 'A copy is kept in `C:\kiosk`; newer versions are available from the Downloads page of EETI\'s site, https://www.eeti.com/.',
     'Download it (or a newer version) from the Downloads page of EETI\'s site, https://www.eeti.com/.');

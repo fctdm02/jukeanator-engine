@@ -26,6 +26,10 @@ import com.djt.jukeanator_engine.domain.license.legacy.LicenseTier;
 import com.djt.jukeanator_engine.domain.license.model.LicenseStatus;
 import com.djt.jukeanator_engine.domain.license.service.LicenseService;
 import com.djt.jukeanator_engine.domain.songlibrary.dto.SongDto;
+import com.djt.jukeanator_engine.domain.songlibrary.model.MediaType;
+import com.djt.jukeanator_engine.domain.videokaraoke.DeviceMedia;
+import com.djt.jukeanator_engine.domain.videokaraoke.DeviceMedia.DeviceFiles;
+import com.djt.jukeanator_engine.domain.videokaraoke.DeviceMedia.Picture;
 import com.djt.jukeanator_engine.domain.songplayer.config.SongPlayerProperties;
 import com.djt.jukeanator_engine.domain.songplayer.dto.ServerInfoDto;
 import com.djt.jukeanator_engine.domain.songplayer.dto.SongPlaybackStatusDto;
@@ -97,6 +101,73 @@ class SongStreamServiceImplTest {
     assertTrue(info.webInterface());
     assertTrue(info.streamToDevice());
     assertFalse(info.sameMachine());
+  }
+
+  private SongDto nowPlaying(MediaType type, String path) {
+    SongDto song = mock(SongDto.class);
+    when(song.mediaType()).thenReturn(type);
+    when(song.albumId()).thenReturn(3);
+    when(song.songId()).thenReturn(4);
+    when(songPlayerService.getNowPlayingSong(LOCATION_ID)).thenReturn(song);
+    when(songPlayerService.getNowPlayingSongPath(LOCATION_ID)).thenReturn(path);
+    when(songPlayerService.getPlaybackStatus(LOCATION_ID))
+        .thenReturn(new SongPlaybackStatusDto(SongPlayerStatus.PLAYING, 42L, 205L));
+    return song;
+  }
+
+  @Test
+  void karaokeStreamsItsMp3AndItsLyrics() {
+    license(LicenseTier.NC);
+    DeviceMedia deviceMedia = mock(DeviceMedia.class);
+    service.setDeviceMedia(deviceMedia);
+    SongDto song = nowPlaying(MediaType.KARAOKE, "crazy.zip");
+    when(songPlayerService.getNowPlayingSingerName(LOCATION_ID)).thenReturn("Tom");
+    Path mp3 = tempDir.resolve("song.mp3");
+    Path cdg = tempDir.resolve("song.cdg");
+    when(deviceMedia.files("crazy.zip", song))
+        .thenReturn(new DeviceFiles(Picture.LYRICS, mp3, cdg, false));
+    String token = service.createStreamToken(LOCATION_ID, PHONE_ADDRESS);
+
+    StreamStatusDto status = service.getStreamStatus(LOCATION_ID, token, PHONE_ADDRESS);
+    assertEquals("3_4", status.songKey());
+    assertEquals("LYRICS", status.picture());
+    assertEquals("Tom", status.singerName());
+    assertFalse(status.preparing());
+    assertEquals(mp3.toFile(), service.getNowPlayingFile(LOCATION_ID, token, PHONE_ADDRESS));
+    assertEquals(cdg.toFile(), service.getNowPlayingPicture(LOCATION_ID, token, PHONE_ADDRESS));
+    assertThrows(StreamToDeviceDeniedException.class,
+        () -> service.getNowPlayingPicture(LOCATION_ID, "forged", PHONE_ADDRESS));
+  }
+
+  @Test
+  void aVideoBeingConvertedHasNoSongKeyYet() {
+    license(LicenseTier.NC);
+    DeviceMedia deviceMedia = mock(DeviceMedia.class);
+    service.setDeviceMedia(deviceMedia);
+    SongDto song = nowPlaying(MediaType.VIDEO, "a.wmv");
+    when(deviceMedia.files("a.wmv", song))
+        .thenReturn(new DeviceFiles(Picture.VIDEO, null, null, true));
+    String token = service.createStreamToken(LOCATION_ID, PHONE_ADDRESS);
+
+    StreamStatusDto status = service.getStreamStatus(LOCATION_ID, token, PHONE_ADDRESS);
+    assertNull(status.songKey());
+    assertEquals("VIDEO", status.picture());
+    assertTrue(status.preparing());
+    assertNull(service.getNowPlayingFile(LOCATION_ID, token, PHONE_ADDRESS));
+    assertNull(service.getNowPlayingPicture(LOCATION_ID, token, PHONE_ADDRESS));
+  }
+
+  @Test
+  void musicHasNoPicture() {
+    license(LicenseTier.NC);
+    service.setDeviceMedia(mock(DeviceMedia.class));
+    nowPlaying(MediaType.AUDIO, "a.mp3");
+    String token = service.createStreamToken(LOCATION_ID, PHONE_ADDRESS);
+
+    StreamStatusDto status = service.getStreamStatus(LOCATION_ID, token, PHONE_ADDRESS);
+    assertEquals("3_4", status.songKey());
+    assertNull(status.picture());
+    assertNull(service.getNowPlayingPicture(LOCATION_ID, token, PHONE_ADDRESS));
   }
 
   @Test

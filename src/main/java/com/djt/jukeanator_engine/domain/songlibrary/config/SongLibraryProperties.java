@@ -1,5 +1,7 @@
 package com.djt.jukeanator_engine.domain.songlibrary.config;
 
+import java.util.LinkedHashSet;
+import java.util.List;
 import java.util.Set;
 import org.springframework.boot.context.properties.ConfigurationProperties;
 import org.springframework.validation.annotation.Validated;
@@ -21,6 +23,14 @@ public class SongLibraryProperties {
   private boolean useGenre;
   private boolean useTopFolderForGenre;
   private Set<String> acceptedSongFileExtensions;
+
+  /** Used when an application.yml written before videos were supported does not list any. */
+  public static final List<String> DEFAULT_VIDEO_FILE_EXTENSIONS =
+      List.of(".mp4", ".mkv", ".webm", ".wmv", ".flv",
+          ".avi", ".mpg", ".mpeg", ".mov", ".m4v");
+
+  private Set<String> acceptedVideoFileExtensions =
+      new LinkedHashSet<>(DEFAULT_VIDEO_FILE_EXTENSIONS);
   private Integer searchResultPageSize = Integer.valueOf(50);
 
   private Discogs discogs = new Discogs();
@@ -85,6 +95,14 @@ public class SongLibraryProperties {
 
   public void setAcceptedSongFileExtensions(Set<String> acceptedSongFileExtensions) {
     this.acceptedSongFileExtensions = acceptedSongFileExtensions;
+  }
+
+  public Set<String> getAcceptedVideoFileExtensions() {
+    return this.acceptedVideoFileExtensions;
+  }
+
+  public void setAcceptedVideoFileExtensions(Set<String> acceptedVideoFileExtensions) {
+    this.acceptedVideoFileExtensions = acceptedVideoFileExtensions;
   }
 
   public Discogs getDiscogs() {

@@ -8,6 +8,20 @@ public interface Player {
 
   boolean playSongMedia(String songPath);
 
+  /**
+   * Plays a video, or a karaoke song together with its lyrics. Only a player that can show a
+   * picture supports this; the others return {@code false}.
+   *
+   * @param songPath the song as the library knows it, reported if playing it fails
+   * @param mediaPath the file to play
+   * @param lyricsPath the .cdg file to show with {@code mediaPath}, or null
+   * @param canvas where to draw the picture, or null to play the sound only
+   */
+  default boolean playVideoMedia(String songPath, String mediaPath, String lyricsPath,
+      java.awt.Canvas canvas) {
+    return false;
+  }
+
   SongPlayerStatus getStatus();
 
   long getElapsedSeconds();

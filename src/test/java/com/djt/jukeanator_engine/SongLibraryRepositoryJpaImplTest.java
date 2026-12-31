@@ -26,6 +26,7 @@ import com.djt.jukeanator_engine.domain.location.repository.LocationRepository;
 import com.djt.jukeanator_engine.domain.songlibrary.model.AlbumFolderEntity;
 import com.djt.jukeanator_engine.domain.songlibrary.model.ArtistFolderEntity;
 import com.djt.jukeanator_engine.domain.songlibrary.model.FolderEntity;
+import com.djt.jukeanator_engine.domain.songlibrary.model.FolderEntity;
 import com.djt.jukeanator_engine.domain.songlibrary.model.GenreFolderEntity;
 import com.djt.jukeanator_engine.domain.songlibrary.model.RootFolderEntity;
 import com.djt.jukeanator_engine.domain.songlibrary.model.SongFileEntity;
@@ -340,6 +341,65 @@ class SongLibraryRepositoryJpaImplTest {
     artist.addChildFolder(albumTwo);
     albumTwo.addChildSong(newSong(albumTwo, "01 - Song C.mp3", SONG_C_ID, 1, 1));
 
+    root.initialize();
+    return root;
+  }
+
+  // ── videos and karaoke ──────────────────────────────────────────────────
+
+  @Test
+  void videosAndKaraoke_inNestedFolders_surviveARoundTrip_andARescan() throws Exception {
+
+    Integer locationId = registerLocation("Karaoke Bar");
+    RootFolderEntity root = withKaraoke(buildTwoAlbumRoot(locationId));
+    for (AlbumFolderEntity album : root.getAllAlbums()) {
+      album.createCoverArtEntity();
+      album.createMetadataEntity();
+      album.getMetaData().setLoaded(true);
+    }
+    songLibraryRepository.storeAggregateRoot(root);
+    songLibraryRepository.updateNumPlaysForSong(root, locationId, 604, 605, 8);
+    root.getSongById(604, 605).setNumPlays(8);
+
+    RootFolderEntity reloaded = songLibraryRepository.loadAggregateRoot(locationId.intValue());
+    assertEquals(java.util.List.of(), com.djt.jukeanator_engine.domain.songlibrary.service.utils
+        .SongLibraryStructuralComparator.findDifferences(root, reloaded));
+    assertEquals(3, reloaded.getSongs().size());
+    assertEquals(1, reloaded.getMediaSongs().size());
+    assertEquals(com.djt.jukeanator_engine.domain.songlibrary.model.MediaType.KARAOKE,
+        reloaded.getSongById(604, 605).getMediaType());
+    assertEquals(Integer.valueOf(8), reloaded.getSongById(604, 605).getNumPlays());
+
+    // Without the folder, e.g. after a player change: its rows go, the music's stay.
+    songLibraryRepository.storeAggregateRoot(buildTwoAlbumRoot(locationId));
+    reloaded = songLibraryRepository.loadAggregateRoot(locationId.intValue());
+    assertEquals(0, reloaded.getMediaSongs().size());
+    assertEquals(3, reloaded.getSongs().size());
+  }
+
+  /** Karaoke/Sound Choice/SC2000 Series/SC2002, with plain folders between genre and album. */
+  private RootFolderEntity withKaraoke(RootFolderEntity root) throws EntityAlreadyExistsException {
+
+    GenreFolderEntity genre = new GenreFolderEntity(root, "Karaoke");
+    genre.setId(601);
+    root.addChildFolder(genre);
+    FolderEntity label = new FolderEntity(genre, "Sound Choice");
+    label.setId(602);
+    genre.addChildFolder(label);
+    FolderEntity series = new FolderEntity(label, "SC2000 Series");
+    series.setId(603);
+    label.addChildFolder(series);
+    AlbumFolderEntity album = new AlbumFolderEntity(series, "SC2002");
+    album.setId(604);
+    series.addChildFolder(album);
+    SongFileEntity song =
+        new com.djt.jukeanator_engine.domain.songlibrary.model.KaraokeVideoSongFileEntity(album,
+            "SC2002-04 - Patsy Cline - Crazy.zip");
+    song.setId(605);
+    song.setArtistName("Patsy Cline");
+    song.setSongName("Crazy");
+    song.setTrackNumber(4);
+    album.addChildSong(song);
     root.initialize();
     return root;
   }

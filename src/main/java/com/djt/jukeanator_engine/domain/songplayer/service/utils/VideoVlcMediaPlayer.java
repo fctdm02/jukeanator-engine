@@ -1,5 +1,8 @@
 package com.djt.jukeanator_engine.domain.songplayer.service.utils;
 
+import java.awt.Canvas;
+import java.io.File;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Consumer;
@@ -9,11 +12,12 @@ import uk.co.caprica.vlcj.factory.MediaPlayerFactory;
 import uk.co.caprica.vlcj.player.base.Equalizer;
 import uk.co.caprica.vlcj.player.base.MediaPlayer;
 import uk.co.caprica.vlcj.player.base.MediaPlayerEventAdapter;
+import uk.co.caprica.vlcj.player.embedded.EmbeddedMediaPlayer;
 
 public class VideoVlcMediaPlayer implements Player {
 
   private final MediaPlayerFactory factory;
-  private final MediaPlayer mediaPlayer;
+  private final EmbeddedMediaPlayer mediaPlayer;
   private final AtomicReference<SongPlayerStatus> status =
       new AtomicReference<>(SongPlayerStatus.STOPPED);
 
@@ -39,7 +43,10 @@ public class VideoVlcMediaPlayer implements Player {
     this.currentVolume = volume;
 
     this.factory = new MediaPlayerFactory();
-    this.mediaPlayer = factory.mediaPlayers().newMediaPlayer();
+    this.mediaPlayer = factory.mediaPlayers().newEmbeddedMediaPlayer();
+    // Touches and keys on the picture belong to the kiosk window, not to VLC.
+    this.mediaPlayer.input().enableMouseInputHandling(false);
+    this.mediaPlayer.input().enableKeyInputHandling(false);
 
     this.mediaPlayer.events().addMediaPlayerEventListener(new MediaPlayerEventAdapter() {
 
@@ -105,13 +112,39 @@ public class VideoVlcMediaPlayer implements Player {
 
   @Override
   public boolean playSongMedia(String songPath) {
+    // No picture for music: VLC would otherwise open a window for embedded cover art.
+    return start(songPath, songPath, null, List.of(":no-video"));
+  }
+
+  @Override
+  public boolean playVideoMedia(String songPath, String mediaPath, String lyricsPath,
+      Canvas canvas) {
+
+    List<String> options = new ArrayList<>();
+    if (canvas == null) {
+      options.add(":no-video");
+    } else if (lyricsPath != null) {
+      // The song must be the main media: the other way round VLC never reports the end of the
+      // song, and keeps showing old lyrics after a seek.
+      options.add(":input-slave=" + new File(lyricsPath).toURI().toASCIIString()
+          .replaceFirst("^file:/(?!/)", "file:///"));
+    }
+    return start(songPath, mediaPath, canvas, options);
+  }
+
+  private boolean start(String songPath, String mediaPath, Canvas canvas,
+      List<String> mediaOptions) {
 
     try {
       status.set(SongPlayerStatus.STOPPED);
       durationMillis = 0;
       currentSongPath = songPath;
-      String[] options = volumeNormalizationEnabled ? new String[] {":audio-filter=normvol"}
-          : new String[0];
+      List<String> options = new ArrayList<>(mediaOptions);
+      if (volumeNormalizationEnabled) {
+        options.add(":audio-filter=normvol");
+      }
+      mediaPlayer.videoSurface()
+          .set(canvas != null ? factory.videoSurfaces().newVideoSurface(canvas) : null);
       // play() only starts opening the media; VLC's 'playing' event follows later, after a
       // noticeable delay when the machine is busy. Report PLAYING as soon as VLC accepts the song,
       // as WinampMediaPlayer does: while the status still read STOPPED, a watchdog pass would
@@ -119,7 +152,7 @@ public class VideoVlcMediaPlayer implements Player {
       // VLC's event thread) before play() returns; re-checking errorSinceStart after setting
       // PLAYING keeps that from leaving the status stuck at PLAYING.
       errorSinceStart = false;
-      boolean started = mediaPlayer.media().play(songPath, options);
+      boolean started = mediaPlayer.media().play(mediaPath, options.toArray(String[]::new));
       if (started) {
         status.set(SongPlayerStatus.PLAYING);
         if (errorSinceStart) {

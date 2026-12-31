@@ -11,6 +11,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import com.djt.jukeanator_engine.domain.license.model.LicenseStatus;
 import com.djt.jukeanator_engine.domain.license.service.LicenseService;
+import com.djt.jukeanator_engine.domain.videokaraoke.VideoKaraokePlayback;
 import org.springframework.stereotype.Component;
 
 import com.djt.jukeanator_engine.config.AppProperties;
@@ -76,6 +77,14 @@ public class JukeANatorUserInterfaceApplication {
     this.cdRipperService = cdRipperService;
   }
 
+  // Absent on master, which never runs the UI.
+  private VideoKaraokePlayback videoKaraokePlayback;
+
+  @Autowired(required = false)
+  public void setVideoKaraokePlayback(VideoKaraokePlayback videoKaraokePlayback) {
+    this.videoKaraokePlayback = videoKaraokePlayback;
+  }
+
   public JukeANatorUserInterfaceApplication(
       JukeANatorUserInterfaceProperties jukeANatorUserInterfaceProperties,
       AppProperties appProperties,
@@ -116,6 +125,7 @@ public class JukeANatorUserInterfaceApplication {
     this.frame.setLicenseService(licenseService);
     this.frame.setSettingsManager(settingsManager);
     this.frame.setCdRipperService(cdRipperService);
+    this.frame.setVideoKaraokePlayback(videoKaraokePlayback);
     this.jukeANatorEventListener.setFrame(frame);
     this.jukeANatorEventListener.setSongLibraryService(songLibraryService);
     this.jukeANatorEventListener.setSongQueueService(songQueueService);

@@ -63,7 +63,7 @@ public final class IgnoredFolders {
     for (File folder : subfolders(root.toFile())) {
       if (hasMarker(folder)) {
         found.add(relative(folder));
-      } else if (nested) {
+      } else if (nested && !MediaType.forTopFolder(folder.getName()).hasPicture()) {
         findNested(folder, songFileExtensions, found);
       }
     }

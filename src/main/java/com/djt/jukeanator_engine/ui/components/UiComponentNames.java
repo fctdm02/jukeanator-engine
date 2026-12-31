@@ -30,6 +30,9 @@ public final class UiComponentNames {
   public static final String FRAME_NOW_PLAYING_PANEL = "JukeANatorFrame.nowPlayingPanel";
   public static final String FRAME_NOW_PLAYING_SONG_LABEL = "JukeANatorFrame.nowPlayingSongLabel";
 
+  public static final String FRAME_SHOW_VIDEO_BUTTON = "JukeANatorFrame.showVideoButton";
+  public static final String VIDEO_SHOW_HOME_BUTTON = "VideoWindow.showHomeButton";
+
   // ── HomePanel / album grids ─────────────────────────────────────────────────
   public static final String HOME_LEGACY_TOGGLE = "HomePanel.legacyToggle";
   public static final String HOME_SORT_ARTIST_BUTTON = "HomePanel.sortArtistButton";
@@ -50,6 +53,7 @@ public final class UiComponentNames {
   // ── SearchPanel / result columns ────────────────────────────────────────────
   public static final String SEARCH_TEXT_LABEL = "SearchPanel.searchTextLabel";
   public static final String SEARCH_BUTTON = "SearchPanel.searchButton";
+  public static final String SEARCH_VIDEO_KARAOKE_TOGGLE = "SearchPanel.videoKaraokeToggle";
   public static final String RESULTS_ROW = "ResultsColumnPanel.row";
   public static final String RESULTS_COLUMN_HEADER_LABEL = "ResultsColumnPanel.headerLabel";
   public static final String RESULTS_COLUMN_UP_BUTTON = "ResultsColumnPanel.upButton";
@@ -82,6 +86,10 @@ public final class UiComponentNames {
   public static final String ADD_SONG_PLAY_BUTTON = "AddSongToQueueCard.playButton";
   public static final String ADD_SONG_PRIORITY_PLAY_BUTTON = "AddSongToQueueCard.priorityPlayButton";
   public static final String ADD_SONG_CANCEL_BUTTON = "AddSongToQueueCard.cancelButton";
+  public static final String SINGER_NAME_FIELD = "singerName.field";
+  public static final String SINGER_NAME_OK_BUTTON = "singerName.ok";
+  public static final String SINGER_NAME_SKIP_BUTTON = "singerName.skip";
+  public static final String SINGER_NAME_CANCEL_BUTTON = "singerName.cancel";
   public static final String ADD_SONG_OK_BUTTON = "AddSongToQueueCard.okButton";
   public static final String ADD_SONG_CONSTRAINT_LABEL = "AddSongToQueueCard.constraintLabel";
 

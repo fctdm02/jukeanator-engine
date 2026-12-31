@@ -52,7 +52,7 @@ class SongQueueRepositoryFileSystemImplTest {
 
     SongQueueRootEntity root = new SongQueueRootEntity(SongQueueRootEntity.SONG_QUEUE_FILENAME);
     SongFileEntity song = libraryRoot.getSongById(ALBUM_ID, SONG_ID);
-    root.addSongToQueue("real-user@example.com", song, 1);
+    root.addSongToQueue("real-user@example.com", song, 1).setSingerName("Tom");
 
     writer.storeAggregateRoot(root);
 
@@ -66,6 +66,7 @@ class SongQueueRepositoryFileSystemImplTest {
 
     assertEquals(1, reloaded.getSongs().size());
     assertEquals("real-user@example.com", reloaded.getSongs().get(0).getUsername());
+    assertEquals("Tom", reloaded.getSongs().get(0).getSingerName());
   }
 
   @Test
@@ -95,7 +96,7 @@ class SongQueueRepositoryFileSystemImplTest {
 
     service1.addSongToQueue(LOCATION_ID,
         new com.djt.jukeanator_engine.domain.songqueue.dto.AddSongToQueueRequest(
-            "real-user@example.com", ALBUM_ID, SONG_ID, 1, false));
+            "real-user@example.com", ALBUM_ID, SONG_ID, 1, false, "Tom"));
     // Shut down as the application does (SongQueueScheduler): finish the background save and
     // write the final queue, so "process 2" never reads the file while it is being written.
     service1.storeSongQueue();
@@ -111,6 +112,7 @@ class SongQueueRepositoryFileSystemImplTest {
 
     assertEquals(1, reloadedQueue.size());
     assertEquals("real-user@example.com", reloadedQueue.get(0).username());
+    assertEquals(null, reloadedQueue.get(0).singerName(), "kept for karaoke songs only");
 
     // Shut "process 2" down too, so no background save writes into dataDir while JUnit deletes it.
     service2.storeSongQueue();

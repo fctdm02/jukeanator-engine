@@ -14,6 +14,7 @@ public class SongQueueEntryEntity extends AbstractPersistentEntity {
   private Integer indexOverride;
   private String username; // Either LOCAL for Swing UI, or a remote user's email address
   private Instant queuedAtTime;
+  private String singerName; // Karaoke only; null if not given
 
   public SongQueueEntryEntity(String username, SongFileEntity song, Integer priority) {
     super();
@@ -57,6 +58,14 @@ public class SongQueueEntryEntity extends AbstractPersistentEntity {
 
   public void setQueuedAtTime(Instant queuedAtTime) {
     this.queuedAtTime = queuedAtTime;
+  }
+
+  public String getSingerName() {
+    return this.singerName;
+  }
+
+  public void setSingerName(String singerName) {
+    this.singerName = singerName;
   }
 
   @Override

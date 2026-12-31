@@ -104,6 +104,10 @@ public class ApplicationSettingsManager {
         () -> library.getAcceptedSongFileExtensions() == null ? List.of()
             : List.copyOf(library.getAcceptedSongFileExtensions()),
         v -> library.setAcceptedSongFileExtensions(new LinkedHashSet<>(toStringList(v))));
+    bind(ApplicationSettingsCatalog.VIDEO_FILE_EXTENSIONS,
+        () -> library.getAcceptedVideoFileExtensions() == null ? List.of()
+            : List.copyOf(library.getAcceptedVideoFileExtensions()),
+        v -> library.setAcceptedVideoFileExtensions(new LinkedHashSet<>(toStringList(v))));
     bind("song-library.search-result-page-size", library::getSearchResultPageSize,
         v -> library.setSearchResultPageSize((Integer) v));
 
@@ -197,6 +201,8 @@ public class ApplicationSettingsManager {
     bind("user-interface.always-on-top", ui::isAlwaysOnTop, v -> ui.setAlwaysOnTop((Boolean) v));
     bind("user-interface.enable-screen-saver", ui::isEnableScreenSaver,
         v -> ui.setEnableScreenSaver((Boolean) v));
+    bind("user-interface.use-second-display-for-video", ui::isUseSecondDisplayForVideo,
+        v -> ui.setUseSecondDisplayForVideo((Boolean) v));
     bind("user-interface.enable-hibernation", ui::isEnableHibernation,
         v -> ui.setEnableHibernation((Boolean) v));
     bind("user-interface.hibernate-begin", ui::getHibernateBegin,
@@ -506,8 +512,7 @@ public class ApplicationSettingsManager {
         }
         case EXTENSIONS -> {
           if (((List<?>) value).isEmpty()) {
-            throw new IllegalArgumentException("At least one song file extension must be"
-                + " accepted.");
+            throw new IllegalArgumentException(definition.label() + ": at least one is needed.");
           }
         }
         case EQUALIZER -> {

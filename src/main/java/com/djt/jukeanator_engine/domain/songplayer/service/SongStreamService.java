@@ -68,6 +68,16 @@ public interface SongStreamService {
   File getNowPlayingFile(Integer locationId, String streamToken, String remoteAddr);
 
   /**
+   * What to show for the video or karaoke song now playing: an .mp4 file, or the lyrics as a .cdg
+   * file, for a caller holding a valid stream token.
+   *
+   * @return the file, or null when there is none (music, nothing playing, or still being prepared)
+   * @throws StreamToDeviceDeniedException as {@link #getNowPlayingFile}
+   */
+  @PublicServiceMethod
+  File getNowPlayingPicture(Integer locationId, String streamToken, String remoteAddr);
+
+  /**
    * One poll by the phone app's native Stream to Device player: the jukebox's status and song,
    * and a fresh stream token when the one given expires soon. Public: the stream token is the
    * credential (the native player has no sign-in token).

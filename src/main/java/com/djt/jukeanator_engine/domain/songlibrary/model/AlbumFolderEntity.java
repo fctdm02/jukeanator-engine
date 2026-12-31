@@ -53,6 +53,15 @@ public class AlbumFolderEntity extends FolderEntity implements LibraryItem {
     return Integer.valueOf(numPlays);
   }
 
+  /**
+   * Whether this album is from the "Videos" or "Karaoke" genre folder. Such an album holds only
+   * videos or only karaoke songs, never music, so its first song decides.
+   */
+  public boolean isVideoOrKaraoke() {
+    return !childSongs.isEmpty()
+        && childSongs.iterator().next().getMediaType() != MediaType.AUDIO;
+  }
+
   public boolean addChildSong(SongFileEntity childSong) throws EntityAlreadyExistsException {
     return addChild(childSongs, childSong, this);
   }
@@ -230,6 +239,12 @@ public class AlbumFolderEntity extends FolderEntity implements LibraryItem {
   }
 
   public Boolean isCompilation() {
+
+    // Karaoke discs and video folders never belong to one artist, even when every song happens to
+    // be by the same one: the folder above them is a series or a label, not an artist.
+    if (isVideoOrKaraoke()) {
+      return Boolean.TRUE;
+    }
 
     if (this.isCompilation == null) {
 

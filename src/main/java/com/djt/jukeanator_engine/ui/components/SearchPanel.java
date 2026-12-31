@@ -23,6 +23,8 @@ import javax.swing.border.EmptyBorder;
 import com.djt.jukeanator_engine.domain.songlibrary.dto.AlbumDto;
 import com.djt.jukeanator_engine.domain.songlibrary.dto.ArtistDto;
 import com.djt.jukeanator_engine.domain.songlibrary.dto.SearchTotalsDto;
+import com.djt.jukeanator_engine.domain.songlibrary.dto.SearchResultDto;
+import com.djt.jukeanator_engine.domain.songlibrary.model.MediaType;
 import com.djt.jukeanator_engine.domain.songlibrary.dto.SongDto;
 import com.djt.jukeanator_engine.domain.songlibrary.service.SongLibraryService;
 import com.djt.jukeanator_engine.domain.songqueue.service.SongQueueService;
@@ -67,9 +69,17 @@ public class SearchPanel extends JPanel implements TabNavigator {
   // ── True, unpaginated result totals for currentQuery — refetched only when the query changes,
   // so repeated column-navigation rebuilds don't re-hit the service. ───────────────────────────
   private String totalsQuery;
+  private boolean totalsVideoKaraokeOnly;
   private int totalArtists = -1;
   private int totalAlbums = -1;
   private int totalSongs = -1;
+
+  // ── "Video/Karaoke Only" ─────────────────────────────────────────────────
+  /** Which of videos and karaoke can be searched; the switch is hidden when empty. */
+  private List<MediaType> videoKaraokeTypes = List.of();
+  /** Search finds either music or videos/karaoke, never both. */
+  private boolean videoKaraokeOnly;
+  private JPanel entryVideoKaraokeRow;
 
   private JLabel entrySearchLabel;
   private JLabel resultsSearchLabel;
@@ -261,7 +271,42 @@ public class SearchPanel extends JPanel implements TabNavigator {
    * resetting every tab to its default state.
    */
   public void resetToDefaultView() {
+    videoKaraokeOnly = false;
+    videoKaraokeTypes =
+        songLibraryService.getVideoKaraokeTypes(songLibraryService.getOwnLocationId());
+    fillVideoKaraokeRow(entryVideoKaraokeRow);
     resetSearch();
+  }
+
+  /** Shows the switch, named after what the library has, or nothing on a music-only jukebox. */
+  private void fillVideoKaraokeRow(JPanel row) {
+
+    row.removeAll();
+    row.setVisible(!videoKaraokeTypes.isEmpty());
+    if (!videoKaraokeTypes.isEmpty()) {
+      JLabel label = new JLabel(videoKaraokeLabel(videoKaraokeTypes));
+      label.setForeground(TEXT_PRIMARY);
+      label.setFont(new Font(Font.SANS_SERIF, Font.BOLD, LayoutTheme.get().fontSizeSortLabel));
+      ToggleSwitch toggle = new ToggleSwitch(videoKaraokeOnly);
+      toggle.setName(UiComponentNames.SEARCH_VIDEO_KARAOKE_TOGGLE);
+      toggle.setToggleListener(on -> {
+        videoKaraokeOnly = on;
+        if (currentQuery != null) {
+          executeSearch();
+        }
+      });
+      row.add(label);
+      row.add(toggle);
+    }
+    row.revalidate();
+    row.repaint();
+  }
+
+  static String videoKaraokeLabel(List<MediaType> types) {
+    if (types.size() > 1) {
+      return "Video/Karaoke Only";
+    }
+    return types.contains(MediaType.KARAOKE) ? "Karaoke Only" : "Videos Only";
   }
 
   // ─────────────────────────────────────────────────────────────────────────
@@ -383,6 +428,18 @@ public class SearchPanel extends JPanel implements TabNavigator {
       right.add(btn);
       bar.add(right, BorderLayout.EAST);
     }
+
+    // Centred beside the bar; hidden (so the bar keeps its full width) on a music-only jukebox.
+    JPanel videoKaraokeRow = new JPanel(new FlowLayout(FlowLayout.RIGHT, 10, 0));
+    videoKaraokeRow.setOpaque(false);
+    fillVideoKaraokeRow(videoKaraokeRow);
+    if (!forResults) {
+      entryVideoKaraokeRow = videoKaraokeRow;
+    }
+    JPanel rowCenterer = new JPanel(new GridBagLayout());
+    rowCenterer.setOpaque(false);
+    rowCenterer.add(videoKaraokeRow);
+    wrapper.add(rowCenterer, BorderLayout.EAST);
 
     wrapper.add(bar, BorderLayout.CENTER);
     return wrapper;
@@ -517,25 +574,28 @@ public class SearchPanel extends JPanel implements TabNavigator {
     // bookkeeping -- just leave it as whatever was already fetched and let the next page-down
     // attempt retry.
     try {
-      artistBuffer.ensureWindowAvailable(artistsOffset, previewCount, pageIdx -> songLibraryService
-          .getMusicBySearch(locationId, currentQuery, pageIdx, 0, 0).artists());
-      albumBuffer.ensureWindowAvailable(albumsOffset, previewCount, pageIdx -> songLibraryService
-          .getMusicBySearch(locationId, currentQuery, 0, pageIdx, 0).albums());
-      songBuffer.ensureWindowAvailable(songsOffset, previewCount, pageIdx -> songLibraryService
-          .getMusicBySearch(locationId, currentQuery, 0, 0, pageIdx).songs());
+      artistBuffer.ensureWindowAvailable(artistsOffset, previewCount,
+          pageIdx -> search(locationId, pageIdx, 0, 0).artists());
+      albumBuffer.ensureWindowAvailable(albumsOffset, previewCount,
+          pageIdx -> search(locationId, 0, pageIdx, 0).albums());
+      songBuffer.ensureWindowAvailable(songsOffset, previewCount,
+          pageIdx -> search(locationId, 0, 0, pageIdx).songs());
     } catch (Exception ignored) {
     }
 
     // Totals reflect the true, unpaginated match count for currentQuery -- fetched once per
     // query (not on every column-navigation rebuild) since it doesn't change as the user pages
     // through results, only when the search term itself changes.
-    if (!Objects.equals(totalsQuery, currentQuery)) {
+    if (!Objects.equals(totalsQuery, currentQuery) || totalsVideoKaraokeOnly != videoKaraokeOnly) {
       try {
-        SearchTotalsDto totals = songLibraryService.getSearchTotals(locationId, currentQuery);
+        SearchTotalsDto totals = videoKaraokeOnly
+            ? songLibraryService.getVideoKaraokeSearchTotals(locationId, currentQuery)
+            : songLibraryService.getSearchTotals(locationId, currentQuery);
         totalArtists = totals.numArtists();
         totalAlbums = totals.numAlbums();
         totalSongs = totals.numSongs();
         totalsQuery = currentQuery;
+        totalsVideoKaraokeOnly = videoKaraokeOnly;
       } catch (Exception ignored) {
       }
     }
@@ -595,6 +655,15 @@ public class SearchPanel extends JPanel implements TabNavigator {
     resultsCard.repaint();
   }
 
+  private SearchResultDto search(Integer locationId, int artistPage, int albumPage,
+      int songPage) {
+    return videoKaraokeOnly
+        ? songLibraryService.getVideoKaraokeBySearch(locationId, currentQuery, artistPage,
+            albumPage, songPage)
+        : songLibraryService.getMusicBySearch(locationId, currentQuery, artistPage, albumPage,
+            songPage);
+  }
+
   private void trackPageNavigation(String category, int currentOffset, int newOffset) {
 
     userActivityService.recordSwingActivity(songLibraryService.getOwnLocationId(),
@@ -632,7 +701,10 @@ public class SearchPanel extends JPanel implements TabNavigator {
     ArtistDto full = null;
     String artistName = artist.artistName();
     try {
-      full = songLibraryService.getArtistByName(songLibraryService.getOwnLocationId(), artistName);
+      // By name finds the music artist, who may exist beside the video or karaoke artist.
+      Integer locationId = songLibraryService.getOwnLocationId();
+      full = videoKaraokeOnly ? songLibraryService.getArtistById(locationId, artist.artistId())
+          : songLibraryService.getArtistByName(locationId, artistName);
     } catch (Exception e) {
       e.printStackTrace();
       throw new IllegalStateException("Could not get artist: [" + artistName + "]", e);

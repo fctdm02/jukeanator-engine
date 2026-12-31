@@ -11,6 +11,7 @@ import jakarta.persistence.SequenceGenerator;
 import jakarta.persistence.Table;
 import org.hibernate.annotations.CreationTimestamp;
 import org.hibernate.annotations.UpdateTimestamp;
+import com.djt.jukeanator_engine.domain.songqueue.dto.AddSongToQueueRequest;
 import com.djt.jukeanator_engine.domain.songqueue.dto.SongIdentifier;
 
 /**
@@ -67,6 +68,10 @@ public class SongQueueEntryJpaEntity {
   @Column(name = "queued_at_time", nullable = false)
   private Instant queuedAtTime;
 
+  /** Karaoke only; null if not given. */
+  @Column(name = "singer_name", length = AddSongToQueueRequest.MAX_SINGER_NAME_LENGTH)
+  private String singerName;
+
   // Explicit persisted order: a queue entry has no identity of its own to diff against previously
   // persisted rows (unlike UserEntity's unique email address), and its position in the list can
   // change independent of priority/queuedAtTime (moveSongUpInQueue/moveSongDownInQueue,
@@ -86,12 +91,13 @@ public class SongQueueEntryJpaEntity {
   protected SongQueueEntryJpaEntity() {} // for JPA
 
   public SongQueueEntryJpaEntity(SongIdentifier songIdentifier, String username, Integer priority,
-      Instant queuedAtTime, Integer queueOrder) {
+      Instant queuedAtTime, Integer queueOrder, String singerName) {
     this.songIdentifier = songIdentifier;
     this.username = username;
     this.priority = priority;
     this.queuedAtTime = queuedAtTime;
     this.queueOrder = queueOrder;
+    this.singerName = singerName;
   }
 
   public Integer getPersistentIdentity() {
@@ -112,6 +118,10 @@ public class SongQueueEntryJpaEntity {
 
   public Instant getQueuedAtTime() {
     return queuedAtTime;
+  }
+
+  public String getSingerName() {
+    return singerName;
   }
 
   public Integer getQueueOrder() {

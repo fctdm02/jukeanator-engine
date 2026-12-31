@@ -284,7 +284,8 @@ public class SongQueueController {
           addSongToQueueRequest.albumId(),
           addSongToQueueRequest.songId(),
           priority,
-          addSongToQueueRequest.priorityPlay());
+          addSongToQueueRequest.priorityPlay(),
+          addSongToQueueRequest.singerName());
 
       userService.requireAffordableQueueAdd(email, locationId, priority,
           webUserRequest.priorityPlay());
@@ -443,7 +444,7 @@ public class SongQueueController {
     }
     return songQueueService.addSongToQueue(locationId,
         new AddSongToQueueRequest(SongQueueService.LOCAL_USERNAME, addSongToQueueRequest.albumId(),
-            addSongToQueueRequest.songId(), 1, false));
+            addSongToQueueRequest.songId(), 1, false, addSongToQueueRequest.singerName()));
   }
 
   @PostMapping("/admin/moveSongUpInQueue")

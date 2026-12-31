@@ -214,6 +214,11 @@ public class ScreenSaverWindow extends JWindow {
     floatingPanel.setLocation(x, y);
   }
 
+  /** The cover art shown now, or null; the second display shows the same one. */
+  ImageIcon getCoverArt() {
+    return (ImageIcon) coverArtLabel.getIcon();
+  }
+
   public void updateContent() {
 
     logoLabel.setIcon(logo);

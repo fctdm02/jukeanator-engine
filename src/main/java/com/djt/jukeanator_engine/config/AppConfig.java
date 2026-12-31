@@ -71,6 +71,11 @@ import com.djt.jukeanator_engine.domain.songqueue.repository.SongQueueRepository
 import com.djt.jukeanator_engine.domain.songqueue.repository.SongQueueRepositoryJpaImpl;
 import com.djt.jukeanator_engine.domain.songqueue.service.SongQueueService;
 import com.djt.jukeanator_engine.domain.songqueue.service.SongQueueServiceImpl;
+import com.djt.jukeanator_engine.domain.videokaraoke.DeviceMedia;
+import com.djt.jukeanator_engine.domain.videokaraoke.DeviceMediaPreparer;
+import com.djt.jukeanator_engine.domain.videokaraoke.KaraokeFileCache;
+import com.djt.jukeanator_engine.domain.videokaraoke.VideoKaraokePlayback;
+import com.djt.jukeanator_engine.domain.videokaraoke.VideoKaraokeSupport;
 import com.djt.jukeanator_engine.domain.user.config.AddFundsProperties;
 import com.djt.jukeanator_engine.domain.user.config.BraintreeProperties;
 import com.djt.jukeanator_engine.domain.user.repository.UserRepository;
@@ -157,14 +162,34 @@ public class AppConfig {
   // ── Song scanner ──────────────────────────────────────────────────────────
 
   @Bean
+  public VideoKaraokeSupport videoKaraokeSupport(AppProperties appProperties,
+      SongLibraryProperties songLibraryProperties, ObjectProvider<LicenseService> licenseService) {
+
+    return new VideoKaraokeSupport(appProperties, songLibraryProperties, () -> {
+      LicenseService service = licenseService.getIfAvailable();
+      return service != null ? service.getStatus() : null;
+    });
+  }
+
+  @Bean
+  @Conditional(NotMasterModeCondition.class)
+  public VideoKaraokePlayback videoKaraokePlayback(AppProperties appProperties,
+      VideoKaraokeSupport videoKaraokeSupport) {
+
+    return new VideoKaraokePlayback(videoKaraokeSupport,
+        new KaraokeFileCache(java.nio.file.Path.of(appProperties.getDataDir(), "karaoke-cache")));
+  }
+
+  @Bean
   public SongScanner songScanner(
+      VideoKaraokeSupport videoKaraokeSupport,
       SongLibraryProperties songLibraryProperties,
       DiscogsClientWrapper discogsClientWrapper,
       MusicBrainzClientWrapper musicBrainzClientWrapper,
       JAudioTaggerClient jAudioTaggerClient,
       CoverArtDownloader coverArtDownloader) {
     
-    return new SongScanner(
+    SongScanner songScanner = new SongScanner(
         discogsClientWrapper,
         musicBrainzClientWrapper,
         jAudioTaggerClient,
@@ -174,6 +199,10 @@ public class AppConfig {
         songLibraryProperties.isUseGenre(),
         songLibraryProperties.isUseTopFolderForGenre(),
         songLibraryProperties.getAcceptedSongFileExtensions());
+    songScanner.setAcceptedVideoFileExtensions(
+        songLibraryProperties.getAcceptedVideoFileExtensions());
+    songScanner.setVideoKaraokeEnabled(videoKaraokeSupport::isEnabled);
+    return songScanner;
   }
 
   // ── Song queue repository ─────────────────────────────────────────────────
@@ -261,7 +290,8 @@ public class AppConfig {
       SongScanner songScanner,
       ApplicationEventPublisher eventPublisher,
       ObjectProvider<LicenseService> licenseService,
-      ApplicationSettingsManager applicationSettingsManager) {
+      ApplicationSettingsManager applicationSettingsManager,
+      VideoKaraokeSupport videoKaraokeSupport) {
 
     SongLibraryServiceImpl service = new SongLibraryServiceImpl(
         appProperties,
@@ -272,6 +302,7 @@ public class AppConfig {
         eventPublisher);
     service.setLicenseFeaturesSupplier(new LicenseFeaturesLookup(licenseService));
     service.setApplicationSettingsManager(applicationSettingsManager);
+    service.setVideoKaraokeEnabled(videoKaraokeSupport::isEnabled);
     return service;
   }
 
@@ -335,7 +366,8 @@ public class AppConfig {
       SongQueueRepository songQueueRepository,
       ApplicationEventPublisher eventPublisher,
       Optional<SlaveCommandGateway> slaveCommandGateway,
-      ObjectProvider<LicenseService> licenseService) {
+      ObjectProvider<LicenseService> licenseService,
+      VideoKaraokeSupport videoKaraokeSupport) {
 
     // The play restrictions are enforced against this running instance's plays only, so the
     // song queue keeps its play history in memory.
@@ -347,6 +379,7 @@ public class AppConfig {
         eventPublisher,
         slaveCommandGateway);
     service.setLicenseFeaturesSupplier(new LicenseFeaturesLookup(licenseService));
+    service.setVideoKaraokeEnabled(videoKaraokeSupport::isEnabled);
     return service;
   }
 
@@ -364,9 +397,11 @@ public class AppConfig {
       MasterVolumeService masterVolumeService,
       LineInService lineInService,
       ApplicationEventPublisher eventPublisher,
-      org.springframework.core.env.Environment environment) {
+      org.springframework.core.env.Environment environment,
+      VideoKaraokeSupport videoKaraokeSupport,
+      VideoKaraokePlayback videoKaraokePlayback) {
 
-    return new SongPlayerServiceImpl(
+    SongPlayerServiceImpl service = new SongPlayerServiceImpl(
         songPlayerProperties,
         songQueueService,
         masterVolumeService,
@@ -374,6 +409,9 @@ public class AppConfig {
         eventPublisher,
         ExternalConfigUpdater.resolveExternalConfigFile(environment),
         environment.getProperty("app.ui-enabled", Boolean.class, false));
+    videoKaraokeSupport.setVideoPlayerRunning(service.isVideoPlayer());
+    service.setVideoKaraokePlayback(videoKaraokePlayback);
+    return service;
   }
 
   @Bean(name = "songPlayerService")
@@ -387,10 +425,22 @@ public class AppConfig {
   public SongStreamService songStreamService(
       @Qualifier("songPlayerService") SongPlayerService songPlayerService,
       SongPlayerProperties songPlayerProperties, AppProperties appProperties,
-      ObjectProvider<LicenseService> licenseService, JwtUtil jwtUtil) {
+      ObjectProvider<LicenseService> licenseService, JwtUtil jwtUtil,
+      ObjectProvider<DeviceMedia> deviceMedia) {
 
-    return new SongStreamServiceImpl(songPlayerService, songPlayerProperties, appProperties,
-        licenseService, jwtUtil);
+    SongStreamServiceImpl service = new SongStreamServiceImpl(songPlayerService,
+        songPlayerProperties, appProperties, licenseService, jwtUtil);
+    service.setDeviceMedia(deviceMedia.getIfAvailable());
+    return service;
+  }
+
+  @Bean
+  @Conditional(NotMasterModeCondition.class)
+  public DeviceMedia deviceMedia(AppProperties appProperties,
+      VideoKaraokePlayback videoKaraokePlayback) {
+
+    return new DeviceMedia(videoKaraokePlayback, new DeviceMediaPreparer(
+        java.nio.file.Path.of(appProperties.getDataDir(), "device-media")));
   }
 
   @Bean

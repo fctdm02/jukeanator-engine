@@ -118,6 +118,28 @@ public class SongStreamController {
   }
 
   /**
+   * The picture of the video or karaoke song now playing: an .mp4 file, or the lyrics as a .cdg
+   * file. Public in SecurityConfig: the stream token in {@code st} is the credential. 204 when
+   * there is none.
+   */
+  @GetMapping("/nowPlayingPicture")
+  public ResponseEntity<Resource> getNowPlayingPicture(@PathVariable Integer locationId,
+      @RequestParam(name = "st", required = false) String streamToken,
+      HttpServletRequest request) {
+
+    File file =
+        songStreamService.getNowPlayingPicture(locationId, streamToken, request.getRemoteAddr());
+    if (file == null) {
+      return ResponseEntity.noContent().build();
+    }
+    Resource resource = new FileSystemResource(file);
+    return ResponseEntity.ok()
+        .contentType(
+            MediaTypeFactory.getMediaType(resource).orElse(MediaType.APPLICATION_OCTET_STREAM))
+        .cacheControl(CacheControl.noStore()).body(resource);
+  }
+
+  /**
    * For an MP3 file whose ID3 tag is followed by left-over tag data instead of audio, the offset
    * of its first audio frame, so the phone's player (which gives up on such files) is sent the
    * audio only; 0 for any other file, which is then sent whole as before. See

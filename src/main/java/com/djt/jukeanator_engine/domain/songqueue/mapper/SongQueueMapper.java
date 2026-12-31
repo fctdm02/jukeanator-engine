@@ -34,7 +34,8 @@ public final class SongQueueMapper {
     SongFileEntity song = entity.getSong();
 
     SongQueueEntryDto dto = new SongQueueEntryDto(entity.getUsername(),
-        SongLibraryMapper.toSongDto(song), entity.getPriority(), song.getNaturalIdentity());
+        SongLibraryMapper.toSongDto(song), entity.getPriority(), song.getNaturalIdentity(),
+        entity.getSingerName());
 
     return dto;
   }
@@ -56,7 +57,8 @@ public final class SongQueueMapper {
 
     return new SongQueueEntryPersistenceDto(entity.getUsername(),
         song.getAlbum().getId(), song.getId(),
-        song.getNaturalIdentity(), entity.getPriority(), entity.getQueuedAtTime());
+        song.getNaturalIdentity(), entity.getPriority(), entity.getQueuedAtTime(),
+        entity.getSingerName());
   }
 
   public static SongQueueEntryEntity toEntity(SongQueueEntryPersistenceDto dto,
@@ -64,6 +66,7 @@ public final class SongQueueMapper {
 
     SongQueueEntryEntity entity = new SongQueueEntryEntity(dto.username(), song, dto.priority());
     entity.setQueuedAtTime(dto.queuedAtTime());
+    entity.setSingerName(dto.singerName());
 
     return entity;
   }

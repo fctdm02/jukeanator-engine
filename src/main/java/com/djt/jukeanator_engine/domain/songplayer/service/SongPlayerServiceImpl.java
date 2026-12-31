@@ -4,6 +4,7 @@ import static java.util.Objects.requireNonNull;
 import java.io.File;
 import java.io.IOException;
 import java.nio.file.Path;
+import com.djt.jukeanator_engine.domain.videokaraoke.VideoKaraokePlayback;
 import java.util.ArrayDeque;
 import java.util.Deque;
 import java.util.Map;
@@ -100,6 +101,9 @@ public class SongPlayerServiceImpl implements SongPlayerService {
   private final MasterVolumeService masterVolumeService;
   private final LineInService lineInService;
   private final ApplicationEventPublisher eventPublisher;
+
+  /** Plays videos and karaoke; null where they are not supported. */
+  private volatile VideoKaraokePlayback videoKaraokePlayback;
 
   private final Deque<SongQueueEntryDto> playbackHistory = new ArrayDeque<>();
   private final Player player;
@@ -284,6 +288,11 @@ public class SongPlayerServiceImpl implements SongPlayerService {
     }
   }
 
+  /** Whether the running player can show videos and karaoke (player type {@code video-vlc}). */
+  public boolean isVideoPlayer() {
+    return this.player instanceof VideoVlcMediaPlayer;
+  }
+
   /**
    * Winamp is Windows-only, so off Windows {@code player-type: winamp} (the bundled default) is
    * switched to {@code vlc}, in memory and in the external config. The Settings screen, which
@@ -346,6 +355,10 @@ public class SongPlayerServiceImpl implements SongPlayerService {
         WATCHDOG_INTERVAL_SECONDS, TimeUnit.SECONDS);
   }
 
+  public void setVideoKaraokePlayback(VideoKaraokePlayback videoKaraokePlayback) {
+    this.videoKaraokePlayback = videoKaraokePlayback;
+  }
+
   @Override
   public SongDto getNowPlayingSong(Integer locationId) {
 
@@ -365,6 +378,13 @@ public class SongPlayerServiceImpl implements SongPlayerService {
       return null;
     }
     return current.songPath();
+  }
+
+  @Override
+  public String getNowPlayingSingerName(Integer locationId) {
+
+    SongQueueEntryDto current = this.nowPlayingSong;
+    return current != null ? current.singerName() : null;
   }
 
   @Override
@@ -645,7 +665,9 @@ public class SongPlayerServiceImpl implements SongPlayerService {
       log.info("Playing song: {}", songPath);
       boolean started;
       try {
-        started = player.playSongMedia(songPath);
+        started = isVideoOrKaraoke(nextSong)
+            ? videoKaraokePlayback.play(player, songPath, nextSong.song())
+            : player.playSongMedia(songPath);
       } catch (PlayerUnavailableException e) {
 
         // Not the song's fault: keep it and retry it on the next pass (the watchdog re-runs this
@@ -681,14 +703,27 @@ public class SongPlayerServiceImpl implements SongPlayerService {
     }
   }
 
+  private static boolean isVideoOrKaraoke(SongQueueEntryDto entry) {
+    return entry.song() != null && entry.song().mediaType().hasPicture();
+  }
+
+  /** False for a video or karaoke song left in the queue when the license or player changed. */
+  private boolean isPlayable(SongQueueEntryDto entry) {
+    VideoKaraokePlayback playback = videoKaraokePlayback;
+    return !isVideoOrKaraoke(entry) || (playback != null && playback.isEnabled());
+  }
+
   /**
-   * Dequeues the next song, discarding any that previously broke playback during this run.
+   * Dequeues the next song, discarding any that previously broke playback during this run, and
+   * videos and karaoke while they are not available.
    */
   private SongQueueEntryDto dequeueNextPlayableSong() {
 
     SongQueueEntryDto nextSong = songQueueService.dequeueNextSong();
-    while (nextSong != null && badSongPaths.contains(nextSong.songPath())) {
-      log.warn("Skipping song that previously broke playback: {}", nextSong.songPath());
+    while (nextSong != null
+        && (badSongPaths.contains(nextSong.songPath()) || !isPlayable(nextSong))) {
+      log.warn("Skipping song that {}: {}", isPlayable(nextSong) ? "previously broke playback"
+          : "needs player type video-vlc and a Professional license", nextSong.songPath());
       nextSong = songQueueService.dequeueNextSong();
     }
     return nextSong;

@@ -14,6 +14,9 @@ public class JukeANatorUserInterfaceProperties {
   // SCREEN SAVER
   // 
   private boolean enableScreenSaver = true;
+
+  // Videos and karaoke are shown on the second display, if there is one
+  private boolean useSecondDisplayForVideo = true;
   
   //
   // HIBERNATION
@@ -137,6 +140,14 @@ public class JukeANatorUserInterfaceProperties {
 
   public void setEnableScreenSaver(boolean enableScreenSaver) {
     this.enableScreenSaver = enableScreenSaver;
+  }
+
+  public boolean isUseSecondDisplayForVideo() {
+    return useSecondDisplayForVideo;
+  }
+
+  public void setUseSecondDisplayForVideo(boolean useSecondDisplayForVideo) {
+    this.useSecondDisplayForVideo = useSecondDisplayForVideo;
   }
 
   public boolean isEnableHibernation() {

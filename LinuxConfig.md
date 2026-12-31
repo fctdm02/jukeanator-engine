@@ -67,7 +67,7 @@ song-player:
   player-type: vlc
 ```
 
-`video-vlc` can be chosen instead in the Settings screen; it is never changed.
+`video-vlc` can be chosen instead in the Settings screen; it is never changed. It also plays music videos and karaoke (Professional license), see [Videos and Karaoke](docs/VideoKaraoke.md).
 
 ## Optional: CD drive for Rip CD
 

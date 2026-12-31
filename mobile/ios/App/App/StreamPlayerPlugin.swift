@@ -9,7 +9,8 @@ import UIKit
 /// with the screen locked or another app in front. Registered in JukeANatorBridgeViewController.
 ///
 /// Methods: start({serverUrl, locationId, token, tokenExpiresAt, coverArtUrlTemplate}), stop(),
-/// sync(), getLog() returning {entries}, clearLog(). The same behaviour as the Android
+/// sync(), getPosition() returning {songKey, positionMs, playing, status} (status: the last
+/// streamStatus answer), getLog() returning {entries}, clearLog(). The same behaviour as the Android
 /// StreamPlayerService (mobile/android/.../streamplayer).
 @objc(StreamPlayerPlugin)
 public class StreamPlayerPlugin: CAPPlugin, CAPBridgedPlugin {
@@ -19,6 +20,7 @@ public class StreamPlayerPlugin: CAPPlugin, CAPBridgedPlugin {
         CAPPluginMethod(name: "start", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "stop", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "sync", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "getPosition", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "getLog", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "clearLog", returnType: CAPPluginReturnPromise),
     ]
@@ -51,6 +53,14 @@ public class StreamPlayerPlugin: CAPPlugin, CAPBridgedPlugin {
         DispatchQueue.main.async {
             StreamPlayer.shared.pollSoon()
             call.resolve()
+        }
+    }
+
+    /// What plays and where, so the Web UI can show a video or karaoke lyrics in step with the
+    /// sound.
+    @objc func getPosition(_ call: CAPPluginCall) {
+        DispatchQueue.main.async {
+            call.resolve(StreamPlayer.shared.position())
         }
     }
 
@@ -154,6 +164,8 @@ final class StreamPlayer: NSObject {
     private var pollWork: DispatchWorkItem?
     private var pollInFlight = false
     private var lastJukeboxStatus: String?
+    /// The last streamStatus answer, for position().
+    private var lastStatus: [String: Any]?
     /// When the jukebox was first seen with nothing playing, or nil.
     private var jukeboxIdleSince: Date?
     private var itemStatusObservation: NSKeyValueObservation?
@@ -218,6 +230,7 @@ final class StreamPlayer: NSObject {
         StreamPlayerLog.add("stop: \(reason)")
         settings = nil
         token = nil
+        lastStatus = nil
         currentKey = nil
         endedKey = nil
         shouldPlay = false
@@ -230,6 +243,20 @@ final class StreamPlayer: NSObject {
         MPNowPlayingInfoCenter.default().nowPlayingInfo = nil
         endBackgroundTask()
         try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
+    }
+
+    /// See StreamPlayerPlugin.getPosition.
+    func position() -> [String: Any] {
+        guard settings != nil else { return [:] }
+        var result: [String: Any] = [:]
+        if let key = currentKey, player.currentItem?.status == .readyToPlay {
+            let seconds = player.currentTime().seconds
+            result["songKey"] = key
+            result["positionMs"] = seconds.isFinite ? Int(seconds * 1000) : 0
+            result["playing"] = player.timeControlStatus == .playing
+        }
+        if let status = lastStatus { result["status"] = status }
+        return result
     }
 
     /// A hint from the Web UI (e.g. the jukebox changed songs): check now rather than later.
@@ -289,6 +316,7 @@ final class StreamPlayer: NSObject {
             return
         }
 
+        lastStatus = json
         if let newToken = json["token"] as? String {
             token = newToken
             StreamPlayerLog.add("token renewed")

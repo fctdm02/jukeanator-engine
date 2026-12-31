@@ -72,6 +72,8 @@ song-player:
   player-type: vlc
 ```
 
+To play music videos and karaoke as well (Professional license), use `player-type: video-vlc`. See [Videos and Karaoke](docs/VideoKaraoke.md).
+
 ### Winamp
 
 1. Download the Winamp installer from https://www.winamp.com/ and run it with the default options. It installs to `C:\Program Files (x86)\Winamp`.

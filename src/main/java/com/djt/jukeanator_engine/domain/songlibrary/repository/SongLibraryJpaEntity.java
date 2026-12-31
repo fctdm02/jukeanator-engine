@@ -38,7 +38,7 @@ import org.hibernate.annotations.UpdateTimestamp;
 public class SongLibraryJpaEntity {
 
   public enum LibraryItemType {
-    ROOT, FOLDER, GENRE, ARTIST, SONG_ARTIST, ALBUM, SONG
+    ROOT, FOLDER, GENRE, ARTIST, SONG_ARTIST, ALBUM, SONG, VIDEO, KARAOKE
   }
 
   @Id

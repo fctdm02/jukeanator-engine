@@ -31,6 +31,8 @@ import com.djt.jukeanator_engine.domain.license.model.LicenseFeatures;
 import com.djt.jukeanator_engine.domain.license.model.LicenseStatus;
 import com.djt.jukeanator_engine.domain.license.service.LicenseService;
 import com.djt.jukeanator_engine.domain.songlibrary.dto.SongDto;
+import com.djt.jukeanator_engine.domain.videokaraoke.DeviceMedia;
+import com.djt.jukeanator_engine.domain.videokaraoke.DeviceMedia.DeviceFiles;
 import com.djt.jukeanator_engine.domain.songplayer.config.SongPlayerProperties;
 import com.djt.jukeanator_engine.domain.songplayer.dto.ServerInfoDto;
 import com.djt.jukeanator_engine.domain.songplayer.dto.SongPlaybackStatusDto;
@@ -81,6 +83,8 @@ public class SongStreamServiceImpl implements SongStreamService {
   private final ObjectProvider<LicenseService> licenseServiceProvider;
   private final JwtUtil jwtUtil;
   private final Predicate<String> isThisMachine;
+  /** Videos and karaoke; null in tests that only stream music. */
+  private DeviceMedia deviceMedia;
 
   /** {@link #SESSION_TIMEOUT_MS}; tests shorten it. */
   long sessionTimeoutMs = SESSION_TIMEOUT_MS;
@@ -123,6 +127,10 @@ public class SongStreamServiceImpl implements SongStreamService {
         requireNonNull(licenseServiceProvider, "licenseServiceProvider cannot be null");
     this.jwtUtil = requireNonNull(jwtUtil, "jwtUtil cannot be null");
     this.isThisMachine = requireNonNull(isThisMachine, "isThisMachine cannot be null");
+  }
+
+  public void setDeviceMedia(DeviceMedia deviceMedia) {
+    this.deviceMedia = deviceMedia;
   }
 
   @Override
@@ -186,8 +194,30 @@ public class SongStreamServiceImpl implements SongStreamService {
     if (path == null || path.isBlank()) {
       return null;
     }
+    SongDto song = songPlayerService.getNowPlayingSong(locationId);
+    if (isVideoOrKaraoke(song)) {
+      DeviceFiles files = deviceMedia.files(path, song);
+      return files != null && files.isReady() ? files.soundFile().toFile() : null;
+    }
     File file = new File(path);
     return file.isFile() && file.canRead() ? file : null;
+  }
+
+  @Override
+  public File getNowPlayingPicture(Integer locationId, String streamToken, String remoteAddr) {
+    requireAllowed(remoteAddr);
+    requireSession(locationId, streamToken, remoteAddr);
+    String path = songPlayerService.getNowPlayingSongPath(locationId);
+    SongDto song = songPlayerService.getNowPlayingSong(locationId);
+    if (path == null || !isVideoOrKaraoke(song)) {
+      return null;
+    }
+    DeviceFiles files = deviceMedia.files(path, song);
+    return files != null && files.isReady() ? files.pictureFile().toFile() : null;
+  }
+
+  private boolean isVideoOrKaraoke(SongDto song) {
+    return deviceMedia != null && song != null && song.mediaType().hasPicture();
   }
 
   /** A token expiring within this time gets a fresh one in {@link #getStreamStatus}. */
@@ -215,11 +245,27 @@ public class SongStreamServiceImpl implements SongStreamService {
         : songPlayerService.getNowPlayingSong(locationId);
     if (song == null) {
       return new StreamStatusDto(SongPlayerStatus.STOPPED, null, null, null, null, null, null,
-          null, newToken, newTokenExpiresInSeconds);
+          null, newToken, newTokenExpiresInSeconds, null, false, null);
     }
-    return new StreamStatusDto(status, playback.elapsedSeconds(), playback.totalSeconds(),
-        song.albumId() + "_" + song.songId(), song.songName(), song.artistName(),
-        song.albumName(), song.albumId(), newToken, newTokenExpiresInSeconds);
+    String songKey = song.albumId() + "_" + song.songId();
+    String picture = null;
+    boolean preparing = false;
+    if (deviceMedia != null) {
+      String path = songPlayerService.getNowPlayingSongPath(locationId);
+      deviceMedia.prepare(path, song);
+      if (path != null && isVideoOrKaraoke(song)) {
+        DeviceFiles files = deviceMedia.files(path, song);
+        picture = files != null ? files.picture().name() : null;
+        preparing = files != null && files.preparing();
+        if (files == null || !files.isReady()) {
+          songKey = null;
+        }
+      }
+    }
+    return new StreamStatusDto(status, playback.elapsedSeconds(), playback.totalSeconds(), songKey,
+        song.songName(), song.artistName(), song.albumName(), song.albumId(), newToken,
+        newTokenExpiresInSeconds, picture, preparing,
+        songPlayerService.getNowPlayingSingerName(locationId));
   }
 
   /** The number of stream sessions counting against the limit now (for tests and logging). */

@@ -459,7 +459,7 @@ public class GenrePanel extends JPanel implements TabNavigator {
 
     GenreDetailPanel detailPanel = new GenreDetailPanel(genre, results, imageLoader, popularityT1,
         popularityT2, popularityT3, "← Back", () -> cardLayout.show(rootPanel, CARD_GENRES),
-        album -> pushAlbumDetail(album), artist -> pushArtistFromGenre(artist), songLibraryService,
+        album -> pushAlbumDetail(album), artist -> pushArtistFromGenre(artist, genre), songLibraryService,
         userActivityService);
 
     genreAlbumsSlot.removeAll();
@@ -476,12 +476,16 @@ public class GenrePanel extends JPanel implements TabNavigator {
    * CARD_ARTIST slot so the AlbumDetailCard's BACK button (via popToRoot → detailReturnCard) can
    * return here correctly.
    */
-  private void pushArtistFromGenre(ArtistDto artist) {
+  private void pushArtistFromGenre(ArtistDto artist, GenreDto genre) {
 
     ArtistDto full = null;
     String artistName = artist.artistName();
     try {
-      full = songLibraryService.getArtistByName(songLibraryService.getOwnLocationId(), artistName);
+      // By name finds the music artist, who may exist beside the video or karaoke artist.
+      Integer ownLocationId = songLibraryService.getOwnLocationId();
+      full = genre.mediaType().hasPicture()
+          ? songLibraryService.getArtistById(ownLocationId, artist.artistId())
+          : songLibraryService.getArtistByName(ownLocationId, artistName);
     } catch (Exception e) {
       e.printStackTrace();
       throw new IllegalStateException("Could not get artist: [" + artistName + "]", e);

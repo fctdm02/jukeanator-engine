@@ -20,6 +20,7 @@ import com.djt.jukeanator_engine.config.settings.SettingDefinition.Control;
 import com.djt.jukeanator_engine.config.settings.SettingDefinition.Tab;
 import com.djt.jukeanator_engine.domain.common.utils.OperatingSystemDetector;
 import com.djt.jukeanator_engine.domain.common.utils.OperatingSystemDetector.OSType;
+import com.djt.jukeanator_engine.domain.songlibrary.config.SongLibraryProperties;
 
 /**
  * Every setting the JFC/Swing Settings screen edits, in {@code application.yml} order.
@@ -46,6 +47,15 @@ public final class ApplicationSettingsCatalog {
    */
   public static final List<String> COMMON_SONG_FILE_EXTENSIONS = List.of(".mp3", ".flac", ".wav",
       ".m4a", ".aac", ".ogg", ".opus", ".wma", ".aiff", ".ape", ".mpc", ".wv");
+
+  /** Extensions of video files; the others can be added on the Settings screen. */
+  public static final String VIDEO_FILE_EXTENSIONS = "song-library.accepted-video-file-extensions";
+
+  /** The check boxes offered for an extension list setting. */
+  public static List<String> commonExtensions(String path) {
+    return VIDEO_FILE_EXTENSIONS.equals(path) ? SongLibraryProperties.DEFAULT_VIDEO_FILE_EXTENSIONS
+        : COMMON_SONG_FILE_EXTENSIONS;
+  }
 
   /**
    * The center frequency of each of libVLC's 10 fixed equalizer bands, in display order. The
@@ -99,6 +109,10 @@ public final class ApplicationSettingsCatalog {
         .orElseThrow(() -> new IllegalArgumentException("Unknown setting: " + path));
   }
 
+  private static final String VIDEO_NOTE =
+      "Only video-vlc plays the 'Videos' and 'Karaoke' folders (Professional license): after"
+          + " changing to or from it and restarting, use Rescan Library";
+
   private static List<SettingDefinition> build() {
 
     List<SettingDefinition> list = new ArrayList<>();
@@ -133,6 +147,11 @@ public final class ApplicationSettingsCatalog {
         "Files with these extensions are added to the library (album tags are read where the format"
             + " supports them)",
         Control.EXTENSIONS, NEXT_SCAN));
+    list.add(def(SONG_LIBRARY, VIDEO_FILE_EXTENSIONS, "Accepted video file extensions",
+        "Files with these extensions are added from the top-level 'Videos' and 'Karaoke' folders"
+            + " (karaoke .zip files are always added). Needs a Professional license",
+        Control.EXTENSIONS, NEXT_SCAN, null,
+        values -> "video-vlc".equals(values.apply("song-player.player-type"))));
     list.add(integer(SONG_LIBRARY, "song-library.search-result-page-size",
         "Search result page size", "Number of songs/artists/albums per search results page", 10,
         1000, LIVE));
@@ -209,8 +228,8 @@ public final class ApplicationSettingsCatalog {
     Predicate<Function<String, Object>> lineIn = isTrue("song-player.enable-line-in-on-silence");
     list.add(new SettingDefinition("song-player.player-type", SONG_PLAYER, "Player type",
         OperatingSystemDetector.getOperatingSystem() == OSType.LINUX
-            ? "vlc or video-vlc (winamp is Windows-only; VLC is required on Linux)"
-            : "winamp (Windows only), vlc, or video-vlc",
+            ? "vlc or video-vlc (winamp is Windows-only; VLC is required on Linux). " + VIDEO_NOTE
+            : "winamp (Windows only), vlc, or video-vlc. " + VIDEO_NOTE,
         Control.CHOICE, null, null, null, SELECTABLE_PLAYER_TYPES, RESTART, null, null));
     list.add(def(SONG_PLAYER, "song-player.winamp-exe-path", "Winamp program path",
         "Full path of winamp.exe", Control.TEXT, RESTART, winamp));
@@ -280,6 +299,11 @@ public final class ApplicationSettingsCatalog {
         "Keep the kiosk window above all other windows", LIVE));
     list.add(bool(USER_INTERFACE, "user-interface.enable-screen-saver", "Enable screen saver",
         "", RESTART));
+    list.add(bool(USER_INTERFACE, "user-interface.use-second-display-for-video",
+        "Use second display for video",
+        "Show videos and karaoke on the second display, if there is one; it shows the cover art and"
+            + " the queue during music. Off: videos cover this screen",
+        LIVE, null, values -> "video-vlc".equals(values.apply("song-player.player-type"))));
     list.add(bool(USER_INTERFACE, "user-interface.enable-hibernation", "Enable hibernation",
         "Blank the screen and stop playing between the hours below (never from noon on December 31"
             + " until 4:30 AM on January 1)",

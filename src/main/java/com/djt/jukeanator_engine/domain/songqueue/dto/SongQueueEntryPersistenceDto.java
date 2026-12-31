@@ -1,5 +1,6 @@
 package com.djt.jukeanator_engine.domain.songqueue.dto;
 
+import com.fasterxml.jackson.annotation.JsonInclude;
 import java.io.Serializable;
 import java.time.Instant;
 
@@ -11,5 +12,7 @@ import java.time.Instant;
  * can see what's in the playlist JSON at a glance; it is not used to resolve the song on load.
  */
 public record SongQueueEntryPersistenceDto(String username, Integer albumId, Integer songId,
-    String songPath, Integer priority, Instant queuedAtTime) implements Serializable {
+    String songPath, Integer priority, Instant queuedAtTime,
+    @JsonInclude(JsonInclude.Include.NON_NULL) String singerName)
+    implements Serializable {
 }

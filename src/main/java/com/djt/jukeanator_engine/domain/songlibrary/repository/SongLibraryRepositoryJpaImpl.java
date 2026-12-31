@@ -3,6 +3,7 @@ package com.djt.jukeanator_engine.domain.songlibrary.repository;
 import static java.util.Objects.requireNonNull;
 import java.io.File;
 import java.util.ArrayList;
+import java.util.EnumSet;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
@@ -24,7 +25,9 @@ import com.djt.jukeanator_engine.domain.songlibrary.model.ArtistFolderEntity;
 import com.djt.jukeanator_engine.domain.songlibrary.model.FolderEntity;
 import com.djt.jukeanator_engine.domain.songlibrary.model.GenreFolderEntity;
 import com.djt.jukeanator_engine.domain.songlibrary.model.RootFolderEntity;
+import com.djt.jukeanator_engine.domain.songlibrary.model.KaraokeVideoSongFileEntity;
 import com.djt.jukeanator_engine.domain.songlibrary.model.SongFileEntity;
+import com.djt.jukeanator_engine.domain.songlibrary.model.VideoSongFileEntity;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.EntityManagerFactory;
 
@@ -95,6 +98,10 @@ import jakarta.persistence.EntityManagerFactory;
 public final class SongLibraryRepositoryJpaImpl implements SongLibraryRepository {
 
   private static final int DELETE_CHUNK_SIZE = 1000;
+
+  private static final Set<SongLibraryJpaEntity.LibraryItemType> SONG_TYPES =
+      EnumSet.of(SongLibraryJpaEntity.LibraryItemType.SONG,
+          SongLibraryJpaEntity.LibraryItemType.VIDEO, SongLibraryJpaEntity.LibraryItemType.KARAOKE);
 
   private final EntityManager entityManager;
   private final TransactionTemplate transactionTemplate;
@@ -260,7 +267,7 @@ public final class SongLibraryRepositoryJpaImpl implements SongLibraryRepository
       if (row.getClassDiscriminator() == SongLibraryJpaEntity.LibraryItemType.ROOT) {
         continue;
       }
-      if (row.getClassDiscriminator() == SongLibraryJpaEntity.LibraryItemType.SONG) {
+      if (SONG_TYPES.contains(row.getClassDiscriminator())) {
         songRows.add(row);
       } else if (row.getParentFolderId() != null) {
         childRowsByParentId.computeIfAbsent(row.getParentFolderId(), k -> new ArrayList<>())
@@ -295,7 +302,7 @@ public final class SongLibraryRepositoryJpaImpl implements SongLibraryRepository
           case ARTIST -> new ArtistFolderEntity(parent, row.getName());
           case ALBUM -> buildAlbumFromRow(parent, row);
           case FOLDER -> new FolderEntity(parent, row.getName());
-          case ROOT, SONG_ARTIST, SONG -> throw new SongLibraryServiceException(
+          case ROOT, SONG_ARTIST, SONG, VIDEO, KARAOKE -> throw new SongLibraryServiceException(
               "Unexpected " + row.getClassDiscriminator() + " row with id: [" + row.getId() + "].");
         };
         built.setId(row.getId());
@@ -346,7 +353,11 @@ public final class SongLibraryRepositoryJpaImpl implements SongLibraryRepository
               + "].");
     }
 
-    SongFileEntity song = new SongFileEntity(album, songRow.getName());
+    SongFileEntity song = switch (songRow.getClassDiscriminator()) {
+      case VIDEO -> new VideoSongFileEntity(album, songRow.getName());
+      case KARAOKE -> new KaraokeVideoSongFileEntity(album, songRow.getName());
+      default -> new SongFileEntity(album, songRow.getName());
+    };
     song.setId(songRow.getId());
     song.setArtistName(songRow.getSongArtistName());
     song.setSongName(songRow.getSongName());
@@ -416,8 +427,8 @@ public final class SongLibraryRepositoryJpaImpl implements SongLibraryRepository
       } else if (child instanceof GenreFolderEntity) {
         discriminator = SongLibraryJpaEntity.LibraryItemType.GENRE;
       } else {
-        throw new SongLibraryServiceException(
-            "Unexpected folder type while storing song library: " + child.getClass().getSimpleName());
+        // e.g. "Sound Choice" and "SC2000 Series" in Karaoke\Sound Choice\SC2000 Series\2000\SC2002
+        discriminator = SongLibraryJpaEntity.LibraryItemType.FOLDER;
       }
 
       Integer childId = reconcileRow(discriminator, child.getNaturalIdentity(), locationId, parentId,
@@ -436,7 +447,12 @@ public final class SongLibraryRepositoryJpaImpl implements SongLibraryRepository
 
     for (SongFileEntity song : album.getChildSongs()) {
 
-      Integer songId = reconcileRow(SongLibraryJpaEntity.LibraryItemType.SONG,
+      SongLibraryJpaEntity.LibraryItemType type = switch (song.getMediaType()) {
+        case AUDIO -> SongLibraryJpaEntity.LibraryItemType.SONG;
+        case VIDEO -> SongLibraryJpaEntity.LibraryItemType.VIDEO;
+        case KARAOKE -> SongLibraryJpaEntity.LibraryItemType.KARAOKE;
+      };
+      Integer songId = reconcileRow(type,
           song.getNaturalIdentity(), locationId, albumId, song.getName(), song.getId(), existingByPath,
           claimedIds, fallbackId, row -> applySongFields(row, song), survivingIds);
       song.setId(songId);
@@ -520,11 +536,11 @@ public final class SongLibraryRepositoryJpaImpl implements SongLibraryRepository
     int rowsUpdated = transactionTemplate.execute(status -> entityManager
         .createQuery("update SongLibraryJpaEntity e set e.songNumPlays = :numPlays "
             + "where e.locationId = :locationId and e.id = :songId "
-            + "and e.classDiscriminator = :songType and e.parentFolderId = :albumId")
+            + "and e.classDiscriminator in (:songTypes) and e.parentFolderId = :albumId")
         .setParameter("numPlays", numPlays)
         .setParameter("locationId", locationId)
         .setParameter("songId", songId)
-        .setParameter("songType", SongLibraryJpaEntity.LibraryItemType.SONG)
+        .setParameter("songTypes", SONG_TYPES)
         .setParameter("albumId", albumId)
         .executeUpdate());
 

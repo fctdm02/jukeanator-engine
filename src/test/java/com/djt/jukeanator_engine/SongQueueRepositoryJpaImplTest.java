@@ -103,7 +103,7 @@ class SongQueueRepositoryJpaImplTest {
     SongQueueRootEntity root = new SongQueueRootEntity(SongQueueRootEntity.SONG_QUEUE_FILENAME);
     SongFileEntity songA = libraryRoot.getSongById(ALBUM_ONE_ID, SONG_A_ID);
     SongFileEntity songB = libraryRoot.getSongById(ALBUM_ONE_ID, SONG_B_ID);
-    root.addSongToQueue("alice@example.com", songA, 5);
+    root.addSongToQueue("alice@example.com", songA, 5).setSingerName("Alice ♪");
     root.addSongToQueue("bob@example.com", songB, 10); // higher priority -> sorts first
 
     repository.storeAggregateRoot(root);
@@ -118,6 +118,8 @@ class SongQueueRepositoryJpaImplTest {
     assertEquals("bob@example.com", first.getUsername());
     assertEquals(Integer.valueOf(10), first.getPriority());
     assertEquals(songB, first.getSong());
+    assertEquals(null, first.getSingerName());
+    assertEquals("Alice ♪", second.getSingerName());
 
     assertEquals("alice@example.com", second.getUsername());
     assertEquals(Integer.valueOf(5), second.getPriority());

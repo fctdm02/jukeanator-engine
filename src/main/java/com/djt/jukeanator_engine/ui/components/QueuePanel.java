@@ -653,7 +653,7 @@ public class QueuePanel extends JPanel {
     barsAndThumb.add(centered(thumb), BorderLayout.CENTER);
 
     // ── Two-line text: song name over "Genre · Artist · Album" ──────────
-    JLabel line1 = new JLabel(song.songName());
+    JLabel line1 = new JLabel(entry.titleWithSinger());
     line1.setFont(songFont);
     line1.setForeground(ColorTheme.get().textPrimary);
     JLabel line2 = new JLabel(songDetailsText(song));

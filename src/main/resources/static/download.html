@@ -136,7 +136,8 @@
             <a href="https://adoptium.net/temurin/releases/?version=25" target="_blank" rel="noopener">Adoptium</a> works on every platform.
             A full JRE or JDK is needed, not a &quot;headless&quot; one.</li>
           <li><b>A media player:</b> <a href="https://www.videolan.org/vlc/" target="_blank" rel="noopener">VLC media player</a> 3.0 or a later
-            3.x release (64-bit; VLC 4 is not yet supported) on any platform, or <a href="https://www.winamp.com/" target="_blank" rel="noopener">Winamp</a> on Windows.</li>
+            3.x release (64-bit; VLC 4 is not yet supported) on any platform, or <a href="https://www.winamp.com/" target="_blank" rel="noopener">Winamp</a> on Windows.
+            <a href="/karaoke.html">Videos and karaoke</a> (Professional license) need VLC.</li>
           <li><b>Your music</b> in a folder on the computer, as MP3, FLAC or WAV files (see
             <a href="/howto.html">Organizing Your Music</a>).</li>
           <li>A touchscreen is optional. JukeANator works just as well with a mouse, and guests can also pick songs from
@@ -352,6 +353,10 @@
               <td>Files with these extensions are added to the library when it is scanned, one per line. Other formats
                 such as <code>.m4a</code>, <code>.ogg</code> or <code>.wma</code> can be added if your media player
                 plays them.</td></tr>
+            <tr><td><code>accepted-video-file-extensions</code></td><td><code>.mp4</code>, <code>.mkv</code> and others</td>
+              <td>Only for <code>player-type: video-vlc</code>: the files added from the top-level folders
+                <code>Videos</code> and <code>Karaoke</code>, one per line. Karaoke <code>.zip</code> files are always
+                added.</td></tr>
             <tr><td><code>search-result-page-size</code></td><td><code>100</code></td>
               <td>Number of songs, artists or albums on each page of search results (10 to 1000).</td></tr>
           </tbody>
@@ -467,7 +472,9 @@ C:\Music\Blues\B.B. King\Live at the Regal</pre>
           <tbody>
             <tr><td><code>player-type</code></td><td><code>winamp</code></td>
               <td>The media player that plays the songs: <code>vlc</code> (Windows, Linux and macOS),
-                <code>winamp</code> (Windows only) or <code>video-vlc</code> (an alternative VLC playback mode). On Linux
+                <code>winamp</code> (Windows only) or <code>video-vlc</code> (VLC that also plays
+                <a href="/karaoke.html">music videos and karaoke</a>, with a Professional license, from top-level folders named <code>Videos</code> and
+                <code>Karaoke</code>). On Linux
                 and macOS set it to <code>vlc</code>. On Windows, if VLC cannot be loaded, JukeANator switches to Winamp
                 when it can find it and saves that choice here.</td></tr>
             <tr><td><code>winamp-exe-path</code></td><td><code>C:\Program Files (x86)\Winamp\winamp.exe</code></td>
@@ -533,6 +540,9 @@ C:\Music\Blues\B.B. King\Live at the Regal</pre>
             <tr><td><code>enable-screen-saver</code></td><td><code>false</code></td>
               <td>Shows a screen saver after the jukebox has not been touched for a while. A touch or click
                 dismisses it.</td></tr>
+            <tr><td><code>use-second-display-for-video</code></td><td><code>true</code></td>
+              <td>Only for <code>player-type: video-vlc</code> with videos or karaoke: shows them on a second display
+                when one is connected. <code>false</code> shows them over the kiosk screen.</td></tr>
             <tr><td><code>enable-hibernation</code></td><td><code>false</code></td>
               <td>When <code>true</code>, the screen is blanked and music stops between the two hours below, for
                 example while the location is closed.</td></tr>

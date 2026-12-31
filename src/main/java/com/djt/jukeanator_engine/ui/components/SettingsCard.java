@@ -626,7 +626,8 @@ public class SettingsCard extends JPanel {
       case TEXT -> new TextEditor(new JTextField(28));
       case SECRET -> new TextEditor(new JPasswordField(28));
       case GENERATED_SECRET -> new GeneratedSecretEditor();
-      case EXTENSIONS -> new ExtensionsEditor();
+      case EXTENSIONS -> new ExtensionsEditor(
+          ApplicationSettingsCatalog.commonExtensions(definition.path()));
       case EQUALIZER -> ApplicationSettingsCatalog.WINAMP_EQUALIZER_BANDS.equals(definition.path())
           ? new EqualizerSlidersEditor(definition.min().doubleValue(),
               definition.max().doubleValue(),
@@ -1018,10 +1019,10 @@ public class SettingsCard extends JPanel {
     private final JButton addButton;
     private final List<Runnable> listeners = new ArrayList<>();
 
-    ExtensionsEditor() {
+    ExtensionsEditor(List<String> commonExtensions) {
       panel.setOpaque(false);
       boxes.setOpaque(false);
-      for (String extension : ApplicationSettingsCatalog.COMMON_SONG_FILE_EXTENSIONS) {
+      for (String extension : commonExtensions) {
         addCheckBox(extension, false);
       }
 

@@ -36,6 +36,7 @@ import com.djt.jukeanator_engine.domain.songlibrary.event.ScanFileSystemForSongs
 import com.djt.jukeanator_engine.domain.songlibrary.model.AlbumFolderEntity;
 import com.djt.jukeanator_engine.domain.songlibrary.model.RootFolderEntity;
 import com.djt.jukeanator_engine.domain.songlibrary.model.SongFileEntity;
+import com.djt.jukeanator_engine.domain.songlibrary.model.VideoSongFileEntity;
 import com.djt.jukeanator_engine.domain.songlibrary.service.SongLibraryService;
 import com.djt.jukeanator_engine.domain.songplayer.event.SongPlaybackStartedEvent;
 import com.djt.jukeanator_engine.domain.songqueue.dto.SongIdentifier;
@@ -891,8 +892,9 @@ public class BackgroundMusicServiceImpl implements BackgroundMusicService {
 
     try {
       String normalized = backgroundMusicHelper.normalizeDriveLetterBackslashes(rawPath);
-      return this.songLibraryService.getSongLibraryRoot(this.songLibraryService.getOwnLocationId())
-          .getSongByPath(normalized);
+      return requireMusic(
+          this.songLibraryService.getSongLibraryRoot(this.songLibraryService.getOwnLocationId())
+              .getSongByPath(normalized));
     } catch (Exception e) {
       log.debug("resolveSourceSong: could not resolve source song for path {}: {}", rawPath,
           e.getMessage());
@@ -1112,7 +1114,7 @@ public class BackgroundMusicServiceImpl implements BackgroundMusicService {
       List<SongFileEntity> eligibleSongs = new ArrayList<>();
       for (AlbumFolderEntity album : songLibraryService
           .getSongLibraryRoot(songLibraryService.getOwnLocationId()).getAllAlbums()) {
-        if (!isFavoriteAlbum(album) || isExcludedGenre(album)) {
+        if (album.isVideoOrKaraoke() || !isFavoriteAlbum(album) || isExcludedGenre(album)) {
           continue;
         }
         for (SongFileEntity song : album.getChildSongs()) {
@@ -1211,7 +1213,7 @@ public class BackgroundMusicServiceImpl implements BackgroundMusicService {
       String normalizedPath) {
 
     try {
-      SongFileEntity song = libraryRoot.getSongByPath(normalizedPath);
+      SongFileEntity song = requireMusic(libraryRoot.getSongByPath(normalizedPath));
       return new SongIdentifier(this.songLibraryService.getOwnLocationId(), song.getAlbum().getId(),
           song.getId());
     } catch (Exception e) {
@@ -1235,12 +1237,23 @@ public class BackgroundMusicServiceImpl implements BackgroundMusicService {
     SongIdentifier identifier = song.getSongIdentifier();
     if (identifier != null && identifier.getAlbumId() != null && identifier.getSongId() != null) {
       try {
-        return libraryRoot.getSongById(identifier.getAlbumId(), identifier.getSongId());
+        return requireMusic(
+            libraryRoot.getSongById(identifier.getAlbumId(), identifier.getSongId()));
       } catch (EntityDoesNotExistException idMiss) {
         // Stale id -- fall through to the path lookup below.
       }
     }
-    return libraryRoot.getSongByPath(normalizedPath(song));
+    return requireMusic(libraryRoot.getSongByPath(normalizedPath(song)));
+  }
+
+  /** Videos and karaoke are never background music, even when a playlist file names one. */
+  private static SongFileEntity requireMusic(SongFileEntity song)
+      throws EntityDoesNotExistException {
+
+    if (song instanceof VideoSongFileEntity) { // or karaoke
+      throw new EntityDoesNotExistException("Not music: " + song.getNaturalIdentity());
+    }
+    return song;
   }
 
   /**

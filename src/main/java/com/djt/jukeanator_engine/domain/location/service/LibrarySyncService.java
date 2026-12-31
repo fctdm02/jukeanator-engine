@@ -12,7 +12,7 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.context.event.EventListener;
-import org.springframework.http.MediaType;
+import com.djt.jukeanator_engine.domain.songlibrary.model.MediaType;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.stereotype.Component;
@@ -106,7 +106,7 @@ public class LibrarySyncService {
         .uri("/api/locations/{locationId}/library-sync/metadata", locationId)
         .header("location-id", String.valueOf(locationId))
         .header("location-api-key", appProperties.getLocationApiKey())
-        .contentType(MediaType.APPLICATION_JSON)
+        .contentType(org.springframework.http.MediaType.APPLICATION_JSON)
         .body(snapshot)
         .retrieve()
         .body(LibrarySyncAckDto.class);
@@ -126,7 +126,10 @@ public class LibrarySyncService {
 
     List<LibrarySnapshotGenreDto> genres = new ArrayList<>();
     for (GenreDto genre : songLibraryService.getGenres(songLibraryService.getOwnLocationId())) {
-      genres.add(new LibrarySnapshotGenreDto(genre.genreId(), genre.genreName()));
+      // Videos and karaoke stay on this jukebox: getArtists() and getAlbums() leave them out too.
+      if (genre.mediaType() == MediaType.AUDIO) {
+        genres.add(new LibrarySnapshotGenreDto(genre.genreId(), genre.genreName()));
+      }
     }
 
     List<LibrarySnapshotArtistDto> artists = new ArrayList<>();
@@ -174,7 +177,7 @@ public class LibrarySyncService {
             locationId, album.albumId())
         .header("location-id", String.valueOf(locationId))
         .header("location-api-key", appProperties.getLocationApiKey())
-        .contentType(MediaType.IMAGE_JPEG)
+        .contentType(org.springframework.http.MediaType.IMAGE_JPEG)
         .body(imageBytes)
         .retrieve()
         .toBodilessEntity();
