@@ -35,18 +35,36 @@ public final class SongLibraryMapper {
   }
 
   public static List<ArtistDto> toArtistDtoList(Collection<ArtistFolderEntity> artistEntities) {
+    return toArtistDtoList(artistEntities, null);
+  }
+
+  /**
+   * @param genreName when given, only the artist's albums in this genre feed the returned DTOs'
+   *        {@code albums} lists -- an artist credited on both videos and karaoke (one shared
+   *        entity, see {@link ArtistFromSongEntity}) would otherwise carry both genres' albums
+   *        into a single-genre listing, e.g. showing "Karaoke, Videos" while browsing Videos alone
+   */
+  public static List<ArtistDto> toArtistDtoList(Collection<ArtistFolderEntity> artistEntities,
+      String genreName) {
 
     List<ArtistDto> artistDtos = new ArrayList<>();
     for (ArtistFolderEntity artistEntity : artistEntities) {
 
-      artistDtos.add(toArtistDto(artistEntity));
+      artistDtos.add(toArtistDto(artistEntity, genreName));
     }
     return artistDtos;
   }
 
   public static ArtistDto toArtistDto(ArtistFolderEntity artistEntity) {
+    return toArtistDto(artistEntity, null);
+  }
+
+  /** @param genreName see {@link #toArtistDtoList(Collection, String)}; null keeps every album. */
+  public static ArtistDto toArtistDto(ArtistFolderEntity artistEntity, String genreName) {
 
     List<AlbumFolderEntity> albums = artistEntity.getAlbums().stream()
+        .filter(album -> genreName == null
+            || genreName.equalsIgnoreCase(album.getParentGenre().getName()))
         .sorted(Comparator
             .comparing(AlbumFolderEntity::getNumPlays, Comparator.nullsFirst(Integer::compareTo))
             .reversed())
@@ -78,11 +96,31 @@ public final class SongLibraryMapper {
 
     // The "None" placeholder genre (genre mode off, or no genre folder) has no id: no genre then.
     GenreFolderEntity genre = artistEntity.getParentGenre();
-    String genreName = genre != null && genre.getId() != null ? genre.getName() : null;
+    String resolvedGenreName = genre != null && genre.getId() != null ? genre.getName() : null;
 
     return new ArtistDto(artistEntity.getId(), artistEntity.getName(),
-        artistEntity.getCoverArtPath(), artistEntity.getAlbumCount(), artistEntity.getSongCount(),
-        artistEntity.getNumPlays(), albumDtos, genreName);
+        coverArtPath(artistEntity, albums, genreName), artistEntity.getAlbumCount(),
+        artistEntity.getSongCount(), artistEntity.getNumPlays(), albumDtos, resolvedGenreName);
+  }
+
+  /**
+   * {@link ArtistFolderEntity#getCoverArtPath()} picks across the artist's whole catalog (every
+   * genre it has albums in), so it can hand back art for a genre other than the one being browsed
+   * -- e.g. a Karaoke compilation's cover while looking at Videos. When {@code genreName} narrows
+   * the artist to one genre, pick from {@code albums} (already filtered to it, highest-played
+   * first) instead, mirroring the entity's own "most-played non-compilation album, else the first"
+   * rule but within that genre alone.
+   */
+  private static String coverArtPath(ArtistFolderEntity artistEntity,
+      List<AlbumFolderEntity> albums, String genreName) {
+
+    if (genreName == null) {
+      return artistEntity.getCoverArtPath();
+    }
+    return albums.stream().filter(album -> !album.isCompilation()).findFirst()
+        .or(() -> albums.stream().findFirst())
+        .map(AlbumFolderEntity::getCoverArtPath)
+        .orElseGet(artistEntity::getCoverArtPath);
   }
 
   /**

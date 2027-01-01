@@ -154,8 +154,12 @@ public class JukeANatorFrame extends JFrame {
   // applyGenreVisibility().
   private volatile boolean useGenreMode = true;
   private JPanel creditsPanel;
-  // Holds creditsPanel with the top bar's top/bottom padding; hidden with it in free play.
+  // Holds creditsPanel with the top bar's top/bottom padding; hidden with it in free play, unless
+  // showVideoAvailable needs the slot. See updateCreditsArea().
   private JPanel creditsWrapper;
+  // Whether a video or karaoke song is playing with the video screen currently hidden: Show Video
+  // then takes over the credits panel's slot. See VideoScreenHost.setShowVideoAvailable().
+  private boolean showVideoAvailable;
   private boolean playLimitShown;
   private javax.swing.JDialog subscriptionReminderDialog;
 
@@ -1584,18 +1588,6 @@ public class JukeANatorFrame extends JFrame {
     bannerLabel.setIcon(jukeANatorLogoIcon);
     bannerPanel.add(bannerLabel);
 
-    showVideoButton = ButtonFactory.createNavigationButton("Show Video");
-    showVideoButton.setName(UiComponentNames.FRAME_SHOW_VIDEO_BUTTON);
-    showVideoButton.setPreferredSize(
-        new Dimension(topPanelProfile.logoH() * 3, Math.max(44, topPanelProfile.logoH() * 6 / 10)));
-    showVideoButton.setVisible(false);
-    showVideoButton.addActionListener(e -> {
-      if (videoScreen != null) {
-        videoScreen.showVideo();
-      }
-    });
-    bannerPanel.add(showVideoButton);
-
     // QR code banner: drawn at the top bar's full height (taller than the logo and the credits /
     // Now Playing boxes), its width following the image's own aspect ratio, and scaled down only
     // if that is wider than the centre column. No transparency filter -- the banner's own dark
@@ -1638,11 +1630,31 @@ public class JukeANatorFrame extends JFrame {
     nowPlayingWrapper.setPreferredSize(wrapperSize);
     nowPlayingWrapper.add(nowPlayingPanel, BorderLayout.CENTER);
 
+    // Show Video shares the credits panel's slot (upper-left): whenever a video or karaoke song
+    // plays with the video screen currently hidden, this is the way back to it, so it takes
+    // priority there over the credits panel in every license mode -- including free play, which
+    // otherwise hides this slot entirely, so it still offers a way back to the video.
+    showVideoButton = ButtonFactory.createNavigationButton("Show Video");
+    showVideoButton.setName(UiComponentNames.FRAME_SHOW_VIDEO_BUTTON);
+    showVideoButton.setPreferredSize(new Dimension(topPanelProfile.creditsPanelW(),
+        Math.max(44, topPanelProfile.creditsPanelH() * 6 / 10)));
+    showVideoButton.setVisible(false);
+    showVideoButton.addActionListener(e -> {
+      if (videoScreen != null) {
+        videoScreen.showVideo();
+      }
+    });
+
+    JPanel creditsSlot = new JPanel(new GridBagLayout());
+    creditsSlot.setOpaque(false);
+    creditsSlot.add(creditsPanel);
+    creditsSlot.add(showVideoButton);
+
     creditsWrapper = new JPanel(new BorderLayout());
     creditsWrapper.setOpaque(false);
     creditsWrapper.setBorder(new EmptyBorder(TOP_PANEL_SIDE_PADDING, 0,
         TOP_PANEL_SIDE_PADDING, 0));
-    creditsWrapper.add(creditsPanel, BorderLayout.CENTER);
+    creditsWrapper.add(creditsSlot, BorderLayout.CENTER);
 
     panel.add(creditsWrapper, BorderLayout.WEST);
     panel.add(bannerPanel, BorderLayout.CENTER);
@@ -1997,8 +2009,8 @@ public class JukeANatorFrame extends JFrame {
     @Override
     public void setShowVideoAvailable(boolean available) {
       if (showVideoButton.isVisible() != available) {
-        showVideoButton.setVisible(available);
-        bannerLabel.setVisible(!available);
+        showVideoAvailable = available;
+        updateCreditsArea();
       }
     }
   }
@@ -2583,9 +2595,7 @@ public class JukeANatorFrame extends JFrame {
     creditManager.setFreePlay(freePlay);
     log.info("Jukebox mode: {}", freePlay ? "free play (non-commercial license)" : "commercial");
 
-    if (creditsWrapper != null) {
-      creditsWrapper.setVisible(!freePlay);
-    }
+    updateCreditsArea();
 
     if (contentPanelTabs != null && contentPanelTabs.getTabCount() > 6) {
       if (freePlay) {
@@ -2615,6 +2625,24 @@ public class JukeANatorFrame extends JFrame {
   /** True on a free-play (non-commercial) jukebox; see {@link #applyLicenseMode()}. */
   public boolean isFreePlayMode() {
     return freePlayMode;
+  }
+
+  /**
+   * Decides what the credits panel's slot (upper-left) shows: the credits panel in commercial
+   * mode, the Show Video button while a video or karaoke song plays off-screen, or, in free play
+   * with no video playing, nothing at all. Show Video wins over credits whenever both would
+   * otherwise want the slot, and -- unlike credits, which free play always hides -- it also opens
+   * up the slot during free play, since that is still a jukebox that may be playing a video.
+   * Called whenever either input changes: {@link #applyLicenseMode()} and
+   * {@code VideoScreenHost.setShowVideoAvailable}.
+   */
+  private void updateCreditsArea() {
+    if (creditsWrapper == null) {
+      return;
+    }
+    showVideoButton.setVisible(showVideoAvailable);
+    creditsPanel.setVisible(!freePlayMode && !showVideoAvailable);
+    creditsWrapper.setVisible(!freePlayMode || showVideoAvailable);
   }
 
   /**

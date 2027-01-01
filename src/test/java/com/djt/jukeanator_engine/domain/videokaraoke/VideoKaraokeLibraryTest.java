@@ -8,6 +8,8 @@ import static org.mockito.Mockito.verifyNoInteractions;
 import com.djt.jukeanator_engine.config.AppProperties;
 import com.djt.jukeanator_engine.domain.location.model.LocationEntity;
 import com.djt.jukeanator_engine.domain.location.service.LocationService;
+import com.djt.jukeanator_engine.domain.songlibrary.dto.AlbumDto;
+import com.djt.jukeanator_engine.domain.songlibrary.dto.ArtistDto;
 import com.djt.jukeanator_engine.domain.songlibrary.dto.GenreDto;
 import com.djt.jukeanator_engine.domain.songlibrary.dto.GenreTotalsDto;
 import com.djt.jukeanator_engine.domain.songlibrary.dto.ScanRequest;
@@ -152,6 +154,51 @@ class VideoKaraokeLibraryTest {
         .extracting(SongDto::songName)
         .containsExactly("Baby Don't Go", "Crazy", "Over The Rainbow");
     assertThat(library.getGenreMusicByTitle(1, "Videos").artists()).hasSize(1);
+  }
+
+  /**
+   * An artist credited on both videos and karaoke is one shared entity (see
+   * {@code ArtistFromSongEntity}); browsing one genre must not leak the other genre's albums into
+   * the artist's row.
+   */
+  @Test
+  void anArtistInBothGenres_onlyShowsTheGenreBeingBrowsed() throws Exception {
+
+    addVideosAndKaraoke();
+    file(DISC + "SC2002-99 - Toto - Hold The Line.zip");
+    scan();
+
+    ArtistDto totoInVideos = library.getGenreMusicByTitle(1, "Videos").artists().stream()
+        .filter(a -> a.artistName().equals("Toto")).findFirst().orElseThrow();
+    assertThat(totoInVideos.albums()).extracting(AlbumDto::genreName).containsOnly("videos");
+
+    ArtistDto totoInKaraoke = library.getGenreMusicByTitle(1, "Karaoke").artists().stream()
+        .filter(a -> a.artistName().equals("Toto")).findFirst().orElseThrow();
+    assertThat(totoInKaraoke.albums()).extracting(AlbumDto::genreName).containsOnly("Karaoke");
+
+    // The cover art shown for the artist's row must also come from the genre being browsed, not
+    // whichever album the shared entity happens to pick across its whole catalog.
+    String videoAlbumCover = totoInVideos.albums().get(0).coverArtPath();
+    String karaokeAlbumCover = totoInKaraoke.albums().get(0).coverArtPath();
+    assertThat(videoAlbumCover).isNotEqualTo(karaokeAlbumCover);
+    assertThat(totoInVideos.coverArtPath()).isEqualTo(videoAlbumCover);
+    assertThat(totoInKaraoke.coverArtPath()).isEqualTo(karaokeAlbumCover);
+
+    // Clicking into the artist from one genre (Artist Detail screen) must not pull in the other
+    // genre's albums or cover art either.
+    ArtistDto detailFromVideos = library.getArtistById(1, totoInVideos.artistId(), "videos");
+    assertThat(detailFromVideos.albums()).extracting(AlbumDto::genreName).containsOnly("videos");
+    assertThat(detailFromVideos.coverArtPath()).isEqualTo(videoAlbumCover);
+
+    ArtistDto detailFromKaraoke = library.getArtistById(1, totoInKaraoke.artistId(), "Karaoke");
+    assertThat(detailFromKaraoke.albums()).extracting(AlbumDto::genreName).containsOnly("Karaoke");
+    assertThat(detailFromKaraoke.coverArtPath()).isEqualTo(karaokeAlbumCover);
+
+    // Reached with no genre context (e.g. Search, Hot Here), the artist's whole catalog still
+    // shows, exactly as before this fix.
+    ArtistDto fullCatalog = library.getArtistById(1, totoInVideos.artistId());
+    assertThat(fullCatalog.albums()).extracting(AlbumDto::genreName)
+        .containsExactlyInAnyOrder("videos", "Karaoke");
   }
 
   @Test

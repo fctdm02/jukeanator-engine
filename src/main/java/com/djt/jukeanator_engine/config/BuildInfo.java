@@ -1,4 +1,4 @@
-package com.djt.jukeanator_engine.ui.components;
+package com.djt.jukeanator_engine.config;
 
 import java.io.InputStream;
 import java.nio.file.Files;
@@ -10,12 +10,15 @@ import java.util.Locale;
 import java.util.Properties;
 
 /**
- * The application's build date, for display. Taken from {@code META-INF/build-info.properties}
- * ({@code build.time}, written by the {@code spring-boot-maven-plugin} {@code build-info} goal);
- * when that is missing (e.g. running from the IDE), the last-modified time of the running jar or of
- * this class file is used instead.
+ * The application's build date, for display: on the Swing UI's License panel and the Web UI's
+ * Admin screen, and for telling two running instances apart while troubleshooting. Taken from
+ * {@code META-INF/build-info.properties} ({@code build.time}, written by the
+ * {@code spring-boot-maven-plugin} {@code build-info} goal, which only runs as part of a full
+ * package build); when that is missing or stale (e.g. running from the IDE without a full Maven
+ * build), the last-modified time of the running jar or of this class file is used instead -- so an
+ * IDE recompile that never re-ran {@code build-info} still moves this forward.
  */
-final class BuildInfo {
+public final class BuildInfo {
 
   private static final DateTimeFormatter DISPLAY =
       DateTimeFormatter.ofPattern("MMM d, yyyy h:mm a", Locale.US);
@@ -26,13 +29,16 @@ final class BuildInfo {
   }
 
   /** The build date formatted for display, or {@code "unknown"}. */
-  static String buildDate() {
+  public static String buildDate() {
     String value = cached;
     if (value == null) {
-      Instant instant = fromBuildInfo();
-      if (instant == null) {
-        instant = fromCodeLocation();
-      }
+      Instant fromProperties = fromBuildInfo();
+      Instant fromClass = fromCodeLocation();
+      // Whichever is more recent: an IDE recompile (fromClass) after the last full package build
+      // (fromProperties) should win, so a stale build-info.properties never hides a fresh rebuild.
+      Instant instant = fromProperties == null ? fromClass
+          : fromClass == null ? fromProperties
+              : fromProperties.isAfter(fromClass) ? fromProperties : fromClass;
       value = instant == null ? "unknown" : DISPLAY.withZone(ZoneId.systemDefault()).format(instant);
       cached = value;
     }

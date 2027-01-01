@@ -481,11 +481,14 @@ public class GenrePanel extends JPanel implements TabNavigator {
     ArtistDto full = null;
     String artistName = artist.artistName();
     try {
-      // By name finds the music artist, who may exist beside the video or karaoke artist.
+      // By name finds the music artist, who may exist beside the video or karaoke artist. The
+      // genre is passed through either way: a video/karaoke artist is one entity shared across
+      // both those genres, so without it, opening one genre's artist would show the other's
+      // albums and cover art too.
       Integer ownLocationId = songLibraryService.getOwnLocationId();
       full = genre.mediaType().hasPicture()
-          ? songLibraryService.getArtistById(ownLocationId, artist.artistId())
-          : songLibraryService.getArtistByName(ownLocationId, artistName);
+          ? songLibraryService.getArtistById(ownLocationId, artist.artistId(), genre.genreName())
+          : songLibraryService.getArtistByName(ownLocationId, artistName, genre.genreName());
     } catch (Exception e) {
       e.printStackTrace();
       throw new IllegalStateException("Could not get artist: [" + artistName + "]", e);

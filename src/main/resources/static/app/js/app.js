@@ -2828,10 +2828,17 @@
 
       <div id="streamToDeviceSlot">${streamToDeviceSettingHtml()}</div>
 
-      <button class="menu-list logout-row" id="restoreDefaultsBtn">Restore Defaults</button>`);
+      <button class="menu-list logout-row" id="restoreDefaultsBtn">Restore Defaults</button>
+      <div class="settings-desc" id="serverBuildDate"></div>`);
 
     document.getElementById('streamToDeviceSlot').dataset.html = streamToDeviceSettingHtml();
     wireStreamToDeviceSetting();
+    // The server this app is talking to right now, not cached -- so a just-rebuilt server shows up
+    // here without the page needing anything more than a reload of this screen.
+    api('/api/build-info').then(info => {
+      const el = document.getElementById('serverBuildDate');
+      if (el && info && info.buildDate) el.textContent = `Server build: ${info.buildDate}`;
+    }).catch(() => { /* older server without this endpoint */ });
     // Ask the server again: the answer loaded with the page may be out of date (e.g. the page
     // loaded while the server was still starting, before its license check finished).
     loadServerInfo().then(() => {

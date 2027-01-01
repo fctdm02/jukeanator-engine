@@ -166,6 +166,9 @@ public class SecurityConfig {
             // ── Public: license type and Stream to Device availability (Settings screen) ──
             .requestMatchers(HttpMethod.GET, "/api/server-info").permitAll()
 
+            // ── Public: the running server's build date (Admin screen) ──
+            .requestMatchers(HttpMethod.GET, "/api/build-info").permitAll()
+
             .requestMatchers(HttpMethod.GET, "/api/locations/*/song-queue/queuedSongs",
                 "/api/locations/*/song-queue/highestPriority",
                 "/api/locations/*/song-queue/queueRules")

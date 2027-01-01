@@ -799,7 +799,7 @@ public class SongLibraryServiceImpl
 
     return new SearchResultDto(
         SongLibraryMapper.toSongDtoList(songs),
-        SongLibraryMapper.toArtistDtoList(artists),
+        SongLibraryMapper.toArtistDtoList(artists, genreName),
         albumDtos);
   }
 
@@ -1247,9 +1247,15 @@ public class SongLibraryServiceImpl
 
   @Override
   public ArtistDto getArtistByName(Integer locationId, String artistName) {
+    return getArtistByName(locationId, artistName, null);
+  }
+
+  @Override
+  public ArtistDto getArtistByName(Integer locationId, String artistName, String genreName) {
 
     try {
-      return SongLibraryMapper.toArtistDto(getOrLoadRoot(locationId).getArtistByName(artistName));
+      return SongLibraryMapper.toArtistDto(getOrLoadRoot(locationId).getArtistByName(artistName),
+          genreName);
     } catch (EntityDoesNotExistException ednee) {
       throw new ResourceNotFoundException("Could not find artist by name: " + artistName, ednee);
     }
@@ -1257,9 +1263,15 @@ public class SongLibraryServiceImpl
 
   @Override
   public ArtistDto getArtistById(Integer locationId, Integer artistId) {
+    return getArtistById(locationId, artistId, null);
+  }
+
+  @Override
+  public ArtistDto getArtistById(Integer locationId, Integer artistId, String genreName) {
 
     try {
-      return SongLibraryMapper.toArtistDto(getOrLoadRoot(locationId).getArtistById(artistId));
+      return SongLibraryMapper.toArtistDto(getOrLoadRoot(locationId).getArtistById(artistId),
+          genreName);
     } catch (EntityDoesNotExistException ednee) {
       throw new ResourceNotFoundException("Could not find artist by id: " + artistId, ednee);
     }

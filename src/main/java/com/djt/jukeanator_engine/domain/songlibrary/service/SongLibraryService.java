@@ -238,11 +238,23 @@ public interface SongLibraryService {
   ArtistDto getArtistByName(Integer locationId, String artistName);
 
   /**
+   * Same as {@link #getArtistByName(Integer, String)}, but with the returned {@code albums} and
+   * {@code coverArtPath} limited to {@code genreName} -- for navigating into an artist from a
+   * single genre's listing (e.g. an artist credited on both Videos and Karaoke should not show the
+   * other genre's albums/art when opened from just one of them). Null keeps every album, as the
+   * single-arg overload does.
+   */
+  ArtistDto getArtistByName(Integer locationId, String artistName, String genreName);
+
+  /**
    *
    * @param artistId
    * @return
    */
   ArtistDto getArtistById(Integer locationId, Integer artistId);
+
+  /** Same as {@link #getArtistById(Integer, Integer)}; see {@link #getArtistByName(Integer, String, String)}. */
+  ArtistDto getArtistById(Integer locationId, Integer artistId, String genreName);
 
   /**
    *
