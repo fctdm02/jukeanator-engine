@@ -185,7 +185,6 @@ public final class UiComponentNames {
   public static final String ADMIN_EDIT_GENRES_BUTTON = "AdminPanel.editGenresButton";
   public static final String ADMIN_MINIMIZE_BUTTON = "AdminPanel.minimizeButton";
   public static final String ADMIN_EXIT_BUTTON = "AdminPanel.exitButton";
-  public static final String ADMIN_BUILD_DATE_LABEL = "AdminPanel.buildDateLabel";
 
   // ── AdminPanel: east (queue) side buttons ───────────────────────────────────
   public static final String ADMIN_NEXT_BUTTON = "AdminPanel.nextButton";

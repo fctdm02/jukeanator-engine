@@ -49,7 +49,6 @@ import javax.swing.JScrollPane;
 import javax.swing.JTable;
 import javax.swing.JTextField;
 import javax.swing.ListSelectionModel;
-import javax.swing.SwingConstants;
 import javax.swing.SwingUtilities;
 import javax.swing.border.EmptyBorder;
 import javax.swing.filechooser.FileNameExtensionFilter;
@@ -492,16 +491,6 @@ public class AdminPanel extends JPanel {
         BorderFactory.createMatteBorder(0, 0, 0, 1, ColorTheme.get().colorAdminSeparator),
         new EmptyBorder(6, 6, 6, 6)));
     wrapper.add(strip, BorderLayout.CENTER);
-
-    // Shown without a click (unlike the License screen's copy of the same date) so a glance at the
-    // Admin tab is enough to tell whether a rebuilt jar/class is actually the one running.
-    JLabel buildDateLabel = new JLabel("Build: " + BuildInfo.buildDate());
-    buildDateLabel.setName(UiComponentNames.ADMIN_BUILD_DATE_LABEL);
-    buildDateLabel.setHorizontalAlignment(SwingConstants.CENTER);
-    buildDateLabel.setForeground(ColorTheme.get().textSecondary);
-    buildDateLabel.setFont(new Font(Font.SANS_SERIF, Font.PLAIN, 10));
-    buildDateLabel.setBorder(new EmptyBorder(4, 2, 0, 2));
-    wrapper.add(buildDateLabel, BorderLayout.SOUTH);
     return wrapper;
   }
 
