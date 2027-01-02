@@ -23,7 +23,8 @@ import com.djt.jukeanator_engine.domain.common.utils.OperatingSystemDetector.OST
 import com.djt.jukeanator_engine.domain.songlibrary.config.SongLibraryProperties;
 
 /**
- * Every setting the JFC/Swing Settings screen edits, in {@code application.yml} order.
+ * Every setting the JFC/Swing Settings screen edits, in display order: {@code application.yml}
+ * order, except for a few settings shown on the tab of the feature that uses them.
  */
 public final class ApplicationSettingsCatalog {
 
@@ -159,11 +160,6 @@ public final class ApplicationSettingsCatalog {
     // ── song-queue ────────────────────────────────────────────────────────
     list.add(bool(SONG_QUEUE, "song-queue.reset-queue-at-startup", "Reset queue at startup",
         "Start with an empty song queue", RESTART));
-    list.add(integer(SONG_QUEUE, "song-queue.minimum-number-songs-to-keep-in-queue",
-        "Minimum songs to keep in queue",
-        "Background music keeps at least this many songs queued (only used when background music"
-            + " is enabled)",
-        0, 50, LIVE, isTrue("background-music.enable-background-music")));
     list.add(integer(SONG_QUEUE, "song-queue.minimum-minutes-between-song-plays",
         "Minimum minutes between song plays", "How long before the same song may play again", 0,
         1440, LIVE));
@@ -190,6 +186,10 @@ public final class ApplicationSettingsCatalog {
         "Enable background music",
         "Keeps the queue filled from BackgroundMusic.TXT in the data folder (not with line-in)",
         RESTART));
+    // Shown here because only background music uses it; it stays under song-queue in the file.
+    list.add(integer(BACKGROUND_MUSIC, "song-queue.minimum-number-songs-to-keep-in-queue",
+        "Minimum songs to keep in queue",
+        "Background music keeps at least this many songs queued", 0, 50, LIVE, backgroundOn));
     list.add(bool(BACKGROUND_MUSIC, "background-music.enable-smart-background-music-additions",
         "Enable smart additions",
         "Also play songs from the same artists/albums as the background music", RESTART,
